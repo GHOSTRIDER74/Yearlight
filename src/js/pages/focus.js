@@ -108,7 +108,7 @@ const Focus = (() => {
       : rest && rest.endsAt > Clock.ms()
         ? `${D.mmss(Math.ceil((rest.endsAt - Clock.ms()) / 1000))} Rest`
         : DESK
-          ? "2027 Planner"
+          ? "Yearlight"
           : "2027";
     if (g && g.running)
       for (const el of document.querySelectorAll("[data-focus-left]")) el.textContent = D.mmss(Math.ceil(left(g)));

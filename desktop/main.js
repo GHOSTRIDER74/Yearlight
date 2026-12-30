@@ -1,5 +1,5 @@
 "use strict";
-/* 2027 Planner, the desktop app around planner.html.
+/* Yearlight, the desktop app around planner.html.
    The page does everything a planner does. This side gives it what a browser cannot: a window of its own, a real file and
    daily backups, notifications that work while it is hidden, a tray icon, a shortcut that works everywhere.
 
@@ -8,10 +8,12 @@
    lib/alarms.js     when a notification is due
    lib/prefs.js      settings of the app itself
    lib/autostart.js  starting with the computer
-   lib/toast.js      what Windows needs before it shows a notification */
+   lib/toast.js      what Windows needs before it shows a notification
+   lib/move.js       bringing the data of the old app, "2027 Planner", across
+   lib/update.js     new versions: the only thing here that uses the network */
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFile } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require("electron");
 const shield = require("./lib/shield.js");
 const { PlannerFile, Backups, LIMIT } = require("./lib/files.js");
@@ -19,26 +21,37 @@ const { Alarms } = require("./lib/alarms.js");
 const { Prefs, goodKeys, FIRST_KEYS } = require("./lib/prefs.js");
 const { autostart, single } = require("./lib/autostart.js");
 const { toast } = require("./lib/toast.js");
+const { moveData, moveBackups, moveLogin } = require("./lib/move.js");
+const { Releases, Updater, isNewer, wayFor } = require("./lib/update.js");
 
-const NAME = "2027 Planner", ID = "local.planner2027", WINDOWS = process.platform === "win32";
+/* The app id stays what it was in version 1: Windows and the installer know the app by it */
+const NAME = "Yearlight", WAS = "2027 Planner", ID = "local.planner2027", WINDOWS = process.platform === "win32";
 const PAGE = app.isPackaged ? path.join(__dirname, "planner.html") : path.join(__dirname, "..", "planner.html");
 const NIGHT = "#060a13", BAR = 36;
 
 /* ---- where things live ----
    Tests set PLANNER_DATA_DIR, and then everything, Documents and Downloads included, stays inside that folder. */
 const ROOM = path.isAbsolute(process.env.PLANNER_DATA_DIR || "") ? path.resolve(process.env.PLANNER_DATA_DIR) : null;
-const DATA = ROOM ? path.join(ROOM, "data") : path.join(app.getPath("appData"), NAME);
+const DATA = ROOM ? path.join(ROOM, "yearlight") : path.join(app.getPath("appData"), NAME), OLD = ROOM ? path.join(ROOM, "data") : path.join(app.getPath("appData"), WAS);   /* version 1 used "data" in a test folder, so an upgrade can be tried there */
 app.setName(NAME); app.setAppUserModelId(ID);
 fs.mkdirSync(DATA, { recursive: true });
 app.setPath("userData", DATA); app.setPath("sessionData", path.join(DATA, "Browser"));   /* the browser part keeps its many files in a folder of its own */
 if (ROOM) for (const k of ["documents", "downloads"]) { const dir = path.join(ROOM, k); fs.mkdirSync(dir, { recursive: true }); app.setPath(k, dir); }
 const bare = ["no-sandbox", "disable-seccomp-filter-sandbox", "disable-namespace-sandbox", "single-process"].some(s => app.commandLine.hasSwitch(s));          /* asked before the next line, which hides the switch although it already had its effect */
 shield.early();
+const first = !bare && app.requestSingleInstanceLock();        /* asked before anything is moved, so two starts at once cannot get in each other's way */
+
+/* The data of "2027 Planner" comes across before anything here is opened. A failure is shown once the app can show something. */
+let moved = null, moveTrouble = null;
+function bring() { try { moved = moveData({ from: OLD, to: DATA }); moveTrouble = null; } catch (e) { moveTrouble = e; } }
+if (first) bring();
 
 const prefs = new Prefs(path.join(DATA, "app-settings.json"));
 const backups = new Backups(path.join(app.getPath("documents"), NAME), path.join(DATA, "Backups"));
+const pairs = [[path.join(app.getPath("documents"), WAS), backups.main], [path.join(OLD, "Backups"), backups.spare]];
 const file = new PlannerFile(DATA, e => tell({ type: "trouble", text: e ? troubleText(e) : "" }));
-const login = autostart(ROOM ? `${NAME} test` : NAME, ROOM ? path.join(ROOM, "autostart") : path.join(app.getPath("appData"), "autostart"));
+const loginDir = ROOM ? path.join(ROOM, "autostart") : path.join(app.getPath("appData"), "autostart"), named = name => ROOM ? `${name} test` : name;
+const login = autostart(named(NAME), loginDir);
 const toasts = toast(NAME);
 const troubleText = e => `The planner could not write its file in ${DATA} (${e.code || e.message}). What you enter is still saved inside the app. Export a copy to be safe.`;
 const today = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -62,6 +75,32 @@ function ask(type, ms, more = {}) {
 /* From the tray or a notification: if the sample planner is open, go back to the real one first */
 function order(message) { if (ready) { tell(message); return; } queue.push(message); if (win && shield.placeOf(win.webContents.getURL()) !== "real") win.loadURL(shield.HOME); }
 
+/* ---- new versions ----
+   Tests may put a server on this computer in place of GitHub, and only together with a data folder of their own. */
+const releases = new Releases(ROOM && process.env.PLANNER_UPDATE_HOME ? { home: process.env.PLANNER_UPDATE_HOME } : {});
+const updater = new Updater({
+  current: app.getVersion(), dir: path.join(DATA, "Updates"), keep: prefs, releases, changed: view => tell({ type: "update", view }),
+  how: wayFor({ platform: process.platform, packaged: app.isPackaged, single: !!single, installed: fs.existsSync(path.join(path.dirname(process.execPath), `Uninstall ${NAME}.exe`)) }),
+  /* Everything typed so far is written, and a copy of it is put beside the daily backups */
+  async before(version) {
+    await ask("flush", 3000); if (!file.flush()) throw file.trouble || new Error("The planner file could not be written");
+    if (file.text) backups.before(version, file.text);
+    prefs.flush();
+  },
+  /* The installer closes what is still open, puts the new version in the same folder and starts it */
+  async run(setup) {
+    const p = spawn(setup, ["--updated"], { detached: true, stdio: "ignore", cwd: path.dirname(setup) });
+    await new Promise((done, no) => { p.once("spawn", done); p.once("error", no); }); p.unref();
+    setTimeout(leave, 200);                                    /* the page can still say what is happening */
+  },
+});
+/* What is new, for somebody who had an earlier version. A new planner has no news. */
+function news(had) {
+  const was = prefs.get("version"), now = app.getVersion(), from = was || (had ? "1.0.0" : now);
+  if (isNewer(now, from)) return { from, moved: !!moved && moved.did === "copied" };
+  prefs.set("version", now); return null;
+}
+
 /* Who is asking: "real", "other", "quick", or null for anything that should not be asking at all */
 function sender(e) {
   const f = e.senderFrame; if (!f || f.parent) return null;
@@ -76,7 +115,7 @@ function settings() {
   const last = backups.list()[0];
   return {
     tray: { can: !!tray, keep: prefs.get("tray") }, notify: { can: Notification.isSupported(), on: prefs.get("notify") }, autostart: login.get(),
-    shortcut: { keys: prefs.get("shortcut"), ok: keysOk }, backups: { dir: backups.dir, spare: backups.dir === backups.spare, day: last ? last.day : "" }, file: file.file,
+    updates: updater.view(), shortcut: { keys: prefs.get("shortcut"), ok: keysOk }, backups: { dir: backups.dir, spare: backups.dir === backups.spare, day: last ? last.day : "" }, file: file.file,
   };
 }
 
@@ -85,7 +124,7 @@ ipcMain.on("start", e => {
   if (who === "real") {
     const got = started; started = null;                       /* only the first page load hears that a copy had to be used */
     const last = file.text === null ? backups.list()[0] : null;
-    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
+    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null), replaced: !!moved && moved.did === "replaced", trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
   } else e.returnValue = who === "quick" ? { ...about, text: file.text } : who === "other" ? about : null;
 });
 on("ready", "real", () => { ready = true; for (const m of queue.splice(0)) tell(m); });
@@ -104,6 +143,7 @@ handle("settings", "real", settings);
 handle("set", "real", (key, value) => {
   if (key === "tray" || key === "notify") prefs.set(key, value === true);
   else if (key === "autostart") login.set(value === true);
+  else if (key === "updates") { prefs.set("updateAuto", value === true); updater.auto(); }
   else if (key === "recording") { if (value === true) globalShortcut.unregisterAll(); else listen(); }   /* while new keys are being chosen, the old ones must reach the page */
   else if (key === "shortcut" && (value === "" || goodKeys(value))) {
     const was = prefs.get("shortcut"); prefs.set("shortcut", value);
@@ -115,6 +155,13 @@ handle("open", "real", what => {
   if (what === "backups") { fs.mkdirSync(backups.dir, { recursive: true }); return shell.openPath(backups.dir).then(e => !e); }
   if (what === "download" && lastDownload) { shell.showItemInFolder(lastDownload); return true; }
   return false;
+});
+/* What the page may ask about new versions. Every address is made in lib/update.js. */
+handle("update", "real", what => {
+  if (what === "check") updater.check(); else if (what === "install") updater.install(); else if (what === "stop") updater.stop();
+  else if (what === "seen") { prefs.set("version", app.getVersion()); prefs.flush(); }
+  else if (what === "page") return shell.openExternal(releases.page(updater.view().found)).then(() => true, () => false);
+  return true;
 });
 /* "Bring my data": the newest export in Downloads is already selected */
 handle("pick", "real", async () => {
@@ -191,7 +238,7 @@ async function closing() {
 function lastWrite() { file.flush(); if (file.text) backups.write(file.text, today()); prefs.flush(); }
 async function leave() {
   if (leaving) return; leaving = true;
-  await ask("flush", 2000); lastWrite(); settled = true; app.quit();
+  updater.end(); await ask("flush", 2000); lastWrite(); settled = true; app.quit();
 }
 app.on("before-quit", e => { if (!settled) { e.preventDefault(); leave(); } });
 app.on("will-quit", () => { if (app.isReady()) globalShortcut.unregisterAll(); if (tray) tray.destroy(); if (app.hasSingleInstanceLock()) toasts.tidy(); });
@@ -301,22 +348,36 @@ handle("run", "quick", async (words, row) => {
 /* ==================================================================
    START
    ================================================================== */
+/* Once: "start with my computer" was an entry of the old name */
+async function tidyLogin() {
+  if (prefs.get("tidied")) return;
+  const reg = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe"), run = (...args) => new Promise(done => execFile(reg, args, { windowsHide: true, timeout: 5000 }, (e, out) => done(e ? null : out)));
+  const done = await moveLogin({ windows: WINDOWS, name: named(WAS), dir: loginDir, run, turnOn: () => login.set(true) }).catch(() => false);
+  if (done) prefs.set("tidied", true);
+}
 /* Never without the sandbox. An AppImage's start script adds this switch by itself on systems that block sandboxes, and
    Ubuntu 24.04 is one of them. So the planner stays shut and says what to do. The .deb brings the permission it needs. */
 if (bare) {
   settled = true;
   app.whenReady().then(() => {
-    dialog.showMessageBoxSync({ type: "warning", title: NAME, message: "2027 Planner did not open, to keep you safe", detail: !WINDOWS && single
+    dialog.showMessageBoxSync({ type: "warning", title: NAME, message: `${NAME} did not open, to keep you safe`, detail: !WINDOWS && single
       ? "This computer does not let an AppImage use its safety sandbox. Ubuntu 24.04 and newer work this way.\n\nInstall the .deb file instead. It uses the same data, so nothing is lost."
       : "It was started with its safety sandbox turned off by a switch like --no-sandbox. Start it without that switch.", buttons: ["Close"], noLink: true });
     app.exit(1);
   });
-} else if (!app.requestSingleInstanceLock()) { settled = true; app.quit(); }
+} else if (!first) { settled = true; app.quit(); }
 else {
   app.on("second-instance", (_e, argv) => argv.includes("--quick") ? quickAdd() : reveal());
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     shield.raise(PAGE, download);
+    while (moveTrouble) {
+      const again = dialog.showMessageBoxSync({ type: "error", title: NAME, message: `Your planner could not be brought across from ${WAS}`, detail: `${NAME} is the new name of ${WAS}. It copies your planner from ${OLD} the first time it starts, and that did not work:\n\n${moveTrouble.message}\n\nNothing is lost, and the old folder is as it was. Another program may be using the file, or the disk may be full.`, buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
+      if (again === 1) { settled = true; app.quit(); return; }
+      bring(); prefs.load();
+    }
+    /* The backups follow. Usually that takes a moment, but some may first have to come down from a cloud, and nobody waits for those. */
+    await Promise.race([moveBackups({ pairs, to: DATA }).catch(() => {}), new Promise(done => setTimeout(done, 3000))]);
     for (;;) {
       try { started = file.read(backups); break; } catch (e) {
         const again = dialog.showMessageBoxSync({ type: "error", title: NAME, message: "Your planner file could not be opened", detail: `${file.file}\n\n${e.message}\n\nNothing has been changed. Another program may be using the file: close it and try again.`, buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
@@ -325,10 +386,11 @@ else {
     }
     if (started && started.from === "copy") file.save(started.text);   /* the planner file is whole again at once, not at the next change */
     if (await trayWorks()) openTray();
-    login.refresh(); listen();
+    login.refresh(); listen(); tidyLogin();
     openWindow(process.argv.includes("--hidden"));
     for (const e of ["resume", "unlock-screen"]) powerMonitor.on(e, () => { alarms.check(); tell({ type: "woke" }); });
     if (!WINDOWS) powerMonitor.on("shutdown", lastWrite);
     setTimeout(() => { if (file.text) backups.write(file.text, today()); }, 5000);
+    setTimeout(() => { if (updater.view().state === "idle") updater.tidy(); }, 9e4); updater.start();   /* the last installer has finished by then */
   });
 }

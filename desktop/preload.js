@@ -21,11 +21,13 @@ contextBridge.exposeInMainWorld("desk", Object.freeze({
   save: planner => ipcRenderer.send("save", text(planner, LIMIT)),
   coming: json => ipcRenderer.send("coming", text(json, 1e6)),
 
-  set: (key, value) => ipcRenderer.invoke("set", oneOf(key, ["tray", "notify", "autostart", "shortcut", "recording"]), plain(value)),
+  set: (key, value) => ipcRenderer.invoke("set", oneOf(key, ["tray", "notify", "autostart", "shortcut", "recording", "updates"]), plain(value)),
   settings: () => ipcRenderer.invoke("settings"),
   open: what => ipcRenderer.invoke("open", oneOf(what, ["backups", "download"])),
   pick: () => ipcRenderer.invoke("pick"),
   backup: () => ipcRenderer.invoke("backup"),
+  /* New versions. The page may only say which of these it wants: it never names a version, a file or an address. */
+  update: what => ipcRenderer.invoke("update", oneOf(what, ["check", "install", "stop", "page", "seen"])),
   leave: () => ipcRenderer.send("leave"),
 
   /* The quick-add box */
