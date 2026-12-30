@@ -492,6 +492,7 @@ Pages.workout = {
                 h("button", { class: "btn primary", key: "finish", onclick: once(() => finishWorkout(k)) }, "Finish"),
         ),
       ),
+      today && sameTimeLine("workouts"),
       h(
         "div",
         { class: "w-grid", key: "grid" },

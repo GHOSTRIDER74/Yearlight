@@ -1,2 +1,481 @@
-/* CHECKS: one year beside another, bests, on this day */
-Tests.add(() => {});
+/* CHECKS: one year beside another, bests, on this day, and the picture of a year */
+Tests.add(({ T, group, at, reset, lift, habit }) => {
+  const run = km => ({ split: "run", items: [], runs: [{ km, sec: km * 300, at: 1 }] }),
+    water = ml => [{ ml, at: 1 }];
+  /* Writes one record for each day of a span; f gives the record, or nothing to skip the day */
+  const fill = (a, b, f) =>
+      act("fill", t =>
+        D.range(a, b).forEach((k, i) => Object.entries(f(k, i) || {}).forEach(([x, v]) => t.set("days", k, x, v))),
+      ),
+    row = (p, id) => p.rows.find(r => r.id === id),
+    pair = (a, b) => Compare.pair(a, b, D.today()),
+    goal = (id, o) =>
+      act("g", t =>
+        t.set("goals", id, {
+          id,
+          name: id,
+          why: "",
+          steps: [],
+          target: null,
+          unit: "",
+          count: "none",
+          manual: 0,
+          month: null,
+          order: 1,
+          created: `${o.year}-01-01`,
+          ...o,
+        }),
+      );
+
+  group("Year on year: which dates", () => {
+    at("2028-06-16");
+    reset();
+    fill("2027-01-01", "2028-06-16", () => ({ workout: run(5) }));
+    let p = pair(2028, 2027);
+    T(
+      "A running year stops both at the same date",
+      [p.from, p.to, p.cut, p.days],
+      ["01-01", "06-16", true, [168, 167]],
+    );
+    T(
+      "What came after that date last year is not counted",
+      [row(p, "workouts").a, row(p, "workouts").b],
+      ["168", "167"],
+    );
+    T("The page says so", spanWords(p), "2028 is still running, so both years are counted only up to June 16.");
+    T(
+      "Months after it stay empty",
+      row(p, "workouts").by.map(m => m[1].v),
+      [31, 28, 31, 30, 31, 16, null, null, null, null, null, null],
+    );
+    at("2028-02-29");
+    p = pair(2028, 2027);
+    T(
+      "On February 29 the other year stops at the 28th, and says so",
+      [p.days, spanWords(p)],
+      [
+        [60, 59],
+        "2028 is still running, so both years are counted only up to February 29, which is February 28 in 2027.",
+      ],
+    );
+    at("2029-02-28");
+    p = pair(2029, 2028);
+    T("On February 28 the 29th of a leap year is left out", p.days, [0, 59]);
+    at("2029-05-01");
+    reset();
+    fill("2027-01-01", "2028-12-31", () => ({ workout: run(5) }));
+    p = pair(2028, 2027);
+    T(
+      "Two finished years are whole, 366 days beside 365",
+      [p.cut, p.days, row(p, "workouts").change.text],
+      [false, [366, 365], "up 1"],
+    );
+    at("2028-12-31");
+    T("On December 31 the year is whole too", pair(2028, 2027).cut, false);
+    reset();
+    fill("2027-06-01", "2028-12-31", () => ({ workout: run(5) }));
+    p = pair(2028, 2027);
+    T(
+      "A first year that starts in June is compared from June",
+      [p.from, p.days, row(p, "workouts").change.text, spanWords(p)],
+      [
+        "06-01",
+        [214, 214],
+        "the same",
+        "Your first entry is from June 1, 2027, so both years are counted from that date.",
+      ],
+    );
+    at("2028-03-01");
+    p = pair(2028, 2027);
+    T(
+      "And before June there is nothing to compare",
+      [p.none, p.rows, spanWords(p)],
+      [true, [], "2027 starts on June 1, and 2028 has only reached March 1, so there are no dates to compare yet."],
+    );
+    reset();
+    fill("2028-02-29", "2029-12-31", () => ({ workout: run(5) }));
+    at("2030-01-01");
+    T("A first entry on February 29 starts the next year on March 1", pair(2029, 2028).days, [306, 307]);
+  });
+
+  group("Year on year: the numbers", () => {
+    at("2029-01-10");
+    reset();
+    /* 2027: 100 days, 2028: 50 days with twice the water, so a total would fall and the average doubles */
+    fill("2027-01-01", "2027-04-10", (k, i) => ({
+      water: water(1000),
+      focus: [{ min: 60, at: 1, id: k }],
+      journal: { mood: 2, at: 1 },
+      workout: i % 2 ? { split: "push", items: [lift("bench", 5, [[100, 5]])], runs: [] } : run(10),
+    }));
+    fill("2028-01-01", "2028-02-19", (k, i) => ({
+      water: water(2000),
+      focus: [{ min: 60, at: 1, id: k }],
+      ...(i < 20 ? { journal: { mood: 3, at: 1 } } : {}),
+      ...(i < 10 ? { workout: { split: "push", items: [lift("bench", 5, [[100, 5]])], runs: [] } } : {}),
+    }));
+    let p = pair(2028, 2027);
+    const c = id => {
+      const r = row(p, id);
+      return [r.b, r.a, r.change && r.change.text, r.change && r.change.share];
+    };
+    T("A total is added up", c("focus"), ["100 hours", "50 hours", "down 50 hours", "50%"]);
+    T("Water is an average of the days with water, not a total", c("water"), [
+      "1,000 ml",
+      "2,000 ml",
+      "up 1,000 ml",
+      "100%",
+    ]);
+    T("Mood is an average, with no percentage on a scale from 1 to 5", c("mood"), ["2.0", "3.0", "up 1.0", ""]);
+    T("Weight", c("kg"), ["25,000 kg", "5,000 kg", "down 20,000 kg", "80%"]);
+    T("Down to nothing is 100%", c("km"), ["500 km", "0 km", "down 500 km", "100%"]);
+    T("Every distance is listed only if it differs from running", row(p, "far"), undefined);
+    const raw = row(p, "kg").by[0][1].v;
+    for (const [k, v] of [
+      ["weight", "lb"],
+      ["distance", "mi"],
+      ["volume", "oz"],
+    ])
+      act("u", t => t.set("settings", k, v));
+    p = pair(2028, 2027);
+    T("The same in lb, mi and oz, with the same percentages", ["kg", "km", "water"].map(c), [
+      ["55,116 lb", "11,023 lb", "down 44,093 lb", "80%"],
+      ["310.7 mi", "0 mi", "down 310.7 mi", "100%"],
+      ["34 oz", "68 oz", "up 34 oz", "100%"],
+    ]);
+    T("The months follow the unit", Math.round(row(p, "kg").by[0][1].v), Math.round(raw / U.LB));
+    /* the other way round: from nothing */
+    reset();
+    fill("2027-01-01", "2027-03-01", () => ({ water: water(1000) }));
+    fill("2028-01-01", "2028-03-01", (k, i) => ({ water: water(1000), ...(i < 30 ? { workout: run(5) } : {}) }));
+    p = pair(2028, 2027);
+    T(
+      "From zero there is no percentage",
+      [c("workouts"), row(p, "workouts").change.pct],
+      [["0", "30", "up 30", ""], null],
+    );
+    T("Equal is the same", c("water"), ["1,000 ml", "1,000 ml", "the same", ""]);
+    T(
+      "Nothing in either year is not listed",
+      [row(p, "kg"), row(p, "mood"), row(p, "focus")],
+      [undefined, undefined, undefined],
+    );
+    T(
+      "Drawn without endless or missing numbers",
+      /NaN|Infinity|undefined/.test(JSON.stringify([p, compareCard(2028)])),
+      false,
+    );
+    act("b", t => t.set("days", "2027-01-01", "workout", run(5)));
+    p = pair(2028, 2027);
+    T("Thirty times as many still gives the number, not a percentage of thousands", c("workouts"), [
+      "1",
+      "30",
+      "up 29",
+      "",
+    ]);
+  });
+
+  group("Year on year: habits and goals", () => {
+    at("2029-01-10");
+    reset();
+    fill("2027-01-01", "2028-12-31", () => ({ water: water(500) }));
+    habit("read", {}, "2027-01-01", {});
+    act("h", t => {
+      for (const k of D.range("2027-01-01", "2027-12-31"))
+        if (D.dayNum(k) % 2) t.set("days", k, "habits", "read", { n: 1 });
+      for (const k of D.range("2028-01-01", "2028-12-31"))
+        if (D.dayNum(k) % 4) t.set("days", k, "habits", "read", { n: 1 });
+      t.set("days", "2027-01-02", "habits", "read", { n: 0, skip: true });
+    });
+    const p = pair(2028, 2027),
+      r = row(p, "habits"),
+      odd = D.range("2027-01-01", "2027-12-31").filter(k => D.dayNum(k) % 2).length;
+    T(
+      "Habits are kept out of due, a skipped day is not due, and the change is in points",
+      [r.b, r.a, r.change.text, r.change.pct],
+      [`${Math.round((odd / 364) * 100)}%`, "77%", "up 26 points", null],
+    );
+    at("2028-03-31");
+    reset();
+    fill("2027-01-01", "2028-03-31", () => ({ workout: run(5) }));
+    const ms = k => D.ms(k, 600);
+    goal("a27", { year: 2027, target: 80, count: "workouts" }); /* reached on March 21 */
+    goal("b27", { year: 2027, target: 200, count: "workouts" }); /* reached in July */
+    goal("c27", { year: 2027, doneAt: ms("2028-01-05") }); /* late: ticked off in the next year */
+    goal("d27", { year: 2027, steps: [{ id: "s", text: "s", done: true }] }); /* finished, nobody knows when */
+    goal("e27", { year: 2027, target: 10, manual: 4 });
+    goal("a28", { year: 2028, target: 50, count: "distance" });
+    goal("b28", { year: 2028, doneAt: ms("2028-03-01") });
+    T("The day a number was reached", [Compare.goalDay("a27"), Compare.goalDay("a28")], ["2027-03-21", "2028-01-10"]);
+    T(
+      "Finished without a date, and not finished",
+      [Compare.goalDay("d27"), Compare.goalDay("e27") === undefined],
+      [null, true],
+    );
+    let g = row(pair(2028, 2027), "goals");
+    T("Up to March 31: one goal then, two now, one without a date left out", [g.b, g.a, g.undated], ["1", "2", [0, 1]]);
+    T(
+      "By month",
+      [g.by.map(m => m[1].v).slice(0, 4), g.by.map(m => m[0].v).slice(0, 4)],
+      [
+        [0, 0, 1, null],
+        [1, 0, 1, null],
+      ],
+    );
+    at("2029-02-01");
+    g = row(pair(2028, 2027), "goals");
+    T("Whole years count every finished goal, in the year it belongs to", [g.b, g.a, g.undated], ["4", "2", null]);
+    act("x", t => ["a27", "b27", "c27", "d27", "e27"].forEach(id => t.del("goals", id)));
+    const r2 = row(pair(2028, 2027), "goals");
+    T(
+      "A year without goals is not a year with none finished",
+      [r2.change, thinWords(r2, pair(2028, 2027))],
+      [null, "No goals in 2027 to compare with."],
+    );
+  });
+
+  group("Year on year: too little to say", () => {
+    at("2028-12-31");
+    reset();
+    T("An empty planner", [Compare.years(D.today()), compareCard(2028).c.length > 0], [[], true]);
+    fill("2028-01-01", "2028-03-31", () => ({ water: water(1000), journal: { mood: 3, at: 1 } }));
+    T(
+      "Only one year: no comparison, and it says so",
+      [Compare.years(D.today()), JSON.stringify(compareCard(2028)).includes("Once a second year has entries")],
+      [[2028], true],
+    );
+    const none = pair(2028, 2027);
+    T("An empty year gives no change at all", [none.enough, none.rows.every(r => r.change === null)], [false, true]);
+    fill("2027-01-01", "2027-02-05", () => ({ water: water(500) }));
+    T(
+      "36 days of a whole year are less than one in ten",
+      [pair(2028, 2027).least, pair(2028, 2027).enough],
+      [37, false],
+    );
+    T(
+      "Then the number is shown without a change",
+      [row(pair(2028, 2027), "water").b, row(pair(2028, 2027), "water").change],
+      ["500 ml", null],
+    );
+    fill("2027-02-06", "2027-02-06", () => ({ water: water(500) }));
+    T("37 are enough", [pair(2028, 2027).enough, row(pair(2028, 2027), "water").change.text], [true, "up 500 ml"]);
+    fill("2027-01-01", "2027-01-13", () => ({ journal: { mood: 5, at: 1 } }));
+    const m = row(pair(2028, 2027), "mood");
+    T(
+      "A mood on 13 days is no average to compare",
+      [m.change, thinWords(m, pair(2028, 2027))],
+      [null, "Too little to compare: 91 days in 2028 and 13 in 2027. It takes 14 in each."],
+    );
+    fill("2027-01-14", "2027-01-14", () => ({ journal: { mood: 5, at: 1 } }));
+    T("On 14 it is", row(pair(2028, 2027), "mood").change.text, "down 2.0");
+    act("x", t => t.set("days", "2027-05-01", "journal", { mood: 1, at: 1 }));
+    T("One day is no month", row(pair(2028, 2027), "mood").by.map(x => x[1].v)[4], null);
+    const words = JSON.stringify(compareCard(2028));
+    T("No words of cause", /because|thanks to|due to|led to|caused|made you|helped/i.test(words), false);
+  });
+
+  group("Same time last year", () => {
+    at("2028-04-10");
+    reset();
+    fill("2028-01-01", "2028-04-10", () => ({ workout: run(5) }));
+    const line = id => {
+      const l = sameTimeLine(id);
+      return l && l.c.join("");
+    };
+    T("No line without a last year", ["habits", "workouts", "goals"].map(line), [null, null, null]);
+    fill("2027-01-01", "2027-12-31", (k, i) => ({ water: water(500), ...(i % 2 ? {} : { workout: run(5) }) }));
+    T(
+      "Up to the same date, not the whole year",
+      line("workouts"),
+      "Same time last year: 50 workouts. This year so far: 101.",
+    );
+    habit("read", {}, "2027-01-01", {});
+    fill("2027-01-01", "2027-01-25", () => ({ habits: { read: { n: 1 } } }));
+    T("Habits", line("habits"), "Same time last year: 25% of habits kept. This year so far: 0%.");
+    goal("a", { year: 2027, target: 10, count: "workouts" });
+    goal("b", { year: 2027, steps: [{ id: "s", text: "s", done: true }] });
+    T(
+      "Goals, with the ones nobody dated",
+      line("goals"),
+      "Same time last year: 1 goal finished. This year so far: 0. 1 more was finished last year without a date.",
+    );
+    act("x", t => D.range("2027-01-01", "2027-03-10").forEach(k => t.del("days", k)));
+    T(
+      "A last year that began in March says which dates it means",
+      line("workouts"),
+      "From March 11 to April 10 last year: 15 workouts. Same dates this year: 31.",
+    );
+  });
+
+  group("Bests and on this day", () => {
+    at("2028-03-01");
+    reset();
+    const push = sets => ({ split: "push", items: [lift("bench", 5, sets)], runs: [] });
+    act("w", t => {
+      t.set("days", "2027-05-01", "workout", push([[100, 5]]));
+      t.set("days", "2027-06-01", "workout", push([[100, 5]]));
+      t.set(
+        "days",
+        "2028-01-01",
+        "workout",
+        push([
+          [90, 5],
+          [80, 3],
+        ]),
+      );
+      t.set("days", "2027-07-01", "workout", { split: "run", items: [], runs: [{ km: 5, sec: 1500, at: 1 }] });
+      t.set("days", "2028-02-01", "workout", {
+        split: "run",
+        items: [],
+        runs: [
+          { km: 5, sec: 1400, at: 1 },
+          { km: 12, sec: 4000, at: 1 },
+        ],
+      });
+      t.set("days", "2028-02-02", "focus", [{ min: 90, at: 1, id: "f" }]);
+    });
+    const b = (y, key) => {
+      const x = Compare.bests(y, D.today())[key];
+      return x ? [...bestWords(x), x.day] : null;
+    };
+    T(
+      "The heaviest set of each year and of all time, the first of two equal ones",
+      [2027, 2028, 0].map(y => b(y, "lift bench")),
+      [
+        ["Bench press", "100 kg × 5", "2027-05-01"],
+        ["Bench press", "90 kg × 5", "2028-01-01"],
+        ["Bench press", "100 kg × 5", "2027-05-01"],
+      ],
+    );
+    T(
+      "For a time, less is better",
+      [2027, 0].map(y => b(y, "fast |5.0")),
+      [
+        ["Run, 5 km", "25:00", "2027-07-01"],
+        ["Run, 5 km", "23:20", "2028-02-01"],
+      ],
+    );
+    T(
+      "Farthest, focus and lifted in a day",
+      ["far ", "focus", "kg"].map(k => b(2028, k)),
+      [
+        ["Run, farthest", "12 km", "2028-02-01"],
+        ["Focus in a day", "1 h 30 min", "2028-02-02"],
+        ["Lifted in a day", "690 kg", "2028-01-01"],
+      ],
+    );
+    T("A year without any", Object.keys(Compare.bests(2026, D.today())), []);
+    reset();
+    fill("2024-02-28", "2024-02-29", () => ({ water: water(500) }));
+    act("j", t => {
+      t.set("days", "2027-02-28", "journal", { highlight: "Snow", at: 1 });
+      t.set("days", "2026-02-28", "closed", true);
+      t.set("blocks", "x", { id: "x", title: "Paint the door", day: "2025-02-28", start: 540, end: 600, done: true });
+    });
+    at("2028-03-01");
+    T("Earlier years only, newest first, without empty days", Compare.onThisDay("2028-02-28", D.today()), [
+      "2027-02-28",
+      "2025-02-28",
+      "2024-02-28",
+    ]);
+    T("February 29 finds February 29", Compare.onThisDay("2028-02-29", D.today()), ["2024-02-29"]);
+    T("In a year without one, the 28th shows it", Compare.onThisDay("2027-02-28", D.today()), [
+      "2025-02-28",
+      "2024-02-29",
+      "2024-02-28",
+    ]);
+    const seen = JSON.stringify(OnThisDay("2028-02-28"));
+    T(
+      "What was written and what was done",
+      [seen.includes("Snow"), seen.includes("Done: Paint the door")],
+      [true, true],
+    );
+    T("Nothing to show is no card", OnThisDay("2028-07-07"), null);
+  });
+
+  group("Your year and its picture", () => {
+    at("2028-01-02");
+    reset();
+    fill("2027-01-01", "2027-12-31", (k, i) => ({
+      water: water(2000),
+      focus: [{ min: 60, at: 1, id: k, label: "SECRET label" }],
+      journal: { mood: 4, energy: 3, highlight: "SECRET highlight", text: "SECRET text", at: 1 },
+      change: "SECRET change",
+      workout:
+        i % 2 ? run(5) : { split: "push", items: [{ ...lift("bench", 5, [[100, 5]]), note: "SECRET note" }], runs: [] },
+    }));
+    act("b", t =>
+      t.set("blocks", "x", { id: "x", title: "SECRET block", day: "2027-03-03", start: 540, end: 600, done: true }),
+    );
+    goal("g", {
+      year: 2027,
+      name: "Read more",
+      why: "SECRET why",
+      steps: [{ id: "s", text: "SECRET step", done: true }],
+    });
+    goal("open", { year: 2027, name: "SECRET unfinished" });
+    const today = D.today(),
+      ids = Compare.PARTS.map(p => p[0]),
+      show = l => act("s", t => t.set("years", "2027", "show", l));
+    T(
+      "From the start, mood, names of goals and your own name are off",
+      ["mood", "names", "name"].filter(x => Compare.chosen(2027, today).includes(x)),
+      [],
+    );
+    show(ids);
+    const all = Compare.pictureOf(2027, today);
+    T("Everything switched on", Object.keys(all).sort(), ids.filter(x => x !== "habits").sort());
+    T(
+      "No journal text, notes, reasons, blocks or steps in its data",
+      JSON.stringify([all, Compare.picture(2027, today)]).includes("SECRET"),
+      false,
+    );
+    /* a canvas that only writes down the words put on it */
+    const words = has => {
+      const out = [],
+        g = new Proxy(
+          {},
+          {
+            get: (o, k) =>
+              k === "fillText"
+                ? t => out.push(t)
+                : k === "measureText"
+                  ? t => ({ width: t.length * 10 })
+                  : /Gradient$/.test(String(k))
+                    ? () => ({ addColorStop() {} })
+                    : k in o
+                      ? o[k]
+                      : () => {},
+            set: (o, k, v) => ((o[k] = v), true),
+          },
+        );
+      YourYear.paint(g, 2027, has, "sans-serif");
+      return out;
+    };
+    const drawn = words(all);
+    T(
+      "Nor in what is drawn",
+      [drawn.join("|").includes("SECRET"), ["My 2027", "365", "Read more", "Test"].every(x => drawn.includes(x))],
+      [false, true],
+    );
+    show(["days"]);
+    T("Only what was chosen is drawn", words(Compare.pictureOf(2027, today)), ["My 2027", "365", "days logged"]);
+    show([]);
+    T(
+      "Nothing chosen leaves the title, and stays nothing",
+      [words(Compare.pictureOf(2027, today)), sanitize(clone(S())).years["2027"].show],
+      [["My 2027"], []],
+    );
+    show(["text", "highlight", "__proto__", "constructor", "days"]);
+    T("Made-up choices from a file do nothing", Compare.chosen(2027, today), ["days"]);
+    const long = words({ names: ["a very long name of a goal ".repeat(20)] });
+    T(
+      "A long name is cut to fit",
+      long.every(t => t.length * 10 <= 960),
+      true,
+    );
+    T("The look back never holds journal text either", JSON.stringify(YourYear.body(2027)).includes("SECRET"), false);
+    act("d", t => t.del("goals", "open"));
+    T("An empty year", YourYear.body(2019).c, ["Nothing was logged in 2019, so there is nothing to look back on."]);
+  });
+});

@@ -602,6 +602,7 @@ Pages.habits = {
         h("h1", { class: "title", tabindex: -1 }, "Habits"),
         due.length > 0 && h("span", { class: "aside num" }, `${d} of ${due.length} done today`),
       ),
+      sameTimeLine("habits"),
       h(
         "section",
         { class: "glass addbar", key: "add", "aria-label": "New habit" },

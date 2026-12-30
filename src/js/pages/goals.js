@@ -567,6 +567,7 @@ Pages.goals = {
           ib("right", `Goals of ${y + 1}`, () => to(y + 1), "solid", { disabled: y >= hi }),
         ),
       ),
+      y === D.parts(D.today())[0] && sameTimeLine("goals"),
       h(
         "div",
         { class: "g-grid" + (all.length ? "" : " one"), key: "grid" },
