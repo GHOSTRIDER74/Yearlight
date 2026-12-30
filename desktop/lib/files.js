@@ -4,7 +4,7 @@
    planner.json             the planner, rewritten after every save
    planner.previous.json    the same file as it was when the app was opened
    planner.damaged-*.json   a file that could not be read, kept aside
-   <documents>/2027 Planner/planner-2027-backup-YYYY-MM-DD.json   one for each of the last 30 days */
+   <documents>/Yearlight/planner-2027-backup-YYYY-MM-DD.json   one for each of the last 30 days */
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -35,9 +35,13 @@ function writeNow(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.now.tmp`, fd = fs.openSync(tmp, "w", 0o600);
   try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { renameNow(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
+/* Tries again for a moment when a virus scanner holds the file */
+function renameNow(tmp, file) {
   for (let i = 0; ; i++) {
     try { fs.renameSync(tmp, file); return; } catch (e) {
-      if (!BUSY.has(e.code) || i >= 6) { fs.rmSync(tmp, { force: true }); throw e; }
+      if (!BUSY.has(e.code) || i >= 6) throw e;
       block(30 * (i + 1));
     }
   }
@@ -112,6 +116,9 @@ class PlannerFile {
   #say(e) { const was = this.trouble; this.trouble = e; if (!!was !== !!e) this.told(e); }
 }
 
+/* The shape of an export, so that Import takes it */
+const wrap = (text, at) => `{"app":"planner-2027","exportedAt":${JSON.stringify(new Date(at).toString())},"state":${text}}`;
+
 class Backups {
   #at = 0; #last = null;
   /* main: the folder in Documents. spare: used when Windows does not let the app write there. */
@@ -130,12 +137,28 @@ class Backups {
   write(text, day, every = 0) {
     const now = Date.now(); if (text === this.#last || (now - this.#at < every && now >= this.#at)) return false;
     const info = look(text); if (!info || !info.used) return false;   /* an empty planner never replaces a good copy */
-    const name = `planner-2027-backup-${day}.json`, body = `{"app":"planner-2027","exportedAt":${JSON.stringify(new Date(now).toString())},"state":${text}}`;
+    const name = `planner-2027-backup-${day}.json`, body = wrap(text, now);
     for (const dir of [this.main, this.spare]) {
       if (this.#last === null) this.#spareOther(dir, name, info);
       try { writeNow(path.join(dir, name), body); this.dir = dir; this.#at = now; this.#last = text; this.#prune(dir); return true; } catch { /* the other folder, then */ }
     }
     return false;
+  }
+  /* A copy with a name of its own, made just before an update. It is not one of the daily 30, and the newest three are kept.
+     Gives back the file, or "" when there is nothing in the planner yet. Throws when neither folder can be written. */
+  before(version, text) {
+    const info = look(text); if (!info || !info.used) return "";
+    const name = `planner-2027-before-${version}.json`, body = wrap(text, Date.now()); let trouble;
+    for (const dir of [this.main, this.spare]) {
+      try {
+        const file = path.join(dir, name); writeNow(file, body);
+        if (fs.readFileSync(file, "utf8") !== body) throw new Error("The copy could not be read back");
+        const old = fs.readdirSync(dir).filter(n => n !== name && /^planner-2027-before-[\d.]+\.json$/.test(n)).map(n => [fs.statSync(path.join(dir, n)).mtimeMs, n]).sort((a, b) => b[0] - a[0]);
+        for (const [, n] of old.slice(2)) try { fs.rmSync(path.join(dir, n)); } catch { /* next time */ }
+        return file;
+      } catch (e) { trouble = e; }
+    }
+    throw trouble;
   }
   /* The first backup of a session finds one of today that has seen more changes than this planner: it belongs to another one,
      from another computer or from before this one started fresh. It is kept beside the new one. */
@@ -151,4 +174,4 @@ class Backups {
   }
 }
 
-module.exports = { PlannerFile, Backups, look, writeNow, LIMIT, KEEP };
+module.exports = { PlannerFile, Backups, look, later, writeNow, renameNow, LIMIT, KEEP };
