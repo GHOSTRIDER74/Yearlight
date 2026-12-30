@@ -9,12 +9,15 @@ const CSS = [
   "habits-goals-focus-journal", "week-year-settings-command", "phone", "desktop",
 ];
 const JS = [
-  "util", "dates", "store", "units", "parser", "domain", "ui", "sky", "figure",
-  "focus", "today", "timeline", "workout", "habits", "goals", "journal", "week", "rituals", "year", "settings",
-  "command", "demo",
-  "tests/kit", "tests/sentences", "tests/days", "tests/habits", "tests/workouts", "tests/goals", "tests/timers",
-  "tests/store", "tests/pages", "tests/app",
-  "desktop", "boot",
+  "core/util", "ui/vdom", "ui/icons", "core/dates", "core/state", "core/zip", "core/store", "core/units", "core/parser",
+  "core/blocks", "core/habits", "core/training", "core/quicklog", "core/goals", "core/score", "core/compare", "core/ics",
+  "ui/base", "ui/lists", "ui/sheet", "ui/pieces", "ui/frame", "ui/sky", "ui/figure",
+  "pages/focus", "pages/today", "pages/timeline", "pages/workout", "pages/workout-sheets", "pages/workout-days", "pages/workout-cards",
+  "pages/habits", "pages/goals", "pages/journal", "pages/week", "pages/rituals", "pages/year", "pages/your-year", "pages/newyear", "pages/calendar-files", "app/updates", "pages/settings",
+  "ui/command", "app/demo",
+  "tests/kit", "tests/sentences", "tests/days", "tests/habits", "tests/workouts", "tests/goals", "tests/timers", "tests/store", "tests/pages", "tests/app",
+  "tests/years", "tests/storage", "tests/ics", "tests/compare", "tests/updates",
+  "app/desktop", "app/boot",
 ];
 
 const here = path => new URL(path, import.meta.url);

@@ -165,6 +165,7 @@ const Desk =
         }
 
         const HEAR = {
+          update: m => Updates.hear(m),
           flush(m) {
             Store.save();
             DESK.answer(m.id, true);

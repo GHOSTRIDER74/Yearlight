@@ -19,6 +19,7 @@ function beat() {
       ); /* let them finish writing about yesterday */
     else if (follow) ui.day = day;
     render();
+    if (MODE !== "test") NewYear.check();
   } else if (min !== ui.minute) {
     ui.minute = min;
     render();
@@ -106,6 +107,10 @@ function applySky() {
       }, 0),
     ); /* after the first paint: building the sky takes a moment */
   if (after) after();
+  if (MODE !== "test") {
+    NewYear.check();
+    Updates.start();
+  }
   setTimeout(() => Store.snapshot(), 1500); /* today's copy, refreshed as the day goes on */
   setInterval(() => {
     beat();

@@ -247,9 +247,9 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       [1, undefined],
     );
     T(
-      "After a save it is version 2",
+      "After a save it is the newest version",
       (C.act("n", t => t.set("profile", "name", "New")), C.save(), JSON.parse(old.getItem("k")).v),
-      2,
+      VERSION,
     );
     T(
       "Data from a newer version is refused, and kept",
@@ -311,7 +311,7 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         const s = JSON.parse(n.getItem("k"));
         return [s.v, s.profile.name, s.customDays.arms.name, s.weekPlans[0].map[5], s.days[wed].workout.timed.length];
       })(),
-      [2, "Old", "Arms day", "arms", 1],
+      [VERSION, "Old", "Arms day", "arms", 1],
     );
     T(
       "Impossible days in a file are repaired or left out",

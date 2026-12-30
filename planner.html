@@ -4908,9 +4908,13 @@ const D = (() => {
 const up15 = m => Math.ceil(m / 15) * 15,
   near15 = m => Math.round(m / 15) * 15;
 /* ==================================================================
-   STORE: one versioned object in localStorage, snapshots, undo, sync
+   STATE: the shape of everything the planner keeps, its versions, and
+   the check that rebuilds it from a file nobody can trust
+   2 added customDays, and workouts that are timed or have an activity.
+   3 gave every goal its own year, and added years, settings.theme and
+     the calendar id (ics) of imported blocks and repeats.
    ================================================================== */
-const VERSION = 2; /* 2 added customDays, and workouts that are timed or have an activity */
+const VERSION = 3;
 const KEY = {
   real: "planner2027",
   demo: "planner2027.demo",
@@ -4945,6 +4949,7 @@ const blankState = () => ({
     sound: "none",
     volumeLevel: 0.5,
     keys: true,
+    theme: "auto",
   },
   blocks: {},
   later: {},
@@ -4958,9 +4963,19 @@ const blankState = () => ({
   customDays: {},
   weekPlans: [],
   timers: {},
+  years: {} /* "2027": { asked: the look back was shown, show: what they put on the picture of that year } */,
 });
 /* One step for every version since the first, so older data and older exports still open */
-const MIGRATE = { 1: x => ({ ...x, customDays: {} }) };
+const MIGRATE = {
+  1: x => ({ ...x, customDays: {} }),
+  /* Version 2 showed every goal under 2027, or under the year it was written in if that was later. It keeps that year. */
+  2: x => {
+    const goals = {};
+    for (const [id, g] of Object.entries(isObj(x.goals) ? x.goals : {}))
+      goals[id] = isObj(g) ? { ...g, year: Math.max(2027, D.valid(g.created) ? D.parts(g.created)[0] : 0) } : g;
+    return { ...x, goals, years: {} };
+  },
+};
 const upgrade = x => {
   while (x.v < VERSION) {
     const v = Math.max(1, Math.floor(x.v));
@@ -5091,6 +5106,7 @@ const sanitize = (() => {
     pick("volume", ["ml", "oz"]);
     pick("clock", ["12", "24"]);
     pick("sound", ["none", "rain", "wind", "brown"]);
+    pick("theme", ["auto", "light", "dark"]);
     for (const k of ["wake", "lunchA", "lunchB", "dinnerA", "dinnerB", "bed"]) d[k] = I(s[k], 0, 1440, d[k]);
     d.water = N(s.water, 100, 20000, d.water);
     d.rest = I(s.rest, 5, 1800, d.rest);
@@ -5109,6 +5125,7 @@ const sanitize = (() => {
       opt(r, "sent", !!b.sent);
       opt(r, "doneAt", T(b.doneAt));
       opt(r, "orig", D.valid(b.orig) ? b.orig : null);
+      opt(r, "ics", S(b.ics, 300));
       return r;
     });
     o.later = map(raw.later, (b, id) => ({
@@ -5129,6 +5146,7 @@ const sanitize = (() => {
         r.days = days(b.days);
         if (!r.days.length) return null;
       }
+      opt(r, "ics", S(b.ics, 300));
       return opt(r, "until", D.valid(b.until) ? b.until : null);
     });
     if (isObj(raw.days))
@@ -5182,8 +5200,17 @@ const sanitize = (() => {
         order: N(b.order, 0, 9e15, 0),
         created: D.valid(b.created) ? b.created : "2027-01-01",
       };
+      r.year = I(b.year, 2000, 2100, D.parts(r.created)[0]);
+      opt(r, "from", S(b.from, 40)); /* the goal of an earlier year that this one carries on */
       return opt(r, "doneAt", T(b.doneAt));
     });
+    if (isObj(raw.years))
+      for (const y of Object.keys(raw.years))
+        if (/^2[01]\d\d$/.test(y) && isObj(raw.years[y])) {
+          const r = opt({}, "asked", !!raw.years[y].asked);
+          if (Array.isArray(raw.years[y].show)) r.show = list(raw.years[y].show, x => S(x, 40)).slice(0, 40);
+          if (Object.keys(r).length) o.years[y] = r;
+        }
     o.templates = map(raw.templates, (b, id) => ({
       id,
       name: S(b.name, 80) || "Week",
@@ -5261,6 +5288,9 @@ const sanitize = (() => {
 const looksLikeState = x =>
   isObj(x) && typeof x.v === "number" && isObj(x.days) && isObj(x.blocks) && isObj(x.settings);
 
+/* ==================================================================
+   ZIP: makes the copies of the planner small
+   ================================================================== */
 /* Byte-wise LZW packed 15 bits to a character. Keeps a year of snapshots small. */
 const Zip = {
   pack(str) {
@@ -5383,6 +5413,9 @@ const Zip = {
   },
 };
 
+/* ==================================================================
+   STORE: saving, loading, snapshots, undo and two tabs at once
+   ================================================================== */
 /* Equal in content; the order of keys does not matter */
 const same = (a, b) => {
   if (a === b) return true;
@@ -7386,7 +7419,7 @@ const plateMath = (total, barW, unit) => {
 
 /* ---- goals. Numbers that count by themselves run from January 1 of the goal's year. ---- */
 const goalList = memo(() => Object.values(S().goals).sort(byOrder));
-const goalYear = g => Math.max(2027, D.parts(g.created)[0]);
+const goalYear = g => g.year || Math.max(2027, D.parts(g.created)[0]);
 const habitOf = g => (g.count.startsWith("habit:") ? S().habits[g.count.slice(6)] || null : undefined);
 const countsUp = hb => hb.rules.some(r => r.target > 1);
 const goalUnit = g => {
@@ -7598,6 +7631,16 @@ const dayUsed = k => {
   );
 };
 const scoreOn = memo(k => (k > D.today() || !dayUsed(k) ? null : scoreFrom(dayParts(k))));
+/* ==================================================================
+   COMPARE: one year beside another, bests, and what was logged a year ago
+   Only numbers in here, no drawing. Pure functions over S().
+   ================================================================== */
+const Compare = {};
+/* ==================================================================
+   CALENDAR FILES: reading and writing .ics text
+   Pure functions: text in, plain objects out. Nothing is saved from here.
+   ================================================================== */
+const Ics = {};
 /* ==================================================================
    UI: rendering, routing, toasts, menus, dialogs
    ================================================================== */
@@ -18659,6 +18702,43 @@ Pages.year = {
   },
 };
 /* ==================================================================
+   YOUR YEAR: the look back at a finished year, and its picture
+   ================================================================== */
+const YourYear = {
+  /* What a finished year held, as nodes to show inside any sheet or page. Never holds journal text. */
+  body: year => h("p", { class: "num" }, plural(yearNumbers(year).lit, "day") + " logged"),
+  /* Opens it in a sheet of its own */
+  open: () => {},
+};
+/* ==================================================================
+   NEW YEAR: the first open of a new year looks back at the old one
+   and offers, once, to carry unfinished goals over
+   ================================================================== */
+const NewYear = {
+  /* Called at start-up and at midnight. Shows the look back when it is due. */
+  check() {},
+};
+/* ==================================================================
+   CALENDAR FILES: the import preview and the export choices
+   ================================================================== */
+const CalendarFiles = {
+  /* The part of Settings about calendar files, or null */
+  card: () => null,
+};
+/* ==================================================================
+   UPDATES: what the app says about new versions. The page itself never
+   touches the network: it only asks the app, and the app asks GitHub.
+   In a browser nothing here shows or runs.
+   ================================================================== */
+const Updates = {
+  /* The part of Settings about versions, or null in a browser */
+  card: () => null,
+  /* A message from the app: { type: "update", ... } */
+  hear() {},
+  /* Once, after the planner has opened */
+  start() {},
+};
+/* ==================================================================
    SETTINGS: units, the shape of the day, data safety, shortcuts
    ================================================================== */
 /* wide: on a phone the control gets a line of its own */
@@ -19170,6 +19250,7 @@ Pages.settings = {
           "div",
           { class: "w-col" },
           Desk && Desk.card(),
+          Updates.card(),
           h(
             "section",
             { class: "card glass", key: "sky", "aria-label": "Sky, sound and keys" },
@@ -19197,6 +19278,7 @@ Pages.settings = {
             h("div", { style: "margin-top:12px" }, shortcutList()),
           ),
           dataCard(),
+          CalendarFiles.card(),
           h(
             "section",
             { class: "card glass", key: "about", "aria-label": "Try it out" },
@@ -21199,9 +21281,9 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       [1, undefined],
     );
     T(
-      "After a save it is version 2",
+      "After a save it is the newest version",
       (C.act("n", t => t.set("profile", "name", "New")), C.save(), JSON.parse(old.getItem("k")).v),
-      2,
+      VERSION,
     );
     T(
       "Data from a newer version is refused, and kept",
@@ -21263,7 +21345,7 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         const s = JSON.parse(n.getItem("k"));
         return [s.v, s.profile.name, s.customDays.arms.name, s.weekPlans[0].map[5], s.days[wed].workout.timed.length];
       })(),
-      [2, "Old", "Arms day", "arms", 1],
+      [VERSION, "Old", "Arms day", "arms", 1],
     );
     T(
       "Impossible days in a file are repaired or left out",
@@ -22001,6 +22083,16 @@ Tests.add(({ T, group, at, reset, mem }) => {
     );
   });
 });
+/* CHECKS: goals by year, the change of year, and data from versions 1 and 2 */
+Tests.add(() => {});
+/* CHECKS: five years of heavy use, and the move to the bigger store */
+Tests.add(() => {});
+/* CHECKS: calendar files */
+Tests.add(() => {});
+/* CHECKS: one year beside another, bests, on this day */
+Tests.add(() => {});
+/* CHECKS: what the page says about new versions */
+Tests.add(() => {});
 /* ==================================================================
    DESKTOP APP: what the Windows and Linux app adds to this page.
    In a browser DESK and Desk are null and none of this shows or runs.
@@ -22168,6 +22260,7 @@ const Desk =
         }
 
         const HEAR = {
+          update: m => Updates.hear(m),
           flush(m) {
             Store.save();
             DESK.answer(m.id, true);
@@ -22674,6 +22767,7 @@ function beat() {
       ); /* let them finish writing about yesterday */
     else if (follow) ui.day = day;
     render();
+    if (MODE !== "test") NewYear.check();
   } else if (min !== ui.minute) {
     ui.minute = min;
     render();
@@ -22761,6 +22855,10 @@ function applySky() {
       }, 0),
     ); /* after the first paint: building the sky takes a moment */
   if (after) after();
+  if (MODE !== "test") {
+    NewYear.check();
+    Updates.start();
+  }
   setTimeout(() => Store.snapshot(), 1500); /* today's copy, refreshed as the day goes on */
   setInterval(() => {
     beat();

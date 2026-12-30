@@ -510,6 +510,7 @@ Pages.settings = {
           "div",
           { class: "w-col" },
           Desk && Desk.card(),
+          Updates.card(),
           h(
             "section",
             { class: "card glass", key: "sky", "aria-label": "Sky, sound and keys" },
@@ -537,6 +538,7 @@ Pages.settings = {
             h("div", { style: "margin-top:12px" }, shortcutList()),
           ),
           dataCard(),
+          CalendarFiles.card(),
           h(
             "section",
             { class: "card glass", key: "about", "aria-label": "Try it out" },
