@@ -39,7 +39,7 @@ function early() {
 function pageFrom(file) {
   const html = fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`);
-  const policy = ["default-src 'none'", `script-src ${scripts.join(" ")}`, "style-src 'unsafe-inline'", "img-src data: blob:", "connect-src 'none'", "worker-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+  const policy = ["default-src 'none'", `script-src ${scripts.join(" ")}`, "style-src 'unsafe-inline'", "img-src data: blob:", "font-src data:", "connect-src 'none'", "worker-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
   return { html, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": policy, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" } };
 }
 

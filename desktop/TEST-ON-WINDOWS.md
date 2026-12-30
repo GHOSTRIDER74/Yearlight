@@ -3,6 +3,19 @@
 What `npm test` cannot show: the real window, the installers, the registry and the update from start to finish.
 Tick each step off. If something differs from "Expect", stop and write down what you saw.
 
+## First, the page in a real browser
+
+The new look was built on a computer without a browser. In the project folder:
+
+    node build.mjs --check
+    node tools/check.mjs
+    node tools/shot.mjs ..\shots --query "demo&now=2027-06-16T17:40" --sizes desk,phone
+    node tools/pictures.mjs
+
+Expect: all checks pass with no console errors, and no picture has cut words or panels on top of each other.
+Then open `planner.html?demo`, leave it alone for five minutes and read its processor use in Chrome's own task manager (Shift+Esc).
+Expect: under 5%, with a short peak about once a minute when the light moves on.
+
 **Use a test account for parts B and C.** An installer always uses the real folders of whoever is signed in, and after installing
 it starts the app without any test settings. Windows 11: Settings > Accounts > Other users > Add account. Sign in there, and delete
 the account afterwards. Part A needs no test account: it keeps everything in a folder of its own.

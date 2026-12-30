@@ -1,0 +1,22 @@
+name: Something is wrong
+description: Tell us what happened and how to see it again
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not attach your own planner file or backup. It holds your private days."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: And what you expected instead }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: How to see it again, placeholder: "1. Open the sample planner\n2. ..." }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes: { label: Where, options: [Windows app, Linux app, In a browser] }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Settings, Version and updates" }
