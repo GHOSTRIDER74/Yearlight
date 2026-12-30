@@ -1,0 +1,182 @@
+/* CHECKS: reviews, the command bar, and every page drawn once */
+Tests.add(({ T, group, at, reset }) => {
+  group("Year, reviews and command bar", () => {
+    T(
+      "One star for every day: 2027 and 2028",
+      [2027, 2028].map(y => sum(D.MON.map((_, i) => monthStars(i + 1, D.dayNum(D.monthEnd(y, i + 1))).stars.length))),
+      [365, 366],
+    );
+    T(
+      "This week against the last",
+      reviewRows(
+        {
+          score: 70.4,
+          done: 9,
+          blocks: 12,
+          hDone: 0,
+          hAll: 0,
+          workouts: 0,
+          kg: 0,
+          km: 5,
+          focus: 120,
+          water: 4,
+          mood: 4,
+        },
+        {
+          score: 60,
+          done: 5,
+          blocks: 10,
+          hDone: 0,
+          hAll: 0,
+          workouts: 0,
+          kg: 0,
+          km: 5,
+          focus: 150,
+          water: 5,
+          mood: null,
+        },
+      ).map(r => `${r[0]}: ${r[3] || "nothing to compare"}`),
+      [
+        "Day score: up 10",
+        "Blocks done: up 25",
+        "Distance run: same",
+        "Focus: down 30 min",
+        "Water goal met: down 1 day",
+        "Mood: nothing to compare",
+      ],
+    );
+    at("2027-03-01");
+    reset();
+    const day = i => D.add("2027-02-01", i),
+      fill = n =>
+        act("p", t => {
+          for (let i = 0; i < n; i++) {
+            const train = i % 2 === 0;
+            t.set("days", day(i), "journal", {
+              mood: train ? 4 + (i % 4 === 0) : 3,
+              energy: 3,
+              highlight: "",
+              text: "",
+              at: 1,
+            });
+            if (train)
+              t.set("days", day(i), "workout", { split: "run", items: [], runs: [{ km: 5, sec: 1500, at: 1 }] });
+          }
+        });
+    fill(13);
+    T("No patterns before 14 days", [patterns(D.today()).days, patterns(D.today()).list], [13, []]);
+    fill(20);
+    T(
+      "Then plain averages with the day count",
+      patterns(D.today()).list.includes("Mood averages 4.5 on training days and 3.0 on others (20 days)."),
+      true,
+    );
+    at("2027-01-05", "10:00");
+    reset({
+      habits: {
+        r: {
+          id: "r",
+          name: "Read",
+          unit: "",
+          order: 1,
+          created: "2027-01-01",
+          rules: [{ from: "2027-01-01", type: "daily", days: [], n: 3, target: 1 }],
+        },
+      },
+    });
+    for (const [q, want] of [
+      ["water 500", "Add 500 ml of water"],
+      ["bench 80x5", "Log Bench press"],
+      ["focus 50", "Focus for 50 minutes"],
+      ["habit read", "Mark Read done"],
+      ["journal", "Open Journal"],
+      ["jan 20", "Open Wednesday, January 20"],
+      ["dentist at 4 tomorrow", "Plan Dentist"],
+    ])
+      T(`Ctrl K: ${q}`, () => Cmd.find(q)[0].label, want);
+  });
+
+  group("Every page draws, and typed text stays text", () => {
+    const nasty = '<img src=x onerror="window.hacked=1"><b>x</b>',
+      pages = PAGES.map(p => p[0]),
+      all = () =>
+        pages
+          .map(id => {
+            ui.page = id;
+            ui.day = D.today();
+            if (Pages[id].enter) Pages[id].enter();
+            draw();
+            return document.querySelector("#main h1") ? "ok" : id;
+          })
+          .filter(x => x !== "ok");
+    at("2026-12-30");
+    reset();
+    T("All 9 pages when nothing has been entered", all, []);
+    loadDemo();
+    at("2027-06-16", "17:40");
+    T("All 9 pages with half a year of data", all, []);
+    reset();
+    at("2027-01-05", "10:00");
+    act("x", t => {
+      t.set("profile", "name", nasty);
+      addBlock(t, { title: nasty, day: D.today(), start: 660, end: 720 });
+      t.set("later", "l", { id: "l", title: nasty, len: 30, order: 1 });
+      t.set("habits", "h", {
+        id: "h",
+        name: nasty,
+        unit: nasty,
+        order: 1,
+        created: "2027-01-01",
+        rules: [{ from: "2027-01-01", type: "daily", days: [], n: 3, target: 5 }],
+      });
+      t.set("goals", "g", {
+        id: "g",
+        name: nasty,
+        why: nasty,
+        steps: [{ id: "s", text: nasty, done: false }],
+        target: 5,
+        unit: nasty,
+        count: "none",
+        manual: 0,
+        month: 3,
+        order: 1,
+        created: "2027-01-01",
+      });
+      t.set("days", D.today(), "journal", { mood: 3, energy: 3, highlight: nasty, text: nasty, at: 1 });
+    });
+    let made = 0;
+    T(
+      "Typed HTML is shown as text on every page",
+      () => {
+        for (const id of pages) {
+          ui.page = id;
+          ui.goal = "g";
+          if (Pages[id].enter) Pages[id].enter();
+          draw();
+          made += document.querySelectorAll("#app img, #app b > b").length;
+        }
+        return [made, window.hacked === undefined];
+      },
+      [0, true],
+    );
+  });
+
+  group("Offline and separate", () => {
+    T(
+      "Nothing was loaded from the network",
+      performance
+        .getEntriesByType("resource")
+        .map(e => e.name)
+        .filter(n => /^(https?|wss?):/.test(n)),
+      [],
+    );
+    T(
+      "No outside scripts, styles, fonts or images in the page",
+      [...document.querySelectorAll("script[src], link, img, iframe, audio, video")]
+        .map(e => e.src || e.href || e.tagName)
+        .filter(u => !u.startsWith("data:")),
+      [],
+    );
+    T("This test uses its own storage", KEY, "planner2027.test");
+  });
+});

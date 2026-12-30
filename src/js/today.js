@@ -1,140 +1,815 @@
 /* ==================================================================
    TODAY: greeting, sentence input, cards, day strip
    ================================================================== */
-const greeting = () => { const m = Clock.min(), n = S().profile.name; return `Good ${m >= 240 && m < 720 ? "morning" : m >= 720 && m < 1020 ? "afternoon" : "evening"}${n ? ", " + n : ""}`; };
-const doneOf = k => { const b = blocksOn(k); return [b.filter(x => x.done).length, b.length]; };
+const greeting = () => {
+  const m = Clock.min(),
+    n = S().profile.name;
+  return `Good ${m >= 240 && m < 720 ? "morning" : m >= 720 && m < 1020 ? "afternoon" : "evening"}${n ? ", " + n : ""}`;
+};
+const doneOf = k => {
+  const b = blocksOn(k);
+  return [b.filter(x => x.done).length, b.length];
+};
 
 function tickBlock(id, on) {
-  const b = getBlock(id); if (!b) return; if (on === undefined) on = !b.done;
-  act(on ? `${b.title} done` : `${b.title} not done`, t => putBlock(t, id, { done: on, doneAt: on ? Clock.ms() : undefined })); say(on ? `${b.title}, done` : `${b.title}, not done`);
+  const b = getBlock(id);
+  if (!b) return;
+  if (on === undefined) on = !b.done;
+  act(on ? `${b.title} done` : `${b.title} not done`, t =>
+    putBlock(t, id, { done: on, doneAt: on ? Clock.ms() : undefined }),
+  );
+  say(on ? `${b.title}, done` : `${b.title}, not done`);
   const [d, n] = doneOf(b.day);
-  if (on && b.day === D.today() && d === n && !dayRec(b.day).party) { act("Every block done", t => t.set("days", b.day, "party", true), { undo: false }); toast(n === 1 ? "That was the whole plan. Done." : `All ${n} blocks done`, { cls: "pb" }); confetti(); }
+  if (on && b.day === D.today() && d === n && !dayRec(b.day).party) {
+    act("Every block done", t => t.set("days", b.day, "party", true), { undo: false });
+    toast(n === 1 ? "That was the whole plan. Done." : `All ${n} blocks done`, { cls: "pb" });
+    confetti();
+  }
 }
 function confetti() {
   if (calm()) return;
-  const c = document.createElement("canvas"), g = c.getContext("2d"), W = innerWidth, H = innerHeight, r = Math.min(2, devicePixelRatio || 1), t0 = performance.now(), hue = ["#5ef2c0", "#d9fff2", "#ffffff", "#9b8cff", "#38d57e"];
-  c.id = "confetti"; c.width = W * r; c.height = H * r; g.scale(r, r); document.body.appendChild(c);
-  const P = Array.from({ length: 130 }, () => { const a = -Math.PI / 2 + (Math.random() - .5) * 1.5, v = 480 + Math.random() * 620; return { x: W * .5 + (Math.random() - .5) * 160, y: H * .72, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 4 + Math.random() * 5, a: Math.random() * 6, w: (Math.random() - .5) * 11, c: hue[Math.random() * 5 | 0] }; });
-  let last = t0; (function f(t) {
-    const dt = Math.min(.04, (t - last) / 1000), age = (t - t0) / 2600; last = t; g.clearRect(0, 0, W, H);
-    for (const p of P) { p.vy += 980 * dt; p.vx *= 1 - 1.1 * dt; p.vy *= 1 - .5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.globalAlpha = clamp(2.2 - 2.2 * age, 0, 1); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2 * Math.abs(Math.cos(p.a * 1.3)) + 1); g.restore(); }
-    if (age < 1) requestAnimationFrame(f); else c.remove();
+  const c = document.createElement("canvas"),
+    g = c.getContext("2d"),
+    W = innerWidth,
+    H = innerHeight,
+    r = Math.min(2, devicePixelRatio || 1),
+    t0 = performance.now(),
+    hue = ["#5ef2c0", "#d9fff2", "#ffffff", "#9b8cff", "#38d57e"];
+  c.id = "confetti";
+  c.width = W * r;
+  c.height = H * r;
+  g.scale(r, r);
+  document.body.appendChild(c);
+  const P = Array.from({ length: 130 }, () => {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.5,
+      v = 480 + Math.random() * 620;
+    return {
+      x: W * 0.5 + (Math.random() - 0.5) * 160,
+      y: H * 0.72,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+      s: 4 + Math.random() * 5,
+      a: Math.random() * 6,
+      w: (Math.random() - 0.5) * 11,
+      c: hue[(Math.random() * 5) | 0],
+    };
+  });
+  let last = t0;
+  (function f(t) {
+    const dt = Math.min(0.04, (t - last) / 1000),
+      age = (t - t0) / 2600;
+    last = t;
+    g.clearRect(0, 0, W, H);
+    for (const p of P) {
+      p.vy += 980 * dt;
+      p.vx *= 1 - 1.1 * dt;
+      p.vy *= 1 - 0.5 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.a += p.w * dt;
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(p.a);
+      g.globalAlpha = clamp(2.2 - 2.2 * age, 0, 1);
+      g.fillStyle = p.c;
+      g.fillRect(-p.s / 2, -p.s / 4, p.s, (p.s / 2) * Math.abs(Math.cos(p.a * 1.3)) + 1);
+      g.restore();
+    }
+    if (age < 1) requestAnimationFrame(f);
+    else c.remove();
   })(t0);
 }
 
 /* ---- sentence input ---- */
-let sayEl = null, draft = "";
-const chipWhen = it => { const day = it.day === D.today() ? "" : D.rel(it.day).replace(/^(Tomorrow|Yesterday)$/, x => x.toLowerCase()) + " "; return it.later ? "later" : `${day}${D.span(it.start, it.end)}`; };
-const repeatText = r => r.type === "daily" ? "every day" : r.type === "weekdays" ? "every weekday" : "every " + listText(r.days.map(d => D.DAY[d - 1].slice(0, 3)));
-const parsedChips = items => h("div", { class: "chips", "aria-live": "polite", "aria-label": "Will be added" }, items.map((it, i) => h("span", { class: "chip num", key: "c" + i }, icon(it.repeat ? "repeat" : it.later ? "tray" : "clock"), h("b", { class: "clip" }, it.title), h("span", it.repeat ? `${repeatText(it.repeat)}, ${D.span(it.start, it.end)}` : chipWhen(it)), it.flags.length > 0 && h("span", { class: "flag" }, Parser.note(it)))));
+let sayEl = null,
+  draft = "";
+const chipWhen = it => {
+  const day = it.day === D.today() ? "" : D.rel(it.day).replace(/^(Tomorrow|Yesterday)$/, x => x.toLowerCase()) + " ";
+  return it.later ? "later" : `${day}${D.span(it.start, it.end)}`;
+};
+const repeatText = r =>
+  r.type === "daily"
+    ? "every day"
+    : r.type === "weekdays"
+      ? "every weekday"
+      : "every " + listText(r.days.map(d => D.DAY[d - 1].slice(0, 3)));
+const parsedChips = items =>
+  h(
+    "div",
+    { class: "chips", "aria-live": "polite", "aria-label": "Will be added" },
+    items.map((it, i) =>
+      h(
+        "span",
+        { class: "chip num", key: "c" + i },
+        icon(it.repeat ? "repeat" : it.later ? "tray" : "clock"),
+        h("b", { class: "clip" }, it.title),
+        h("span", it.repeat ? `${repeatText(it.repeat)}, ${D.span(it.start, it.end)}` : chipWhen(it)),
+        it.flags.length > 0 && h("span", { class: "flag" }, Parser.note(it)),
+      ),
+    ),
+  );
 function sayBar(day, o = {}) {
   const items = draft.trim() ? Parser.parse(draft, parseCtx(day)) : [];
   const add = e => {
-    e.preventDefault(); const now = draft.trim() ? Parser.parse(draft, parseCtx(day)) : []; if (!now.length) { sayEl.focus(); return; }
-    const x = addParsed(now), off = now.filter(i => !i.later && i.day !== day); draft = ""; sayEl.value = "";
-    toast(now.length === 1 ? `Added ${now[0].title}, ${chipWhen(now[0])}` : `Added ${plural(now.length, "item")}${off.length ? `, ${off.length} on another day` : ""}`, { undo: x });
+    e.preventDefault();
+    const now = draft.trim() ? Parser.parse(draft, parseCtx(day)) : [];
+    if (!now.length) {
+      sayEl.focus();
+      return;
+    }
+    const x = addParsed(now),
+      off = now.filter(i => !i.later && i.day !== day);
+    draft = "";
+    sayEl.value = "";
+    toast(
+      now.length === 1
+        ? `Added ${now[0].title}, ${chipWhen(now[0])}`
+        : `Added ${plural(now.length, "item")}${off.length ? `, ${off.length} on another day` : ""}`,
+      { undo: x },
+    );
   };
-  return [h("form", { class: "say glass", key: "say", onsubmit: add }, h("input", { class: "field", "aria-label": o.label || "Type your day in one sentence", placeholder: o.label || "Type your day in one sentence", autocomplete: "off", enterkeyhint: "done", maxlength: 600, value: draft, ref: el => { sayEl = el; }, oninput: e => { draft = e.currentTarget.value; render(); } }), h("button", { class: "btn primary", type: "submit" }, "Add")), items.length > 0 && parsedChips(items)];
+  return [
+    h(
+      "form",
+      { class: "say glass", key: "say", onsubmit: add },
+      h("input", {
+        class: "field",
+        "aria-label": o.label || "Type your day in one sentence",
+        placeholder: o.label || "Type your day in one sentence",
+        autocomplete: "off",
+        enterkeyhint: "done",
+        maxlength: 600,
+        value: draft,
+        ref: el => {
+          sayEl = el;
+        },
+        oninput: e => {
+          draft = e.currentTarget.value;
+          render();
+        },
+      }),
+      h("button", { class: "btn primary", type: "submit" }, "Add"),
+    ),
+    items.length > 0 && parsedChips(items),
+  ];
 }
 
 /* ---- yesterday's leftovers, offered once ---- */
-const leftovers = k => blocksOn(k).filter(b => !b.done && !b.sent && !(b.rid && S().repeats[b.rid] && repeatHits(S().repeats[b.rid], D.add(k, 1))));
+const leftovers = k =>
+  blocksOn(k).filter(
+    b => !b.done && !b.sent && !(b.rid && S().repeats[b.rid] && repeatHits(S().repeats[b.rid], D.add(k, 1))),
+  );
 /* Where blocks would land on another day: at the same hour if that is free and still ahead, else in the next gap before bed, else in the first gap, else in Later */
 function landing(blocks, to) {
-  const ctx = parseCtx(to), taken = blocksOn(to).map(b => [b.start, b.end]), free = (a, b) => !taken.some(x => x[0] < b && x[1] > a), low = to === ctx.today ? ctx.now : 0, gap = (from, len, end) => { let s = up15(from); while (s + len <= end && !free(s, s + len)) s += 15; return s + len <= end ? s : null; };
+  const ctx = parseCtx(to),
+    taken = blocksOn(to).map(b => [b.start, b.end]),
+    free = (a, b) => !taken.some(x => x[0] < b && x[1] > a),
+    low = to === ctx.today ? ctx.now : 0,
+    gap = (from, len, end) => {
+      let s = up15(from);
+      while (s + len <= end && !free(s, s + len)) s += 15;
+      return s + len <= end ? s : null;
+    };
   return blocks.map(b => {
-    const len = b.end - b.start; let s = b.start; if (s < low || !free(s, s + len)) s = gap(Math.max(low, s), len, ctx.set.bed) ?? gap(to === ctx.today ? low : ctx.set.wake, len, 1440) ?? 1440;
-    if (s + len > 1440) return { b, title: b.title, len, later: true }; taken.push([s, s + len]); return { b, title: b.title, len, day: to, start: s, end: s + len };
+    const len = b.end - b.start;
+    let s = b.start;
+    if (s < low || !free(s, s + len))
+      s = gap(Math.max(low, s), len, ctx.set.bed) ?? gap(to === ctx.today ? low : ctx.set.wake, len, 1440) ?? 1440;
+    if (s + len > 1440) return { b, title: b.title, len, later: true };
+    taken.push([s, s + len]);
+    return { b, title: b.title, len, day: to, start: s, end: s + len };
   });
 }
 /* The originals stay where they were, marked as sent, so the old day stays truthful */
-const carryIn = (t, blocks, to) => { const list = landing(blocks, to); putParsed(t, list); for (const x of list) putBlock(t, x.b.id, { sent: true }); return list; };
-const carry = (blocks, to, label, also) => act(label, t => { if (also) also(t); carryIn(t, blocks, to); });
+const carryIn = (t, blocks, to) => {
+  const list = landing(blocks, to);
+  putParsed(t, list);
+  for (const x of list) putBlock(t, x.b.id, { sent: true });
+  return list;
+};
+const carry = (blocks, to, label, also) =>
+  act(label, t => {
+    if (also) also(t);
+    carryIn(t, blocks, to);
+  });
 function bringOver() {
-  const today = D.today(), y = D.add(today, -1), left = leftovers(y); if (!left.length || dayRec(today).asked || dayRec(y).closed) return null;
+  const today = D.today(),
+    y = D.add(today, -1),
+    left = leftovers(y);
+  if (!left.length || dayRec(today).asked || dayRec(y).closed) return null;
   const answered = t => t.set("days", today, "asked", true);
-  return h("div", { class: "notice glass", key: "bring" }, h("span", { style: "flex:1;min-width:200px" }, `Not finished yesterday: ${listText(left.slice(0, 3).map(b => b.title).concat(left.length > 3 ? [`${left.length - 3} more`] : []))}.`),
-    h("button", { class: "btn sm", onclick: () => toast(`Brought over ${plural(left.length, "block")}`, { undo: carry(left, today, "Brought over", answered) }) }, "Bring over"), h("button", { class: "btn sm quiet", onclick: () => act("Left in yesterday", answered) }, "Leave"));
+  return h(
+    "div",
+    { class: "notice glass", key: "bring" },
+    h(
+      "span",
+      { style: "flex:1;min-width:200px" },
+      `Not finished yesterday: ${listText(
+        left
+          .slice(0, 3)
+          .map(b => b.title)
+          .concat(left.length > 3 ? [`${left.length - 3} more`] : []),
+      )}.`,
+    ),
+    h(
+      "button",
+      {
+        class: "btn sm",
+        onclick: () =>
+          toast(`Brought over ${plural(left.length, "block")}`, { undo: carry(left, today, "Brought over", answered) }),
+      },
+      "Bring over",
+    ),
+    h("button", { class: "btn sm quiet", onclick: () => act("Left in yesterday", answered) }, "Leave"),
+  );
 }
 
 /* ---- cards ---- */
 function planCard(k) {
-  const b = blocksOn(k), today = k === D.today(), now = Clock.min(), [d, n] = doneOf(k), later = Object.keys(S().later).length;
-  const open = () => openPlan(k), rows = b.map(x => ({ at: x.start, b: x })); if (today && n) { let i = rows.findIndex(r => r.b.end > now); if (i < 0) i = rows.length; rows.splice(i, 0, { now: true }); }
-  const at = Math.max(0, rows.findIndex(r => r.now)), from = clamp(at - 2, 0, Math.max(0, rows.length - 5));
-  return h("section", { class: "card glass", "aria-label": "Timeline" }, h("div", { class: "card-h" }, h("h2", today ? "Today" : D.rel(k)), h("span", { class: "r num" }, n > 0 && `${d} of ${n} done`, ib("expand", "Open the full timeline", open, "sm"))),
-    n ? h("div", { class: "t-rows" }, rows.slice(from, from + 5).map(r => r.now ? h("div", { class: "nowline num", key: "now" }, "Now", h("i"), D.time(now)) : h("div", { class: "t-row", key: r.b.id }, tick(r.b.done, r.b.title, () => tickBlock(r.b.id)), h("button", { class: "name clip" + (r.b.done ? " struck" : ""), title: r.b.title, onclick: () => editBlock(r.b.id) }, r.b.title), h("span", { class: "when num" }, D.time(r.b.start)))))
-      : h("div", { class: "t-none" }, h("p", k < D.today() ? "Nothing was planned on this day." : "Nothing planned yet. Type your day in the bar above, like gym at 7, deep work 9 to 12."), later > 0 && h("button", { class: "btn sm", onclick: open }, icon("tray"), `${later} in Later`)));
+  const b = blocksOn(k),
+    today = k === D.today(),
+    now = Clock.min(),
+    [d, n] = doneOf(k),
+    later = Object.keys(S().later).length;
+  const open = () => openPlan(k),
+    rows = b.map(x => ({ at: x.start, b: x }));
+  if (today && n) {
+    let i = rows.findIndex(r => r.b.end > now);
+    if (i < 0) i = rows.length;
+    rows.splice(i, 0, { now: true });
+  }
+  const at = Math.max(
+      0,
+      rows.findIndex(r => r.now),
+    ),
+    from = clamp(at - 2, 0, Math.max(0, rows.length - 5));
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Timeline" },
+    h(
+      "div",
+      { class: "card-h" },
+      h("h2", today ? "Today" : D.rel(k)),
+      h("span", { class: "r num" }, n > 0 && `${d} of ${n} done`, ib("expand", "Open the full timeline", open, "sm")),
+    ),
+    n
+      ? h(
+          "div",
+          { class: "t-rows" },
+          rows.slice(from, from + 5).map(r =>
+            r.now
+              ? h("div", { class: "nowline num", key: "now" }, "Now", h("i"), D.time(now))
+              : h(
+                  "div",
+                  { class: "t-row", key: r.b.id },
+                  tick(r.b.done, r.b.title, () => tickBlock(r.b.id)),
+                  h(
+                    "button",
+                    {
+                      class: "name clip" + (r.b.done ? " struck" : ""),
+                      title: r.b.title,
+                      onclick: () => editBlock(r.b.id),
+                    },
+                    r.b.title,
+                  ),
+                  h("span", { class: "when num" }, D.time(r.b.start)),
+                ),
+          ),
+        )
+      : h(
+          "div",
+          { class: "t-none" },
+          h(
+            "p",
+            k < D.today()
+              ? "Nothing was planned on this day."
+              : "Nothing planned yet. Type your day in the bar above, like gym at 7, deep work 9 to 12.",
+          ),
+          later > 0 && h("button", { class: "btn sm", onclick: open }, icon("tray"), `${later} in Later`),
+        ),
+  );
 }
 function workoutCard(k) {
-  const w = workoutOn(k), split = w.split, type = dayType(split), off = isRest(split), sets = type.type === "sets", lv = {}; for (const it of w.items) { const e = exOf(it.ex), d = it.sets.some(s => s.done); for (const m of e.main) lv[m] = Math.max(lv[m] || 0, d ? 1 : .5); for (const m of e.side) lv[m] = Math.max(lv[m] || 0, d ? .4 : .16); }
-  const line = off && trained(k) ? `${[w.done && plural(w.done, "set"), didFar(w)].filter(Boolean).join(", ")} logged` : !split ? "No week planned yet" : off ? "Nothing to do today" : !sets ? (didFar(w) ? `${didFar(w)} done` : usual(type) ? `${usual(type)} planned` : type.own ? "Nothing logged yet" : "No run logged yet") : w.finished ? `${w.done} of ${w.total} sets, finished` : w.done ? `${w.done} of ${w.total} sets done` : `${w.total} sets planned`;
-  const act1 = !split ? "Plan my week" : off || w.finished ? "Open" : w.done ? "Continue" : !sets ? (didFar(w) ? "Open" : type.own ? "Log it" : "Log run") : "Start";
-  return h("section", { class: "card glass", "aria-label": "Workout" }, h("div", { class: "t-work" }, h("div", { class: "fig" }, typeof figure === "function" && figure("front", lv)), h("div", { class: "txt" }, h("div", { class: "card-h" }, h("h2", "Workout")), h("div", { class: "big clip2" }, split || trained(k) ? workName(k) : "Not set"), h("p", { class: "muted num", style: "margin-top:4px" }, line), h("div", { class: "sp" }), h("div", h("button", { class: "btn" + (act1 === "Open" ? "" : " primary"), onclick: () => go("workout", k) }, act1)))));
+  const w = workoutOn(k),
+    split = w.split,
+    type = dayType(split),
+    off = isRest(split),
+    sets = type.type === "sets",
+    lv = {};
+  for (const it of w.items) {
+    const e = exOf(it.ex),
+      d = it.sets.some(s => s.done);
+    for (const m of e.main) lv[m] = Math.max(lv[m] || 0, d ? 1 : 0.5);
+    for (const m of e.side) lv[m] = Math.max(lv[m] || 0, d ? 0.4 : 0.16);
+  }
+  const line =
+    off && trained(k)
+      ? `${[w.done && plural(w.done, "set"), didFar(w)].filter(Boolean).join(", ")} logged`
+      : !split
+        ? "No week planned yet"
+        : off
+          ? "Nothing to do today"
+          : !sets
+            ? didFar(w)
+              ? `${didFar(w)} done`
+              : usual(type)
+                ? `${usual(type)} planned`
+                : type.own
+                  ? "Nothing logged yet"
+                  : "No run logged yet"
+            : w.finished
+              ? `${w.done} of ${w.total} sets, finished`
+              : w.done
+                ? `${w.done} of ${w.total} sets done`
+                : `${w.total} sets planned`;
+  const act1 = !split
+    ? "Plan my week"
+    : off || w.finished
+      ? "Open"
+      : w.done
+        ? "Continue"
+        : !sets
+          ? didFar(w)
+            ? "Open"
+            : type.own
+              ? "Log it"
+              : "Log run"
+          : "Start";
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Workout" },
+    h(
+      "div",
+      { class: "t-work" },
+      h("div", { class: "fig" }, typeof figure === "function" && figure("front", lv)),
+      h(
+        "div",
+        { class: "txt" },
+        h("div", { class: "card-h" }, h("h2", "Workout")),
+        h("div", { class: "big clip2" }, split || trained(k) ? workName(k) : "Not set"),
+        h("p", { class: "muted num", style: "margin-top:4px" }, line),
+        h("div", { class: "sp" }),
+        h(
+          "div",
+          h("button", { class: "btn" + (act1 === "Open" ? "" : " primary"), onclick: () => go("workout", k) }, act1),
+        ),
+      ),
+    ),
+  );
 }
-const pourWater = (ml, k) => { const met = waterMet(k), x = addWater(ml, k); Wave.slosh(ml); if (!met && waterMet(k)) toast("Water goal met", { undo: x }); say(`${U.water(waterOn(k))} of ${U.water(waterGoal(k))}`); };
-const undoWater = k => { const l = dayRec(k).water || []; if (l.length) { act(`Removed ${U.water(l[l.length - 1].ml)}`, t => t.set("days", k, "water", l.slice(0, -1))); Wave.slosh(-l[l.length - 1].ml); } };
+const pourWater = (ml, k) => {
+  const met = waterMet(k),
+    x = addWater(ml, k);
+  Wave.slosh(ml);
+  if (!met && waterMet(k)) toast("Water goal met", { undo: x });
+  say(`${U.water(waterOn(k))} of ${U.water(waterGoal(k))}`);
+};
+const undoWater = k => {
+  const l = dayRec(k).water || [];
+  if (l.length) {
+    act(`Removed ${U.water(l[l.length - 1].ml)}`, t => t.set("days", k, "water", l.slice(0, -1)));
+    Wave.slosh(-l[l.length - 1].ml);
+  }
+};
 function waterMenu(e, k) {
   const list = U.v === "oz" ? [4, 12, 16, 24, 32].map(o => o * U.OZ) : [100, 330, 500, 750, 1000];
-  menu(e.currentTarget, list.map(ml => ({ label: U.water(ml), icon: "drop", run: () => pourWater(ml, k) })).concat({ label: "Another amount", icon: "edit", run: () => {
-    const s = sheet("Add water", () => h("form", { class: "stack", onsubmit: e2 => { e2.preventDefault(); const v = parseFloat(e2.currentTarget.elements.ml.value); if (v > 0) { pourWater(clamp(U.toMl(v), 1, 10000), k); s.close(); } } }, h("label", { class: "lab" }, `How much, in ${U.v}`, h("input", { class: "field num", name: "ml", type: "number", inputmode: "decimal", min: 1, step: "any", required: true, "data-focus": true })), h("div", { class: "row" }, h("span", { class: "sp" }), h("button", { class: "btn primary" }, "Add water"))));
-  } }), "Add water");
+  menu(
+    e.currentTarget,
+    list
+      .map(ml => ({ label: U.water(ml), icon: "drop", run: () => pourWater(ml, k) }))
+      .concat({
+        label: "Another amount",
+        icon: "edit",
+        run: () => {
+          const s = sheet("Add water", () =>
+            h(
+              "form",
+              {
+                class: "stack",
+                onsubmit: e2 => {
+                  e2.preventDefault();
+                  const v = parseFloat(e2.currentTarget.elements.ml.value);
+                  if (v > 0) {
+                    pourWater(clamp(U.toMl(v), 1, 10000), k);
+                    s.close();
+                  }
+                },
+              },
+              h(
+                "label",
+                { class: "lab" },
+                `How much, in ${U.v}`,
+                h("input", {
+                  class: "field num",
+                  name: "ml",
+                  type: "number",
+                  inputmode: "decimal",
+                  min: 1,
+                  step: "any",
+                  required: true,
+                  "data-focus": true,
+                }),
+              ),
+              h(
+                "div",
+                { class: "row" },
+                h("span", { class: "sp" }),
+                h("button", { class: "btn primary" }, "Add water"),
+              ),
+            ),
+          );
+        },
+      }),
+    "Add water",
+  );
 }
 function waterCard(k) {
-  const ml = waterOn(k), goal = waterGoal(k), n = waterStreak(D.today()), has = (dayRec(k).water || []).length > 0;
-  return h("section", { class: "card glass", "aria-label": "Water" }, h("div", { class: "t-water" }, h("canvas", { opaque: true, role: "img", "aria-label": `${U.water(ml)} of ${U.water(goal)}`, ref: el => Wave.mount(el), upd: () => Wave.level(ml / goal) }), h("div", { class: "txt" }, h("div", { class: "card-h" }, h("h2", "Water"), h("span", { class: "r" }, has && ib("undo", "Take back the last drink", () => undoWater(k), "sm"))), h("div", { class: "big" }, U.waterNum(ml)), h("p", { class: "muted num small", style: "margin-top:3px" }, `of ${U.water(goal)}`), n > 0 && h("p", { class: "muted small num" }, `${n} day streak`), h("div", { class: "sp" }),
-    k <= D.today() && h("div", { class: "row", style: "gap:4px" }, h("button", { class: "btn sm water num", style: "flex:1;padding:0 6px", onclick: () => pourWater(U.sip, k) }, `+${U.water(U.sip)}`), ib("more", "Other amounts", e => waterMenu(e, k), "sm solid", { "aria-haspopup": "menu" })))));
+  const ml = waterOn(k),
+    goal = waterGoal(k),
+    n = waterStreak(D.today()),
+    has = (dayRec(k).water || []).length > 0;
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Water" },
+    h(
+      "div",
+      { class: "t-water" },
+      h("canvas", {
+        opaque: true,
+        role: "img",
+        "aria-label": `${U.water(ml)} of ${U.water(goal)}`,
+        ref: el => Wave.mount(el),
+        upd: () => Wave.level(ml / goal),
+      }),
+      h(
+        "div",
+        { class: "txt" },
+        h(
+          "div",
+          { class: "card-h" },
+          h("h2", "Water"),
+          h("span", { class: "r" }, has && ib("undo", "Take back the last drink", () => undoWater(k), "sm")),
+        ),
+        h("div", { class: "big" }, U.waterNum(ml)),
+        h("p", { class: "muted num small", style: "margin-top:3px" }, `of ${U.water(goal)}`),
+        n > 0 && h("p", { class: "muted small num" }, `${n} day streak`),
+        h("div", { class: "sp" }),
+        k <= D.today() &&
+          h(
+            "div",
+            { class: "row", style: "gap:4px" },
+            h(
+              "button",
+              { class: "btn sm water num", style: "flex:1;padding:0 6px", onclick: () => pourWater(U.sip, k) },
+              `+${U.water(U.sip)}`,
+            ),
+            ib("more", "Other amounts", e => waterMenu(e, k), "sm solid", { "aria-haspopup": "menu" }),
+          ),
+      ),
+    ),
+  );
 }
-const bumpHabit = (hb, k, by) => { const r = ruleOn(hb, k), n = Math.max(0, habitN(hb, k) + by); setHabit(hb, k, n); say(n >= r.target ? `${hb.name}, done` : `${hb.name}, ${U.trim(n, 2)} of ${r.target}`); };
-const flipHabit = (hb, k) => { const on = habitDone(hb, k); setHabit(hb, k, on ? 0 : ruleOn(hb, k).target, on ? `${hb.name} not done` : null); say(`${hb.name}, ${on ? "not done" : "done"}`); };
+const bumpHabit = (hb, k, by) => {
+  const r = ruleOn(hb, k),
+    n = Math.max(0, habitN(hb, k) + by);
+  setHabit(hb, k, n);
+  say(n >= r.target ? `${hb.name}, done` : `${hb.name}, ${U.trim(n, 2)} of ${r.target}`);
+};
+const flipHabit = (hb, k) => {
+  const on = habitDone(hb, k);
+  setHabit(hb, k, on ? 0 : ruleOn(hb, k).target, on ? `${hb.name} not done` : null);
+  say(`${hb.name}, ${on ? "not done" : "done"}`);
+};
 function habitsCard(k) {
-  const all = habitList(), due = all.filter(x => habitDue(x, k) || (ruleOn(x, k).type === "weekly" && k >= habitBorn(x.id) && !habitSkipped(x, k))), d = due.filter(x => habitDone(x, k)).length, future = k > D.today();
-  return h("section", { class: "card glass", "aria-label": "Habits" }, h("div", { class: "card-h" }, h("h2", "Habits"), h("span", { class: "r num" }, due.length > 0 && `${d} of ${due.length}`, ib("right", "Open habits", () => go("habits"), "sm"))),
-    due.length ? h("div", { class: "t-rows", style: "overflow:auto;scrollbar-width:thin" }, due.map(x => { const r = ruleOn(x, k), n = habitN(x, k), st = habitStats(x.id, D.today()); return h("div", { class: "t-row", key: x.id }, tick(habitDone(x, k), x.name, () => flipHabit(x, k), { off: future }), h("span", { class: "name clip", title: x.name }, x.name), r.target > 1 && !habitDone(x, k) && !future && h("button", { class: "when num", "aria-label": `Add one to ${x.name}, ${U.trim(n, 2)} of ${r.target}`, onclick: () => bumpHabit(x, k, 1) }, `${U.trim(n, 2)}/${r.target} +`), h("span", { class: "when num", title: `${plural(st.cur, st.unit)} streak`, "aria-label": `${plural(st.cur, st.unit)} streak` }, st.cur)); }))
-      : h("div", { class: "t-none" }, h("p", all.length ? "No habits are due on this day." : "Pick one small thing to do every day."), !all.length && h("button", { class: "btn sm", onclick: () => go("habits") }, "Add a habit")));
+  const all = habitList(),
+    due = all.filter(
+      x => habitDue(x, k) || (ruleOn(x, k).type === "weekly" && k >= habitBorn(x.id) && !habitSkipped(x, k)),
+    ),
+    d = due.filter(x => habitDone(x, k)).length,
+    future = k > D.today();
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Habits" },
+    h(
+      "div",
+      { class: "card-h" },
+      h("h2", "Habits"),
+      h(
+        "span",
+        { class: "r num" },
+        due.length > 0 && `${d} of ${due.length}`,
+        ib("right", "Open habits", () => go("habits"), "sm"),
+      ),
+    ),
+    due.length
+      ? h(
+          "div",
+          { class: "t-rows", style: "overflow:auto;scrollbar-width:thin" },
+          due.map(x => {
+            const r = ruleOn(x, k),
+              n = habitN(x, k),
+              st = habitStats(x.id, D.today());
+            return h(
+              "div",
+              { class: "t-row", key: x.id },
+              tick(habitDone(x, k), x.name, () => flipHabit(x, k), { off: future }),
+              h("span", { class: "name clip", title: x.name }, x.name),
+              r.target > 1 &&
+                !habitDone(x, k) &&
+                !future &&
+                h(
+                  "button",
+                  {
+                    class: "when num",
+                    "aria-label": `Add one to ${x.name}, ${U.trim(n, 2)} of ${r.target}`,
+                    onclick: () => bumpHabit(x, k, 1),
+                  },
+                  `${U.trim(n, 2)}/${r.target} +`,
+                ),
+              h(
+                "span",
+                {
+                  class: "when num",
+                  title: `${plural(st.cur, st.unit)} streak`,
+                  "aria-label": `${plural(st.cur, st.unit)} streak`,
+                },
+                st.cur,
+              ),
+            );
+          }),
+        )
+      : h(
+          "div",
+          { class: "t-none" },
+          h("p", all.length ? "No habits are due on this day." : "Pick one small thing to do every day."),
+          !all.length && h("button", { class: "btn sm", onclick: () => go("habits") }, "Add a habit"),
+        ),
+  );
 }
 function focusCard() {
-  const f = Focus.cur(), len = S().settings.focusLen, setLen = m => act("Focus length", t => t.set("settings", "focusLen", m), { undo: false });
-  return h("section", { class: "card glass t-ring", "aria-label": "Focus" }, ring(f ? Focus.left(f) * 1000 / f.dur : 1, f ? h("button", { class: "go", "aria-label": f.running ? "Pause" : "Resume", onclick: once(() => Focus.cur().running ? Focus.pause() : Focus.resume()) }, h("span", { class: "n", style: "font-size:25px", "data-focus-left": true }, D.mmss(Math.ceil(Focus.left(f)))), h("span", { class: "s" }, f.running ? (f.kind === "break" ? "Break" : "Focus") : "Paused")) : h("button", { class: "go", "aria-label": `Start ${len} minutes of focus`, onclick: () => Focus.start(len) }, h("span", { class: "n" }, icon("play"), String(len)), h("span", { class: "s" }, "Focus")), { live: !!f }),
-    f ? h("div", { class: "minis" }, h("button", { style: "padding:0 12px", onclick: once(() => Focus.end(false)) }, "End")) : h("div", { class: "minis", role: "group", "aria-label": "Focus length in minutes" }, [25, 50, 90].map(m => h("button", { "aria-pressed": String(m === len), "aria-label": `${m} minutes`, onclick: () => setLen(m) }, String(m)))));
+  const f = Focus.cur(),
+    len = S().settings.focusLen,
+    setLen = m => act("Focus length", t => t.set("settings", "focusLen", m), { undo: false });
+  return h(
+    "section",
+    { class: "card glass t-ring", "aria-label": "Focus" },
+    ring(
+      f ? (Focus.left(f) * 1000) / f.dur : 1,
+      f
+        ? h(
+            "button",
+            {
+              class: "go",
+              "aria-label": f.running ? "Pause" : "Resume",
+              onclick: once(() => (Focus.cur().running ? Focus.pause() : Focus.resume())),
+            },
+            h(
+              "span",
+              { class: "n", style: "font-size:25px", "data-focus-left": true },
+              D.mmss(Math.ceil(Focus.left(f))),
+            ),
+            h("span", { class: "s" }, f.running ? (f.kind === "break" ? "Break" : "Focus") : "Paused"),
+          )
+        : h(
+            "button",
+            { class: "go", "aria-label": `Start ${len} minutes of focus`, onclick: () => Focus.start(len) },
+            h("span", { class: "n" }, icon("play"), String(len)),
+            h("span", { class: "s" }, "Focus"),
+          ),
+      { live: !!f },
+    ),
+    f
+      ? h(
+          "div",
+          { class: "minis" },
+          h("button", { style: "padding:0 12px", onclick: once(() => Focus.end(false)) }, "End"),
+        )
+      : h(
+          "div",
+          { class: "minis", role: "group", "aria-label": "Focus length in minutes" },
+          [25, 50, 90].map(m =>
+            h(
+              "button",
+              { "aria-pressed": String(m === len), "aria-label": `${m} minutes`, onclick: () => setLen(m) },
+              String(m),
+            ),
+          ),
+        ),
+  );
 }
 function scoreCard(k) {
-  const n = scoreOn(k), p = dayParts(k), why = [p.b[1] && `Blocks ${p.b[0]} of ${p.b[1]}`, p.h[1] && `Habits ${p.h[0]} of ${p.h[1]}`, p.workout !== null && `Workout ${Math.round(clamp(p.workout, 0, 1) * 100)}%`, p.water !== null && `Water ${Math.round(clamp(p.water, 0, 1) * 100)}%`].filter(Boolean);
-  return h("section", { class: "card glass t-ring", "aria-label": "Day score", title: why.join("\n") }, ring((n || 0) / 100, h("div", h("div", { class: "n" }, n === null ? "–" : String(n)), h("div", { class: "s" }, n === null ? "No score" : "of 100"))), h("div", { class: "small muted", style: "min-height:30px;display:grid;place-items:center" }, "Day score"));
+  const n = scoreOn(k),
+    p = dayParts(k),
+    why = [
+      p.b[1] && `Blocks ${p.b[0]} of ${p.b[1]}`,
+      p.h[1] && `Habits ${p.h[0]} of ${p.h[1]}`,
+      p.workout !== null && `Workout ${Math.round(clamp(p.workout, 0, 1) * 100)}%`,
+      p.water !== null && `Water ${Math.round(clamp(p.water, 0, 1) * 100)}%`,
+    ].filter(Boolean);
+  return h(
+    "section",
+    { class: "card glass t-ring", "aria-label": "Day score", title: why.join("\n") },
+    ring(
+      (n || 0) / 100,
+      h(
+        "div",
+        h("div", { class: "n" }, n === null ? "–" : String(n)),
+        h("div", { class: "s" }, n === null ? "No score" : "of 100"),
+      ),
+    ),
+    h("div", { class: "small muted", style: "min-height:30px;display:grid;place-items:center" }, "Day score"),
+  );
 }
 function dayStrip() {
-  const from = ui.strip || D.today(), days = D.range(from, D.add(from, 13)), move = n => { ui.strip = D.add(from, n); render(); };
-  return h("nav", { class: "strip glass", "aria-label": "Days" }, ib("left", "A week earlier", () => move(-7)), h("ol", days.map((k, i) => { const b = blocksOn(k), d = b.filter(x => x.done).length, dots = b.slice().sort((x, y) => y.done - x.done).slice(0, 5); return h("li", { key: k }, h("button", { class: "d" + (k === ui.day ? " sel" : ""), "aria-current": k === D.today() ? "date" : null, "aria-label": `${D.long(k)}, ${b.length ? `${d} of ${b.length} done` : "nothing planned"}`, onclick: () => go("today", k) }, h("small", k === D.today() ? "Today" : D.dd(k) + (D.dayNum(k) === 1 || (i === 0 && k !== D.today()) ? ", " + D.short(k).slice(0, 3) : "")), h("b", String(D.dayNum(k))), h("span", { class: "dots", "aria-hidden": "true" }, dots.map(x => h("i", { class: x.done ? "on" : "" }))))); })), ib("right", "A week later", () => move(7)));
+  const from = ui.strip || D.today(),
+    days = D.range(from, D.add(from, 13)),
+    move = n => {
+      ui.strip = D.add(from, n);
+      render();
+    };
+  return h(
+    "nav",
+    { class: "strip glass", "aria-label": "Days" },
+    ib("left", "A week earlier", () => move(-7)),
+    h(
+      "ol",
+      days.map((k, i) => {
+        const b = blocksOn(k),
+          d = b.filter(x => x.done).length,
+          dots = b
+            .slice()
+            .sort((x, y) => y.done - x.done)
+            .slice(0, 5);
+        return h(
+          "li",
+          { key: k },
+          h(
+            "button",
+            {
+              class: "d" + (k === ui.day ? " sel" : ""),
+              "aria-current": k === D.today() ? "date" : null,
+              "aria-label": `${D.long(k)}, ${b.length ? `${d} of ${b.length} done` : "nothing planned"}`,
+              onclick: () => go("today", k),
+            },
+            h(
+              "small",
+              k === D.today()
+                ? "Today"
+                : D.dd(k) + (D.dayNum(k) === 1 || (i === 0 && k !== D.today()) ? ", " + D.short(k).slice(0, 3) : ""),
+            ),
+            h("b", String(D.dayNum(k))),
+            h(
+              "span",
+              { class: "dots", "aria-hidden": "true" },
+              dots.map(x => h("i", { class: x.done ? "on" : "" })),
+            ),
+          ),
+        );
+      }),
+    ),
+    ib("right", "A week later", () => move(7)),
+  );
 }
 
 /* ---- the water glass: a spring-driven surface on a small canvas ---- */
 const Wave = (() => {
-  let el = null, g = null, lvl = 0, want = 0, tilt = 0, vt = 0, amp = 0, last = 0, on = false, rests = false; const W = 88, H = 214;
+  let el = null,
+    g = null,
+    lvl = 0,
+    want = 0,
+    tilt = 0,
+    vt = 0,
+    amp = 0,
+    last = 0,
+    on = false,
+    rests = false;
+  const W = 88,
+    H = 214;
   function paint(t) {
-    const r = el.width / W; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
-    const top = 6, bot = H - 5, x0 = 5, x1 = W - 5, in2 = 7, edge = y => in2 * (y - top) / (bot - top), glass = () => { g.beginPath(); g.moveTo(x0, top); g.lineTo(x0 + in2, bot - 8); g.quadraticCurveTo(x0 + in2 + 1, bot, x0 + in2 + 9, bot); g.lineTo(x1 - in2 - 9, bot); g.quadraticCurveTo(x1 - in2 - 1, bot, x1 - in2, bot - 8); g.lineTo(x1, top); };
-    const y0 = bot - 4 - (bot - top - 16) * clamp(lvl, 0, 1.03), surf = (x, ph, k) => y0 + tilt * (x - W / 2) / (W / 2) + Math.sin(x * .115 + t * .0021 * k + ph) * (1.1 + amp) + Math.sin(x * .06 - t * .0014 * k + ph) * (.8 + amp * .6);
-    if (lvl > .004) {
-      g.save(); glass(); g.closePath(); g.clip();
-      for (const [ph, k, a] of [[1.7, -1, .5], [0, 1, 1]]) { g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 2) g.lineTo(x, surf(x, ph, k)); g.lineTo(W, H); g.closePath(); const q = g.createLinearGradient(0, y0 - 6, 0, bot); q.addColorStop(0, `rgba(126,203,255,${a * .95})`); q.addColorStop(.25, `rgba(66,160,248,${a * .92})`); q.addColorStop(1, `rgba(24,92,196,${a * .95})`); g.fillStyle = q; g.fill(); }
-      g.beginPath(); for (let x = 0; x <= W; x += 2) g[x ? "lineTo" : "moveTo"](x, surf(x, 0, 1)); g.strokeStyle = "rgba(226,245,255,.9)"; g.lineWidth = 1.3; g.stroke(); g.restore();
+    const r = el.width / W;
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const top = 6,
+      bot = H - 5,
+      x0 = 5,
+      x1 = W - 5,
+      in2 = 7,
+      edge = y => (in2 * (y - top)) / (bot - top),
+      glass = () => {
+        g.beginPath();
+        g.moveTo(x0, top);
+        g.lineTo(x0 + in2, bot - 8);
+        g.quadraticCurveTo(x0 + in2 + 1, bot, x0 + in2 + 9, bot);
+        g.lineTo(x1 - in2 - 9, bot);
+        g.quadraticCurveTo(x1 - in2 - 1, bot, x1 - in2, bot - 8);
+        g.lineTo(x1, top);
+      };
+    const y0 = bot - 4 - (bot - top - 16) * clamp(lvl, 0, 1.03),
+      surf = (x, ph, k) =>
+        y0 +
+        (tilt * (x - W / 2)) / (W / 2) +
+        Math.sin(x * 0.115 + t * 0.0021 * k + ph) * (1.1 + amp) +
+        Math.sin(x * 0.06 - t * 0.0014 * k + ph) * (0.8 + amp * 0.6);
+    if (lvl > 0.004) {
+      g.save();
+      glass();
+      g.closePath();
+      g.clip();
+      for (const [ph, k, a] of [
+        [1.7, -1, 0.5],
+        [0, 1, 1],
+      ]) {
+        g.beginPath();
+        g.moveTo(0, H);
+        for (let x = 0; x <= W; x += 2) g.lineTo(x, surf(x, ph, k));
+        g.lineTo(W, H);
+        g.closePath();
+        const q = g.createLinearGradient(0, y0 - 6, 0, bot);
+        q.addColorStop(0, `rgba(126,203,255,${a * 0.95})`);
+        q.addColorStop(0.25, `rgba(66,160,248,${a * 0.92})`);
+        q.addColorStop(1, `rgba(24,92,196,${a * 0.95})`);
+        g.fillStyle = q;
+        g.fill();
+      }
+      g.beginPath();
+      for (let x = 0; x <= W; x += 2) g[x ? "lineTo" : "moveTo"](x, surf(x, 0, 1));
+      g.strokeStyle = "rgba(226,245,255,.9)";
+      g.lineWidth = 1.3;
+      g.stroke();
+      g.restore();
     }
-    glass(); g.lineWidth = 1.6; g.strokeStyle = "rgba(226,240,250,.62)"; g.stroke();
-    g.beginPath(); g.ellipse(W / 2, top, (x1 - x0) / 2, 2.6, 0, 0, 7); g.lineWidth = 1.2; g.strokeStyle = "rgba(240,250,255,.8)"; g.stroke();
-    g.beginPath(); g.moveTo(x0 + 7 + edge(20), 20); g.lineTo(x0 + 7 + edge(bot - 26), bot - 26); g.lineWidth = 3; g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.20)"; g.stroke();
+    glass();
+    g.lineWidth = 1.6;
+    g.strokeStyle = "rgba(226,240,250,.62)";
+    g.stroke();
+    g.beginPath();
+    g.ellipse(W / 2, top, (x1 - x0) / 2, 2.6, 0, 0, 7);
+    g.lineWidth = 1.2;
+    g.strokeStyle = "rgba(240,250,255,.8)";
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x0 + 7 + edge(20), 20);
+    g.lineTo(x0 + 7 + edge(bot - 26), bot - 26);
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    g.strokeStyle = "rgba(255,255,255,.20)";
+    g.stroke();
   }
   function step(t) {
-    if (!el || !el.isConnected) { on = false; return; }
+    if (!el || !el.isConnected) {
+      on = false;
+      return;
+    }
     if (t - last > 31) {
-      const dt = Math.min(.05, (t - last) / 1000 || .03); last = t; const still = calm() || S().settings.still;
-      lvl += (want - lvl) * (still ? 1 : 1 - Math.exp(-5.5 * dt)); vt += (-95 * tilt - 3.1 * vt) * dt; tilt += vt * dt; amp *= Math.exp(-1.7 * dt); if (still) { tilt = vt = amp = 0; }
+      const dt = Math.min(0.05, (t - last) / 1000 || 0.03);
+      last = t;
+      const still = calm() || S().settings.still;
+      lvl += (want - lvl) * (still ? 1 : 1 - Math.exp(-5.5 * dt));
+      vt += (-95 * tilt - 3.1 * vt) * dt;
+      tilt += vt * dt;
+      amp *= Math.exp(-1.7 * dt);
+      if (still) {
+        tilt = vt = amp = 0;
+      }
       /* Nothing left to move: an empty glass, a still sky, or a computer without graphics help, where every frame is hard work */
-      paint(still ? 0 : t); if (Math.abs(want - lvl) < .001 && (still || ((rests || lvl < .004) && Math.abs(tilt) < .2 && amp < .05))) { on = false; return; }
-      setTimeout(() => requestAnimationFrame(step), 24); return;   /* asleep between its frames, like the sky */
+      paint(still ? 0 : t);
+      if (Math.abs(want - lvl) < 0.001 && (still || ((rests || lvl < 0.004) && Math.abs(tilt) < 0.2 && amp < 0.05))) {
+        on = false;
+        return;
+      }
+      setTimeout(() => requestAnimationFrame(step), 24);
+      return; /* asleep between its frames, like the sky */
     }
     requestAnimationFrame(step);
   }
-  const run = () => { if (!on && el) { on = true; requestAnimationFrame(step); } };
-  return { rest(x) { rests = x; run(); }, mount(c) { el = c; const r = Math.min(3, devicePixelRatio || 1); c.width = W * r; c.height = H * r; g = c.getContext("2d"); lvl = want; run(); }, level(x) { want = Math.max(0, x); run(); }, slosh(ml) { vt += clamp(ml / 3, -190, 190); amp = Math.min(5, amp + 2.6); run(); } };
+  const run = () => {
+    if (!on && el) {
+      on = true;
+      requestAnimationFrame(step);
+    }
+  };
+  return {
+    rest(x) {
+      rests = x;
+      run();
+    },
+    mount(c) {
+      el = c;
+      const r = Math.min(3, devicePixelRatio || 1);
+      c.width = W * r;
+      c.height = H * r;
+      g = c.getContext("2d");
+      lvl = want;
+      run();
+    },
+    level(x) {
+      want = Math.max(0, x);
+      run();
+    },
+    slosh(ml) {
+      vt += clamp(ml / 3, -190, 190);
+      amp = Math.min(5, amp + 2.6);
+      run();
+    },
+  };
 })();
-

@@ -4,32 +4,40 @@
 :root {
   --night: #060a13;
   --ink: #f5f9fa;
-  --ink-2: rgba(236, 244, 247, .80);
-  --ink-3: rgba(228, 238, 242, .66);
-  --mint: #5ef2c0;            /* done, active */
+  --ink-2: rgba(236, 244, 247, 0.8);
+  --ink-3: rgba(228, 238, 242, 0.66);
+  --mint: #5ef2c0; /* done, active */
   --mint-ink: #04261b;
-  --mint-soft: rgba(94, 242, 192, .16);
-  --mint-line: rgba(94, 242, 192, .55);
-  --blue: #58b2ff;            /* water only */
-  --red: #ff9a9a;             /* delete only */
+  --mint-soft: rgba(94, 242, 192, 0.16);
+  --mint-line: rgba(94, 242, 192, 0.55);
+  --blue: #58b2ff; /* water only */
+  --red: #ff9a9a; /* delete only */
   --white: #f4f6f6;
   --on-white: #12171c;
 
-  --glass-a: rgba(13, 22, 28, .50);
-  --glass-b: rgba(6, 11, 17, .66);
-  --tile: rgba(255, 255, 255, .062);
-  --tile-2: rgba(255, 255, 255, .10);
-  --tile-line: rgba(255, 255, 255, .085);
-  --field: rgba(3, 6, 11, .46);
-  --solid: #111722;           /* menus and dialogs, no blur */
+  --glass-a: rgba(13, 22, 28, 0.5);
+  --glass-b: rgba(6, 11, 17, 0.66);
+  --tile: rgba(255, 255, 255, 0.062);
+  --tile-2: rgba(255, 255, 255, 0.1);
+  --tile-line: rgba(255, 255, 255, 0.085);
+  --field: rgba(3, 6, 11, 0.46);
+  --solid: #111722; /* menus and dialogs, no blur */
 
-  --r1: 20px; --r2: 13px; --r3: 9px; --r4: 6px;
+  --r1: 20px;
+  --r2: 13px;
+  --r3: 9px;
+  --r4: 6px;
   --gap: 14px;
   --side: 84px;
-  --ease: cubic-bezier(.2, .75, .25, 1);
-  --fast: 150ms; --mid: 200ms; --slow: 250ms;
-  --font: "Segoe UI Variable Text", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui, -apple-system, "SF Pro Text", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-d: "Segoe UI Variable Display", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui, -apple-system, "SF Pro Display", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --fast: 150ms;
+  --mid: 200ms;
+  --slow: 250ms;
+  --font:
+    "Segoe UI Variable Text", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui,
+    -apple-system, "SF Pro Text", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-d:
+    "Segoe UI Variable Display", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui,
+    -apple-system, "SF Pro Display", Roboto, "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
 }
-

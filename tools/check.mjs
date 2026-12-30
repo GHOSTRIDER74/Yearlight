@@ -10,7 +10,7 @@ let bad = 0;
 try {
   const page = await browser.newPage();
   await page.open(pageUrl(file, "test"));
-  await page.until("typeof Tests !== 'undefined' && !!Tests.out && !!document.getElementById('test-sum')", 120000, "the self-test to finish");
+  await page.until("typeof Tests !== 'undefined' && Tests.done && !!document.getElementById('test-sum')", 120000, "the self-test to finish");
   const groups = await page.run("Tests.out.map(g => ({ name: g.name, list: g.list }))");
   let all = 0;
   for (const g of groups) {

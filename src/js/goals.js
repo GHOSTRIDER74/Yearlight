@@ -1,68 +1,482 @@
-/* @@JS-GOALS */
 /* ==================================================================
    GOALS: "What you want from 2027"
    ================================================================== */
-let goalDraft = "", goalEl = null;
-const goalKinds = g => [["none", "I count it myself"], ["workouts", "Workouts"], ["distance", `Distance run, in ${U.d}`], ["focus", "Focus hours"]].concat(Object.values(S().habits).filter(x => !x.archived || g.count === `habit:${x.id}`).sort(byOrder).map(x => [`habit:${x.id}`, `${x.name}, ${countsUp(x) ? x.unit || "total" : "days done"}`]));
+let goalDraft = "",
+  goalEl = null;
+const goalKinds = g =>
+  [
+    ["none", "I count it myself"],
+    ["workouts", "Workouts"],
+    ["distance", `Distance run, in ${U.d}`],
+    ["focus", "Focus hours"],
+  ].concat(
+    Object.values(S().habits)
+      .filter(x => !x.archived || g.count === `habit:${x.id}`)
+      .sort(byOrder)
+      .map(x => [`habit:${x.id}`, `${x.name}, ${countsUp(x) ? x.unit || "total" : "days done"}`]),
+  );
 
 /* Runs a change and says so if it finishes the goal */
 function goalAct(id, label, fn, o) {
-  const was = goalInfo(id).frac, x = act(label, fn, o), g = S().goals[id];
-  if (g && was < 1 - 1e-9 && goalInfo(id).frac >= 1 - 1e-9) { toast(`You did it: ${g.name}`, { cls: "pb", undo: x, ms: 9000 }); flare(); } return x;
+  const was = goalInfo(id).frac,
+    x = act(label, fn, o),
+    g = S().goals[id];
+  if (g && was < 1 - 1e-9 && goalInfo(id).frac >= 1 - 1e-9) {
+    toast(`You did it: ${g.name}`, { cls: "pb", undo: x, ms: 9000 });
+    flare();
+  }
+  return x;
 }
 function addGoal(text) {
-  const x = goalFrom(text); if (!x.name) return; const id = uid(), a = act(`Added ${x.name}`, t => t.set("goals", id, { id, name: x.name, why: "", steps: [], target: x.target, unit: x.unit, count: x.count, manual: 0, month: x.month, order: Date.now(), created: D.today() }));
-  ui.goal = id; toast(`Added ${x.name}`, { undo: a }); render(); if (!phone()) setTimeout(() => { const el = document.querySelector(".goal.open [name=step]"); if (el) el.focus({ preventScroll: true }); }, 30);
+  const x = goalFrom(text);
+  if (!x.name) return;
+  const id = uid(),
+    a = act(`Added ${x.name}`, t =>
+      t.set("goals", id, {
+        id,
+        name: x.name,
+        why: "",
+        steps: [],
+        target: x.target,
+        unit: x.unit,
+        count: x.count,
+        manual: 0,
+        month: x.month,
+        order: Date.now(),
+        created: D.today(),
+      }),
+    );
+  ui.goal = id;
+  toast(`Added ${x.name}`, { undo: a });
+  render();
+  if (!phone())
+    setTimeout(() => {
+      const el = document.querySelector(".goal.open [name=step]");
+      if (el) el.focus({ preventScroll: true });
+    }, 30);
 }
-let goalBad = null;   /* the goal whose number could not be read */
+let goalBad = null; /* the goal whose number could not be read */
 function goalBody(g) {
-  const info = goalInfo(g.id), put = (key, v, label, o) => goalAct(g.id, label || `Changed ${g.name}`, t => t.set("goals", g.id, key, v), o), auto = g.count !== "none", km = g.count === "distance", unit = goalUnit(g);
-  const steps = v => put("steps", v, `Steps of ${g.name}`), live = () => S().goals[g.id];
-  const addStep = e => { e.preventDefault(); const el = e.currentTarget.elements.step, v = el.value.trim(); if (!v) { el.focus(); return; } act(`Added a step to ${g.name}`, t => t.set("goals", g.id, "steps", live().steps.concat({ id: uid(), text: v.slice(0, 400), done: false }))); el.value = ""; el.focus(); };
-  const count = to => { const was = live(); act(`Changed what ${g.name} counts`, t => { if (was.target && (to === "distance") !== (was.count === "distance")) t.set("goals", g.id, "target", to === "distance" ? U.toKm(was.target) : U.fromKm(was.target)); t.set("goals", g.id, "count", to); }); };
-  const reach = e => { const text = e.currentTarget.value.trim(), v = goalNumber(text), one = typing1("reach"); goalBad = text && !v && !new RegExp(`^${MONEY}$`).test(text) ? g.id : null; if (text && !v) { render(); return; } act(`Changed ${g.name}`, t => { t.set("goals", g.id, "target", v ? (km ? U.toKm(v.target) : v.target) : null); if (!auto) t.set("goals", g.id, "unit", v ? v.unit : ""); }, one); };
-  const sofar = d => put("manual", clamp(Math.round((live().manual + d) * 100) / 100, 0, 1e9), `Counted ${g.name}`), goalText = g.target ? withUnit(km ? U.fromKm(g.target) : g.target, unit) : "", bad = goalBad === g.id;
-  return h("div", { class: "goal-b", id: "g-" + g.id },
-    h("input", { class: "field", "aria-label": "Goal", value: g.name, maxlength: 200, oninput: e => { const v = e.currentTarget.value; if (v.trim()) put("name", v, `Renamed ${g.name}`, typing1("gname")); }, onblur: render }),
-    h("textarea", { class: "field", "aria-label": "Why this matters to you", placeholder: "Why this matters to you", rows: 2, maxlength: 4000, value: g.why, oninput: e => put("why", e.currentTarget.value, `Why ${g.name} matters`, typing1("gwhy")) }),
-    g.steps.length > 0 && h("ul", { class: "steps" }, g.steps.map((s, i) => h("li", { key: s.id }, tick(s.done, s.text, () => { const l = live().steps, on = !l[i].done; steps(l.map((x, n) => n === i ? { ...x, done: on } : x)); say(`${s.text}, ${on ? "done" : "not done"}`); }),
-      h("input", { class: "plain" + (s.done ? " struck" : ""), "aria-label": `Step ${i + 1}`, value: s.text, maxlength: 400, oninput: e => { const v = e.currentTarget.value; act("Changed a step", t => t.set("goals", g.id, "steps", i, "text", v), typing1("gstep" + s.id)); }, onkeydown: e => { if (e.key === "Enter") e.currentTarget.blur(); } }),
-      ib("x", `Delete the step ${s.text}`, () => remove(`Deleted "${s.text}"`, t => t.set("goals", g.id, "steps", live().steps.filter(x => x.id !== s.id))), "sm danger")))),
-    h("form", { class: "quick", onsubmit: addStep }, h("input", { class: "field", name: "step", "aria-label": "Add a step", placeholder: "Add a step", autocomplete: "off", enterkeyhint: "done", maxlength: 400 }), h("button", { class: "btn" }, "Add step")),
-    h("div", { class: "grid2" },
-      h("label", { class: "lab" }, "Number to reach", h("input", { class: "field num", placeholder: auto ? "100" : "12 books", value: goalText, autocomplete: "off", maxlength: 60, "aria-invalid": bad ? "true" : null, "aria-describedby": bad ? "goal-bad" : null, oninput: reach, onblur: e => { goalBad = null; e.currentTarget.value = goalText; render(); } })),
-      h("div", { class: "lab" }, "What it counts", choice("What it counts", g.count, goalKinds(g).map(([v, text]) => ({ v, label: text })).concat(habitOf(g) === null ? { v: g.count, label: "A deleted habit" } : []), count)),
-      h("div", { class: "lab" }, "Aim for", choice("Aim for", g.month || 0, [{ v: 0, label: "No month" }].concat(D.MON.map((m, i) => ({ v: i + 1, label: m }))), v => act(`Changed when for ${g.name}`, t => t.set("goals", g.id, "month", v || null)))),
-      g.target > 0 && (auto ? h("div", { class: "lab" }, "So far", h("div", { class: "num sofar" }, h("b", nice(km ? U.fromKm(info.now) : info.now)), h("span", { class: "muted" }, "counted for you")))
-        : h("div", { class: "lab" }, "So far", h("div", { class: "step wide num" }, ib("minus", "One less", () => sofar(-1)), h("input", { inputmode: "decimal", "aria-label": `${g.name}, so far`, value: U.trim(g.manual, 2), onfocus: e => e.currentTarget.select(), onkeydown: e => { if (e.key === "Enter") e.currentTarget.blur(); }, onchange: e => { const el = e.currentTarget, v = readNum(el.value.replace(new RegExp(`^\\s*${MONEY}`), "")); if (v >= 0) put("manual", clamp(v, 0, 1e9), `Counted ${g.name}`); el.value = U.trim(live().manual, 2); } }), ib("plus", "One more", () => sofar(1)))))),
-    bad && h("p", { class: "err", id: "goal-bad", role: "alert", style: "margin:0" }, `Start with a number above zero, like 12 books or $5,000.${g.target ? ` Until then the target stays at ${goalText}.` : ""}`),
-    h("div", { class: "row wrap" }, info.pace && h("p", { class: "pace num" }, info.pace), !g.steps.length && !g.target && h("button", { class: "btn sm" + (g.doneAt ? " on" : ""), onclick: () => put("doneAt", g.doneAt ? undefined : Clock.ms(), g.doneAt ? `${g.name} not done` : `${g.name} done`) }, icon("check"), g.doneAt ? "Done" : "Mark as done"), h("span", { class: "sp" }), h("button", { class: "btn danger", onclick: () => { ui.goal = null; remove(`Deleted ${g.name}`, t => t.del("goals", g.id)); } }, icon("trash"), "Delete goal")));
+  const info = goalInfo(g.id),
+    put = (key, v, label, o) => goalAct(g.id, label || `Changed ${g.name}`, t => t.set("goals", g.id, key, v), o),
+    auto = g.count !== "none",
+    km = g.count === "distance",
+    unit = goalUnit(g);
+  const steps = v => put("steps", v, `Steps of ${g.name}`),
+    live = () => S().goals[g.id];
+  const addStep = e => {
+    e.preventDefault();
+    const el = e.currentTarget.elements.step,
+      v = el.value.trim();
+    if (!v) {
+      el.focus();
+      return;
+    }
+    act(`Added a step to ${g.name}`, t =>
+      t.set("goals", g.id, "steps", live().steps.concat({ id: uid(), text: v.slice(0, 400), done: false })),
+    );
+    el.value = "";
+    el.focus();
+  };
+  const count = to => {
+    const was = live();
+    act(`Changed what ${g.name} counts`, t => {
+      if (was.target && (to === "distance") !== (was.count === "distance"))
+        t.set("goals", g.id, "target", to === "distance" ? U.toKm(was.target) : U.fromKm(was.target));
+      t.set("goals", g.id, "count", to);
+    });
+  };
+  const reach = e => {
+    const text = e.currentTarget.value.trim(),
+      v = goalNumber(text),
+      one = typing1("reach");
+    goalBad = text && !v && !new RegExp(`^${MONEY}$`).test(text) ? g.id : null;
+    if (text && !v) {
+      render();
+      return;
+    }
+    act(
+      `Changed ${g.name}`,
+      t => {
+        t.set("goals", g.id, "target", v ? (km ? U.toKm(v.target) : v.target) : null);
+        if (!auto) t.set("goals", g.id, "unit", v ? v.unit : "");
+      },
+      one,
+    );
+  };
+  const sofar = d => put("manual", clamp(Math.round((live().manual + d) * 100) / 100, 0, 1e9), `Counted ${g.name}`),
+    goalText = g.target ? withUnit(km ? U.fromKm(g.target) : g.target, unit) : "",
+    bad = goalBad === g.id;
+  return h(
+    "div",
+    { class: "goal-b", id: "g-" + g.id },
+    h("input", {
+      class: "field",
+      "aria-label": "Goal",
+      value: g.name,
+      maxlength: 200,
+      oninput: e => {
+        const v = e.currentTarget.value;
+        if (v.trim()) put("name", v, `Renamed ${g.name}`, typing1("gname"));
+      },
+      onblur: render,
+    }),
+    h("textarea", {
+      class: "field",
+      "aria-label": "Why this matters to you",
+      placeholder: "Why this matters to you",
+      rows: 2,
+      maxlength: 4000,
+      value: g.why,
+      oninput: e => put("why", e.currentTarget.value, `Why ${g.name} matters`, typing1("gwhy")),
+    }),
+    g.steps.length > 0 &&
+      h(
+        "ul",
+        { class: "steps" },
+        g.steps.map((s, i) =>
+          h(
+            "li",
+            { key: s.id },
+            tick(s.done, s.text, () => {
+              const l = live().steps,
+                on = !l[i].done;
+              steps(l.map((x, n) => (n === i ? { ...x, done: on } : x)));
+              say(`${s.text}, ${on ? "done" : "not done"}`);
+            }),
+            h("input", {
+              class: "plain" + (s.done ? " struck" : ""),
+              "aria-label": `Step ${i + 1}`,
+              value: s.text,
+              maxlength: 400,
+              oninput: e => {
+                const v = e.currentTarget.value;
+                act("Changed a step", t => t.set("goals", g.id, "steps", i, "text", v), typing1("gstep" + s.id));
+              },
+              onkeydown: e => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              },
+            }),
+            ib(
+              "x",
+              `Delete the step ${s.text}`,
+              () =>
+                remove(`Deleted "${s.text}"`, t =>
+                  t.set(
+                    "goals",
+                    g.id,
+                    "steps",
+                    live().steps.filter(x => x.id !== s.id),
+                  ),
+                ),
+              "sm danger",
+            ),
+          ),
+        ),
+      ),
+    h(
+      "form",
+      { class: "quick", onsubmit: addStep },
+      h("input", {
+        class: "field",
+        name: "step",
+        "aria-label": "Add a step",
+        placeholder: "Add a step",
+        autocomplete: "off",
+        enterkeyhint: "done",
+        maxlength: 400,
+      }),
+      h("button", { class: "btn" }, "Add step"),
+    ),
+    h(
+      "div",
+      { class: "grid2" },
+      h(
+        "label",
+        { class: "lab" },
+        "Number to reach",
+        h("input", {
+          class: "field num",
+          placeholder: auto ? "100" : "12 books",
+          value: goalText,
+          autocomplete: "off",
+          maxlength: 60,
+          "aria-invalid": bad ? "true" : null,
+          "aria-describedby": bad ? "goal-bad" : null,
+          oninput: reach,
+          onblur: e => {
+            goalBad = null;
+            e.currentTarget.value = goalText;
+            render();
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "lab" },
+        "What it counts",
+        choice(
+          "What it counts",
+          g.count,
+          goalKinds(g)
+            .map(([v, text]) => ({ v, label: text }))
+            .concat(habitOf(g) === null ? { v: g.count, label: "A deleted habit" } : []),
+          count,
+        ),
+      ),
+      h(
+        "div",
+        { class: "lab" },
+        "Aim for",
+        choice(
+          "Aim for",
+          g.month || 0,
+          [{ v: 0, label: "No month" }].concat(D.MON.map((m, i) => ({ v: i + 1, label: m }))),
+          v => act(`Changed when for ${g.name}`, t => t.set("goals", g.id, "month", v || null)),
+        ),
+      ),
+      g.target > 0 &&
+        (auto
+          ? h(
+              "div",
+              { class: "lab" },
+              "So far",
+              h(
+                "div",
+                { class: "num sofar" },
+                h("b", nice(km ? U.fromKm(info.now) : info.now)),
+                h("span", { class: "muted" }, "counted for you"),
+              ),
+            )
+          : h(
+              "div",
+              { class: "lab" },
+              "So far",
+              h(
+                "div",
+                { class: "step wide num" },
+                ib("minus", "One less", () => sofar(-1)),
+                h("input", {
+                  inputmode: "decimal",
+                  "aria-label": `${g.name}, so far`,
+                  value: U.trim(g.manual, 2),
+                  onfocus: e => e.currentTarget.select(),
+                  onkeydown: e => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  },
+                  onchange: e => {
+                    const el = e.currentTarget,
+                      v = readNum(el.value.replace(new RegExp(`^\\s*${MONEY}`), ""));
+                    if (v >= 0) put("manual", clamp(v, 0, 1e9), `Counted ${g.name}`);
+                    el.value = U.trim(live().manual, 2);
+                  },
+                }),
+                ib("plus", "One more", () => sofar(1)),
+              ),
+            )),
+    ),
+    bad &&
+      h(
+        "p",
+        { class: "err", id: "goal-bad", role: "alert", style: "margin:0" },
+        `Start with a number above zero, like 12 books or $5,000.${g.target ? ` Until then the target stays at ${goalText}.` : ""}`,
+      ),
+    h(
+      "div",
+      { class: "row wrap" },
+      info.pace && h("p", { class: "pace num" }, info.pace),
+      !g.steps.length &&
+        !g.target &&
+        h(
+          "button",
+          {
+            class: "btn sm" + (g.doneAt ? " on" : ""),
+            onclick: () =>
+              put("doneAt", g.doneAt ? undefined : Clock.ms(), g.doneAt ? `${g.name} not done` : `${g.name} done`),
+          },
+          icon("check"),
+          g.doneAt ? "Done" : "Mark as done",
+        ),
+      h("span", { class: "sp" }),
+      h(
+        "button",
+        {
+          class: "btn danger",
+          onclick: () => {
+            ui.goal = null;
+            remove(`Deleted ${g.name}`, t => t.del("goals", g.id));
+          },
+        },
+        icon("trash"),
+        "Delete goal",
+      ),
+    ),
+  );
 }
 function goalTile(g) {
-  const info = goalInfo(g.id), open = ui.goal === g.id, done = info.frac >= 1 - 1e-9;
-  return h("section", { class: "goal" + (open ? " open" : ""), key: g.id, "aria-label": g.name }, h("button", { class: "goal-h", "aria-expanded": String(open), "aria-controls": open ? "g-" + g.id : null, onclick: () => { ui.goal = open ? null : g.id; render(); } }, h("b", { class: "clip" }, done && icon("check"), g.name), h("span", { class: "num" }, info.line || "Open it to add steps or a number")), bar(info.frac, `${g.name} progress`), open && goalBody(g));
+  const info = goalInfo(g.id),
+    open = ui.goal === g.id,
+    done = info.frac >= 1 - 1e-9;
+  return h(
+    "section",
+    { class: "goal" + (open ? " open" : ""), key: g.id, "aria-label": g.name },
+    h(
+      "button",
+      {
+        class: "goal-h",
+        "aria-expanded": String(open),
+        "aria-controls": open ? "g-" + g.id : null,
+        onclick: () => {
+          ui.goal = open ? null : g.id;
+          render();
+        },
+      },
+      h("b", { class: "clip" }, done && icon("check"), g.name),
+      h("span", { class: "num" }, info.line || "Open it to add steps or a number"),
+    ),
+    bar(info.frac, `${g.name} progress`),
+    open && goalBody(g),
+  );
 }
 /* The year as twelve rows, each goal hanging on its month */
 function goalYearCard(all) {
-  const y = all.length ? goalYear(all[0]) : 2027, [ty, tm] = D.parts(D.today()), dated = all.filter(g => g.month), loose = all.length - dated.length;
-  return h("section", { class: "card glass", "aria-label": "Your goals by month" }, h("div", { class: "card-h" }, h("h2", "Through the year")), h("ol", { class: "months" }, D.MON.map((m, i) => h("li", { class: ty === y && tm === i + 1 ? "now" : ty > y || (ty === y && tm > i + 1) ? "past" : "", "aria-current": ty === y && tm === i + 1 ? "date" : null }, h("span", m.slice(0, 3)), h("i"), h("div", dated.filter(g => g.month === i + 1).map(g => { const f = goalInfo(g.id).frac; return h("button", { key: g.id, onclick: () => { ui.goal = g.id; render(); setTimeout(() => { const el = document.querySelector(".goal.open"); if (el) el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); }, 30); } }, f >= 1 - 1e-9 && icon("check"), h("span", { class: "clip" }, g.name), h("small", { class: "num" }, Math.floor(f * 100 + 1e-9) + "%")); }))))),
-    loose > 0 && h("p", { class: "muted small", style: "margin-top:10px" }, `${plural(loose, "goal has", "goals have")} no month yet.`));
+  const y = all.length ? goalYear(all[0]) : 2027,
+    [ty, tm] = D.parts(D.today()),
+    dated = all.filter(g => g.month),
+    loose = all.length - dated.length;
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Your goals by month" },
+    h("div", { class: "card-h" }, h("h2", "Through the year")),
+    h(
+      "ol",
+      { class: "months" },
+      D.MON.map((m, i) =>
+        h(
+          "li",
+          {
+            class: ty === y && tm === i + 1 ? "now" : ty > y || (ty === y && tm > i + 1) ? "past" : "",
+            "aria-current": ty === y && tm === i + 1 ? "date" : null,
+          },
+          h("span", m.slice(0, 3)),
+          h("i"),
+          h(
+            "div",
+            dated
+              .filter(g => g.month === i + 1)
+              .map(g => {
+                const f = goalInfo(g.id).frac;
+                return h(
+                  "button",
+                  {
+                    key: g.id,
+                    onclick: () => {
+                      ui.goal = g.id;
+                      render();
+                      setTimeout(() => {
+                        const el = document.querySelector(".goal.open");
+                        if (el) el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+                      }, 30);
+                    },
+                  },
+                  f >= 1 - 1e-9 && icon("check"),
+                  h("span", { class: "clip" }, g.name),
+                  h("small", { class: "num" }, Math.floor(f * 100 + 1e-9) + "%"),
+                );
+              }),
+          ),
+        ),
+      ),
+    ),
+    loose > 0 &&
+      h(
+        "p",
+        { class: "muted small", style: "margin-top:10px" },
+        `${plural(loose, "goal has", "goals have")} no month yet.`,
+      ),
+  );
 }
 function goalPaceCard(all) {
-  const rows = all.filter(g => goalInfo(g.id).pace && goalInfo(g.id).frac < 1 - 1e-9); if (!rows.length) return null;
-  return h("section", { class: "card glass", "aria-label": "Pace" }, h("div", { class: "card-h" }, h("h2", "Are you on pace?")), h("ul", { class: "paces num" }, rows.map(g => h("li", { key: g.id }, h("b", g.name), h("p", goalInfo(g.id).pace)))));
+  const rows = all.filter(g => goalInfo(g.id).pace && goalInfo(g.id).frac < 1 - 1e-9);
+  if (!rows.length) return null;
+  return h(
+    "section",
+    { class: "card glass", "aria-label": "Pace" },
+    h("div", { class: "card-h" }, h("h2", "Are you on pace?")),
+    h(
+      "ul",
+      { class: "paces num" },
+      rows.map(g => h("li", { key: g.id }, h("b", g.name), h("p", goalInfo(g.id).pace))),
+    ),
+  );
 }
 Pages.goals = {
-  enter() { if (ui.goal === undefined) ui.goal = null; },
+  enter() {
+    if (ui.goal === undefined) ui.goal = null;
+  },
   view() {
-    const all = goalList(), add = e => { e.preventDefault(); if (!goalDraft.trim()) { goalEl.focus(); return; } addGoal(goalDraft); goalDraft = ""; goalEl.value = ""; };
-    const bar1 = h("form", { class: "quick", onsubmit: add }, h("input", { class: "field", "aria-label": "Add a goal", placeholder: "Add a goal, like: read 12 books", autocomplete: "off", enterkeyhint: "done", maxlength: 200, value: goalDraft, ref: el => { goalEl = el; }, oninput: e => { goalDraft = e.currentTarget.value; } }), h("button", { class: "btn primary" }, "Add goal"));
-    return [h("div", { class: "head", key: "head" }, h("h1", { class: "title", tabindex: -1 }, "What you want from 2027")),
-      h("div", { class: "g-grid" + (all.length ? "" : " one"), key: "grid" }, h("section", { class: "card glass goals", "aria-label": "Goals" }, bar1, all.map(goalTile),
-        !all.length && h("div", { class: "empty" }, ART.goals(), h("h2", "What would make 2027 a good year?"), h("p", "Write one goal above. Then break it into steps, or give it a number and the planner keeps count and tells you the pace you need."), h("div", { class: "row wrap", style: "justify-content:center" }, ["Read 12 books", "Run 500 km", "100 workouts"].map(x => h("button", { class: "btn", onclick: () => addGoal(x) }, icon("plus"), x))))),
-        all.length > 0 && h("div", { class: "w-col" }, goalYearCard(all), goalPaceCard(all)))];
+    const all = goalList(),
+      add = e => {
+        e.preventDefault();
+        if (!goalDraft.trim()) {
+          goalEl.focus();
+          return;
+        }
+        addGoal(goalDraft);
+        goalDraft = "";
+        goalEl.value = "";
+      };
+    const bar1 = h(
+      "form",
+      { class: "quick", onsubmit: add },
+      h("input", {
+        class: "field",
+        "aria-label": "Add a goal",
+        placeholder: "Add a goal, like: read 12 books",
+        autocomplete: "off",
+        enterkeyhint: "done",
+        maxlength: 200,
+        value: goalDraft,
+        ref: el => {
+          goalEl = el;
+        },
+        oninput: e => {
+          goalDraft = e.currentTarget.value;
+        },
+      }),
+      h("button", { class: "btn primary" }, "Add goal"),
+    );
+    return [
+      h("div", { class: "head", key: "head" }, h("h1", { class: "title", tabindex: -1 }, "What you want from 2027")),
+      h(
+        "div",
+        { class: "g-grid" + (all.length ? "" : " one"), key: "grid" },
+        h(
+          "section",
+          { class: "card glass goals", "aria-label": "Goals" },
+          bar1,
+          all.map(goalTile),
+          !all.length &&
+            h(
+              "div",
+              { class: "empty" },
+              ART.goals(),
+              h("h2", "What would make 2027 a good year?"),
+              h(
+                "p",
+                "Write one goal above. Then break it into steps, or give it a number and the planner keeps count and tells you the pace you need.",
+              ),
+              h(
+                "div",
+                { class: "row wrap", style: "justify-content:center" },
+                ["Read 12 books", "Run 500 km", "100 workouts"].map(x =>
+                  h("button", { class: "btn", onclick: () => addGoal(x) }, icon("plus"), x),
+                ),
+              ),
+            ),
+        ),
+        all.length > 0 && h("div", { class: "w-col" }, goalYearCard(all), goalPaceCard(all)),
+      ),
+    ];
   },
 };
-/* @@END-JS-GOALS */
-
-

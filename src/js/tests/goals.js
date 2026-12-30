@@ -1,0 +1,143 @@
+/* CHECKS: units, goals and pace */
+Tests.add(({ T, group, at, reset, lift }) => {
+  group("Units", () => {
+    at("2026-12-30");
+    reset();
+    addWater(2500);
+    act("w", t =>
+      t.set("days", D.today(), "workout", {
+        split: "push",
+        items: [lift("bench", 5, [[100, 5]])],
+        runs: [{ km: 5, sec: 1479, at: 1 }],
+      }),
+    );
+    const seen = () => [
+        U.weight(S().days[D.today()].workout.items[0].sets[0].w),
+        U.dist(5),
+        U.pace(5, 1479),
+        U.water(waterOn(D.today())),
+      ],
+      raw = () => JSON.stringify(S().days),
+      was = raw();
+    T("Entries in kg, km and ml", seen(), ["100 kg", "5 km", "4:56 /km", "2,500 ml"]);
+    for (const [k, v] of [
+      ["weight", "lb"],
+      ["distance", "mi"],
+      ["volume", "oz"],
+    ])
+      setUnits(k, v);
+    T("The same entries in lb, mi and oz", seen(), ["220.5 lb", "3.11 mi", "7:56 /mi", "84.5 oz"]);
+    T("185 lb is stored and read back as 185 lb", U.weight(U.toKg(185)), "185 lb");
+    T("The empty bar becomes 45 lb", U.weight(S().settings.bar), "45 lb");
+    for (let i = 0; i < 20; i++)
+      for (const [k, a, b] of [
+        ["weight", "kg", "lb"],
+        ["distance", "km", "mi"],
+        ["volume", "ml", "oz"],
+      ]) {
+        setUnits(k, a);
+        setUnits(k, b);
+      }
+    for (const [k, v] of [
+      ["weight", "kg"],
+      ["distance", "km"],
+      ["volume", "ml"],
+    ])
+      setUnits(k, v);
+    T("Switching back and forth 20 times changes nothing", raw() === was && S().settings.bar === 20, true);
+    act("c", t => t.set("settings", "clock", "24"));
+    T("24 hour clock", [D.time(1050), D.time(0)], ["17:30", "00:00"]);
+    act("c", t => t.set("settings", "clock", "12"));
+    T("12 hour clock", [D.time(1050), D.time(0), D.time(720)], ["5:30 PM", "12:00 AM", "12:00 PM"]);
+  });
+
+  group("Goals", () => {
+    const steps = (d, n) => Array.from({ length: n }, (_, i) => ({ id: "s" + i, text: "s", done: i < d })),
+      G = (o, day = "2027-02-26") => {
+        at(day);
+        reset({
+          goals: {
+            g: {
+              id: "g",
+              name: "G",
+              why: "",
+              steps: [],
+              target: null,
+              unit: "",
+              count: "none",
+              manual: 0,
+              month: null,
+              order: 1,
+              created: "2026-12-30",
+              ...o,
+            },
+          },
+        });
+        return goalInfo("g");
+      };
+    T("Collapsed line", G({ steps: steps(2, 4), month: 3 }).line, "2 of 4 steps, by March");
+    T("Steps and a number: the average of the two", G({ steps: steps(1, 4), target: 10, manual: 5 }).frac, 0.375);
+    T(
+      "Honest pace",
+      G({ target: 29.6, manual: 11.4, month: 4 }).pace,
+      "You need 2 a week to make it. You are averaging 1.4.",
+    );
+    T(
+      "On track says so",
+      G({ target: 20, manual: 11.4, month: 4 }).pace,
+      "You need 1 a week to make it. You are averaging 1.4, which is enough.",
+    );
+    T(
+      "In December it waits for January",
+      G({ target: 52, count: "workouts", month: 12 }, "2026-12-30").pace,
+      "Counting starts on January 1. You will need 1 a week to make it.",
+    );
+    G({});
+    act("d", t => {
+      t.set("habits", "h", {
+        id: "h",
+        name: "Read",
+        unit: "pages",
+        order: 1,
+        created: "2026-12-01",
+        rules: [{ from: "2026-12-01", type: "daily", days: [], n: 3, target: 20 }],
+      });
+      for (const k of ["2026-12-31", "2027-01-05", "2027-02-01"]) {
+        t.set("days", k, "habits", { h: { n: 20 } });
+        t.set("days", k, "focus", [{ min: 90, at: 1, id: "f" + k }]);
+        t.set("days", k, "workout", { split: "run", items: [], runs: [{ km: 5, sec: 1500, at: 1 }] });
+      }
+    });
+    const count = c => {
+      act("c", t => t.set("goals", "g", { ...S().goals.g, count: c, target: 100 }));
+      return goalNow("g");
+    };
+    T(
+      "Counts by itself: workouts, distance, focus hours, a habit",
+      ["workouts", "distance", "focus", "habit:h"].map(count),
+      [2, 10, 3, 40],
+    );
+    const num = x => {
+      const v = goalNumber(x);
+      return v ? withUnit(v.target, v.unit) : "not a number";
+    };
+    for (const [a, b] of [
+      ["$5000", "$5,000"],
+      ["\u20b91,00,000", "\u20b9100,000"],
+      ["2,5 kg", "2.5 kg"],
+      ["12 books", "12 books"],
+      ["5k run", "5 k run"],
+      ["$10k", "$10,000"],
+      ["lots", "not a number"],
+      ["0", "not a number"],
+    ])
+      T(`Number to reach: ${a}`, num(a), b);
+    const gf = x => {
+      const v = goalFrom(x);
+      return [v.name, v.target, v.unit, v.month];
+    };
+    T("Typed: Save $5000 by June", gf("Save $5000 by June"), ["Save $5000", 5000, "$", 6]);
+    T("Typed: get better in marketing", gf("get better in marketing"), ["Get better in marketing", null, "", null]);
+    T("Typed: read 12 books by sept", gf("read 12 books by sept"), ["Read 12 books", 12, "books", 9]);
+  });
+});

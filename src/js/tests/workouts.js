@@ -1,0 +1,350 @@
+/* CHECKS: workouts, the coach, and your own workout days */
+Tests.add(({ T, group, at, reset, mem, lift }) => {
+  group("Workouts", () => {
+    at("2026-12-30", "18:00");
+    reset({
+      weekPlans: [
+        { from: "2026-12-21", map: { 1: "legs", 2: "run", 3: "push", 4: "rest", 5: "pull", 6: "rest", 7: "run" } },
+      ],
+    });
+    const log = (day, reps) =>
+      act("w", t =>
+        t.set("days", day, "workout", {
+          split: "push",
+          runs: [],
+          items: [
+            lift(
+              "bench",
+              5,
+              reps.map(r => [80, r]),
+            ),
+          ],
+        }),
+      );
+    T("80 kg x 8 gives an estimated one-rep max of", e1rm(80, 8).toFixed(1), "101.3");
+    T("Push day plans", `${workoutOn(D.today()).total} sets`, "14 sets");
+    log("2026-12-23", [5, 5, 5, 5]);
+    T("Every rep done last time: the next step up", U.weight(workoutOn(D.today()).items[0].sets[0].w), "82.5 kg");
+    log("2026-12-23", [5, 5, 5, 4]);
+    T("One rep short: the same weight again", U.weight(workoutOn(D.today()).items[0].sets[0].w), "80 kg");
+    const m = muscleSets(["2026-12-23"]);
+    T(
+      "Secondary muscles count half: chest, triceps, front delts from 4 sets",
+      [m.chest, m.triceps, m.frontdelt],
+      [4, 2, 2],
+    );
+    T("Best set", [bestOf("bench").w, bestOf("bench").r], [80, 5]);
+    T("Plates for 100 kg on a 20 kg bar", plateMath(100, 20, "kg").side, [25, 15]);
+    T("Plates for 185 lb on a 45 lb bar", plateMath(185, 45, "lb").side, [45, 25]);
+    T("81 kg cannot be loaded exactly", plateMath(81, 20, "kg").made, 80);
+    T(
+      "Every plan uses exercises that exist",
+      Object.values(PLANS)
+        .flatMap(p => p.items)
+        .filter(x => !EX[x.ex]).length,
+      0,
+    );
+  });
+
+  group("Your own workout days", () => {
+    const wed = "2026-12-30",
+      fri = "2027-01-01",
+      E = (ex, sets, reps) => ({ ex, sets, reps }),
+      mk = (id, o) => act("m", t => t.set("customDays", id, { id, name: id, order: 1, items: [], ...o })),
+      week = o => act("p", t => putWeek(t, { ...STARTER, ...o }));
+    const fresh = () => {
+        at(wed, "18:00");
+        reset();
+        mk("arms", { name: "Arms day", type: "sets", items: [E("curl", 3, 12), E("pushdown", 3, 12)] });
+        mk("bike", { name: "Cycling", type: "distance", km: 20, min: 48, order: 2 });
+        mk("yoga", { name: "Yoga", type: "time", min: 45, order: 3 });
+      },
+      line = k => {
+        const w = workoutOn(k);
+        return `${workName(k)}: ${w.total ? `${w.done} of ${w.total} sets` : didFar(w) || "nothing yet"}`;
+      },
+      tickOne = k =>
+        act("s", t => {
+          own(t, k);
+          t.set("days", k, "workout", "items", 0, "sets", 0, { w: 12, r: 12, done: true, at: 1 });
+        });
+    fresh();
+    T(
+      "A new day joins the list, after the built-in ones",
+      dayChoices(() => 0)
+        .filter(x => x.label)
+        .map(x => x.label)
+        .slice(7),
+      ["Rest", "Arms day", "Cycling", "Yoga", "Create custom day"],
+    );
+    week({ 5: "arms" });
+    T("Arms day on Friday, two exercises of 3 sets", line(fri), "Arms day: 0 of 6 sets");
+    T(
+      "The other weekdays keep what they had",
+      [1, 2, 3, 4, 6, 7].map(i => weekMap()[i]),
+      ["legs", "run", "push", "rest", "rest", "run"],
+    );
+    at(fri, "18:00");
+    tickOne(fri);
+    T(
+      "One set done: the card, the score and the muscle map",
+      [line(fri), Math.round(dayParts(fri).workout * 100), muscleSets([fri]).biceps],
+      ["Arms day: 1 of 6 sets", 17, 1],
+    );
+    T("Its exercises have personal bests like any other", [bestOf("curl").w, historyRows("arms").length], [12, 1]);
+    const say2 = text => {
+      const q = quickLog(text, [], dayType(splitOn(D.today())));
+      return `${q.act || q.kind || "?"}: ${q.hint}`;
+    };
+    for (const [text, want] of [
+      ["yoga 45 min", "yoga: 45 min"],
+      ["Yoga 1h 15", "yoga: 1 h 15 min"],
+      ["yoga 1:30", "yoga: 1 h 30 min"],
+      ["yoga", "yoga: Add the minutes, like yoga 45 min"],
+      ["cycling 20 km 48:00", "bike: 20 km in 48:00, 25 km/h"],
+      ["cyc 20 1:10", "bike: 20 km in 1:10:00, 17.1 km/h"],
+      ["cycling 20", "bike: Add the time, like cycling 20 24:39"],
+      ["run 5k 24:39", "run: 5 km in 24:39, 4:56 /km"],
+      ["cricket 45 min", '?: Nothing called "cricket" yet. Create it as a custom day, and this logs it.'],
+    ])
+      T(`Quick log: ${text}`, () => say2(text), want);
+    fresh();
+    week({ 3: "yoga" });
+    T(
+      "A yoga day asks for minutes, not sets",
+      [line(wed), dayParts(wed).workout, say2("45")],
+      ["Yoga: nothing yet", 0, "yoga: 45 min"],
+    );
+    runQuick(quickLog("yoga 45 min", []), wed);
+    T(
+      "Time only: logged, scored and in the history",
+      [line(wed), dayParts(wed).workout, historyRows("yoga")[0].sub, trained(wed)],
+      ["Yoga: 45 min", 1, "45 min", true],
+    );
+    runQuick(quickLog("yoga 60 min", []), wed);
+    T("The longest session is the best", lasted(timeBest().yoga.sec), "1 h");
+    fresh();
+    week({ 3: "bike" });
+    act("g", t => {
+      for (const c of ["workouts", "distance"])
+        t.set("goals", c, {
+          id: c,
+          name: c,
+          why: "",
+          steps: [],
+          target: 100,
+          unit: "",
+          count: c,
+          manual: 0,
+          month: null,
+          order: 1,
+          created: "2027-01-01",
+        });
+    });
+    at("2027-01-06", "18:00");
+    const jan = D.today();
+    runQuick(quickLog("cycling 20 km 48:00", []), jan);
+    T(
+      "Distance: 20 km, and it counts as a workout but not as running",
+      [line(jan), goalNow("workouts"), goalNow("distance"), workoutOn(jan).km],
+      ["Cycling: 20 km", 1, 0, 0],
+    );
+    act("r", t => t.set("customDays", "bike", "run", true));
+    T("Unless the day counts as running", goalNow("distance"), 20);
+    fresh();
+    week({ 4: "yoga" });
+    at("2026-12-31", "09:00");
+    act("x", t => putDay(t, D.today(), "rest"));
+    runQuick(quickLog("yoga 30 min", []), D.today());
+    T(
+      "Yoga on a rest day is called Yoga and counts",
+      [line(D.today()), dayParts(D.today()).workout],
+      ["Yoga: 30 min", 1],
+    );
+    fresh();
+    week({ 3: "arms", 5: "arms" });
+    tickOne(wed);
+    at("2026-12-31", "09:00");
+    const x = dropDay("arms");
+    T(
+      "Deleted: gone from the lists, Friday becomes Rest",
+      [myDays().some(c => c.id === "arms"), workName(fri), dayLive(weekMap()[5])],
+      [false, "Rest", "rest"],
+    );
+    T(
+      "Old workouts keep their name and numbers",
+      [line(wed), historyRows("arms").length, bestOf("curl").w],
+      ["Arms day: 1 of 6 sets", 1, 12],
+    );
+    T(
+      "The same after a save and a reload",
+      (() => {
+        const s = sanitize(JSON.parse(JSON.stringify(S())));
+        return [s.customDays.arms.name, s.customDays.arms.gone, s.days[wed].workout.split];
+      })(),
+      ["Arms day", "2026-12-31", "arms"],
+    );
+    Store.undo(x);
+    T("Undo brings it back everywhere", [myDays().length, line(fri)], [3, "Arms day: 0 of 6 sets"]);
+    act("u", t => {
+      t.set("weekPlans", [{ from: "2026-12-28", map: { ...STARTER, 5: "nobody" } }]);
+      t.set("days", "2026-12-29", "workout", { split: "constructor", items: [], runs: [{ km: 5, sec: 1500, at: 1 }] });
+    });
+    T(
+      "An id nobody knows is a rest day, and an old workout still shows",
+      [workName(fri), dayParts(fri).workout, line("2026-12-29"), dayParts("2026-12-29").workout],
+      ["Rest", null, "Removed day: 5 km", 1],
+    );
+    fresh();
+    week({ 5: "arms" });
+    runQuick(quickLog("yoga 45 min", []), wed);
+    runQuick(quickLog("cycling 20 km 48:00", []), wed);
+    const text = Store.exportText(),
+      ls = mem(),
+      A = makeStore("k", ls),
+      B = makeStore("k", ls),
+      pick = s => [s.customDays, s.days[wed].workout.timed, s.days[wed].workout.runs, s.weekPlans];
+    A.load();
+    A.replace(A.readImport(text).state, "Import");
+    T(
+      "Export, import, reload: days, minutes, kilometers and the week are all there",
+      [same(pick(A.s), pick(S())), B.load(), same(pick(B.s), pick(S())), pick(B.s)[1][0].act],
+      [true, "ok", true, "yoga"],
+    );
+    const one = {
+        v: 1,
+        rev: 7,
+        savedAt: 5,
+        profile: { name: "Old", created: "2026-12-01" },
+        settings: { weight: "lb" },
+        blocks: {},
+        days: { "2026-12-29": { workout: { split: "run", items: [], runs: [{ km: 5, sec: 1479, at: 1 }] } } },
+        plans: { push: { items: [E("bench", 5, 5)] } },
+        weekPlans: [{ from: "2026-12-28", map: { ...STARTER } }],
+      },
+      old = mem();
+    old.setItem("k", JSON.stringify(one));
+    const C = makeStore("k", old);
+    T(
+      "Version 1 data opens with everything in it",
+      [
+        C.load(),
+        C.s.v,
+        C.s.profile.name,
+        C.s.days["2026-12-29"].workout.runs[0].km,
+        C.s.plans.push.items[0].sets,
+        C.s.weekPlans[0].map[1],
+        C.s.customDays,
+      ],
+      ["ok", VERSION, "Old", 5, 5, "legs", {}],
+    );
+    T(
+      "So does a version 1 export",
+      [
+        C.readImport(JSON.stringify({ app: "planner-2027", state: one })).about.workouts,
+        C.readImport(JSON.stringify(one)).error,
+      ],
+      [1, undefined],
+    );
+    T(
+      "After a save it is version 2",
+      (C.act("n", t => t.set("profile", "name", "New")), C.save(), JSON.parse(old.getItem("k")).v),
+      2,
+    );
+    T(
+      "Data from a newer version is refused, and kept",
+      (() => {
+        const n = mem(),
+          N = makeStore("k", n),
+          raw = JSON.stringify({ ...one, v: VERSION + 1 });
+        n.setItem("k", raw);
+        const how = N.load();
+        N.act("n", t => t.set("profile", "name", "x"));
+        N.save();
+        return [how, n.getItem("k") === raw, !!N.readImport(raw).error];
+      })(),
+      ["newer", true, true],
+    );
+    T(
+      "A newer copy saving in another tab stops this one from writing over it",
+      (() => {
+        const n = mem(),
+          N = makeStore("k", n);
+        N.load();
+        N.act("a", t => t.set("profile", "name", "a"));
+        N.save();
+        const raw = JSON.stringify({ ...one, v: VERSION + 1, rev: 50 });
+        n.setItem("k", raw);
+        n.setItem("k.rev", "50");
+        N.act("b", t => t.set("profile", "name", "b"));
+        N.save();
+        return [n.getItem("k") === raw, N.notices.map(x => x.id)];
+      })(),
+      [true, ["newer"]],
+    );
+    T(
+      "An older copy saving in another tab does not take your days away",
+      (() => {
+        const n = mem(),
+          N = makeStore("k", n);
+        N.load();
+        N.act("a", t => {
+          t.set("customDays", "arms", {
+            id: "arms",
+            name: "Arms day",
+            type: "sets",
+            order: 1,
+            items: [E("curl", 3, 12)],
+          });
+          t.set("weekPlans", [{ from: "2026-12-28", map: { ...STARTER, 5: "arms" } }]);
+          t.set("days", wed, "workout", {
+            split: "yoga",
+            items: [],
+            runs: [],
+            timed: [{ sec: 60, at: 1, act: "yoga" }],
+          });
+        });
+        N.save();
+        n.setItem("k", JSON.stringify({ ...one, rev: 60 }));
+        n.setItem("k.rev", "60");
+        N.syncIn();
+        const s = JSON.parse(n.getItem("k"));
+        return [s.v, s.profile.name, s.customDays.arms.name, s.weekPlans[0].map[5], s.days[wed].workout.timed.length];
+      })(),
+      [2, "Old", "Arms day", "arms", 1],
+    );
+    T(
+      "Impossible days in a file are repaired or left out",
+      (() => {
+        const s = C.readImport(
+          JSON.stringify({
+            ...one,
+            v: 2,
+            customDays: {
+              rest: { name: "x" },
+              a: { name: "  ", type: "zzz", items: [{ ex: "curl", sets: 99, reps: 0 }, 5] },
+              b: 7,
+              c: { name: "x".repeat(90), type: "time", min: -3, items: [E("curl", 1, 1)] },
+            },
+          }),
+        ).state.customDays;
+        return [Object.keys(s), s.a, s.c.name.length, s.c.min, s.c.items];
+      })(),
+      [
+        ["a", "c"],
+        { id: "a", name: "My day", type: "sets", order: 0, items: [{ ex: "curl", sets: 20, reps: 1 }] },
+        40,
+        1,
+        [],
+      ],
+    );
+    fresh();
+    for (const [q, want] of [
+      ["yoga 45 min", "Log Yoga"],
+      ["cycling 20 km 48:00", "Log Cycling"],
+      ["arms day", "Make today Arms day"],
+      ["leg day", "Make today leg day"],
+    ])
+      T(`Ctrl K: ${q}`, () => Cmd.find(q)[0].label, want);
+  });
+});

@@ -11,7 +11,10 @@ const CSS = [
 const JS = [
   "util", "dates", "store", "units", "parser", "domain", "ui", "sky", "figure",
   "focus", "today", "timeline", "workout", "habits", "goals", "journal", "week", "rituals", "year", "settings",
-  "command", "demo", "tests", "desktop", "boot",
+  "command", "demo",
+  "tests/kit", "tests/sentences", "tests/days", "tests/habits", "tests/workouts", "tests/goals", "tests/timers",
+  "tests/store", "tests/pages", "tests/app",
+  "desktop", "boot",
 ];
 
 const here = path => new URL(path, import.meta.url);
