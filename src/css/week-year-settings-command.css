@@ -737,3 +737,29 @@ dialog.bare .sheet-in {
     min-height: 48px;
   }
 }
+
+/* ---- CALENDAR FILES ---- */
+.cal-l {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cal-l li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.cal-row {
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.cal-row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.cal-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
