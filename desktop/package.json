@@ -1,0 +1,125 @@
+{
+  "name": "planner-2027",
+  "productName": "2027 Planner",
+  "version": "1.0.0",
+  "description": "A calm personal planner for 2027. Works offline and keeps everything on this computer.",
+  "private": true,
+  "license": "MIT",
+  "main": "main.js",
+  "desktopName": "planner-2027.desktop",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/files.test.js test/alarms.test.js",
+    "icons": "electron icons/make.js",
+    "build:windows": "electron-builder --win --x64",
+    "build:linux": "electron-builder --linux --x64 -c.extraMetadata.homepage=https://planner-2027.invalid"
+  },
+  "author": "2027 Planner",
+  "build": {
+    "appId": "local.planner2027",
+    "productName": "2027 Planner",
+    "asar": true,
+    "npmRebuild": false,
+    "publish": null,
+    "compression": "normal",
+    "directories": {
+      "output": "../release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*.js",
+      "icons/*.png",
+      "icons/*.ico",
+      {
+        "from": "..",
+        "to": ".",
+        "filter": [
+          "planner.html"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false,
+      "loadBrowserProcessSpecificV8Snapshot": false
+    },
+    "win": {
+      "icon": "icons/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": "x64"
+        },
+        {
+          "target": "portable",
+          "arch": "x64"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "2027 Planner",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "artifactName": "2027-Planner-Setup-${version}.${ext}",
+      "uninstallDisplayName": "2027 Planner",
+      "differentialPackage": false,
+      "packElevateHelper": false
+    },
+    "portable": {
+      "artifactName": "2027-Planner-Portable-${version}.${ext}",
+      "unpackDirName": true
+    },
+    "linux": {
+      "icon": "icons",
+      "executableName": "planner-2027",
+      "category": "Office",
+      "synopsis": "A calm personal planner for 2027",
+      "maintainer": "2027 Planner <planner@localhost>",
+      "syncDesktopName": true,
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": "x64"
+        },
+        {
+          "target": "deb",
+          "arch": "x64"
+        }
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "2027 Planner",
+          "Keywords": "planner;habits;workout;goals;journal;focus;"
+        }
+      }
+    },
+    "appImage": {
+      "artifactName": "2027-Planner-${version}-x86_64.${ext}",
+      "executableArgs": []
+    },
+    "deb": {
+      "artifactName": "2027-planner_${version}_amd64.${ext}",
+      "packageCategory": "utils"
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
+    }
+  }
+}
