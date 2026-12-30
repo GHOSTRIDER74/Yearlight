@@ -1,7 +1,9 @@
-# 2027 Planner
+# Yearlight
 
 A personal planner that works offline and keeps everything on your own computer.
-Get the files to install from the [Releases page](https://github.com/GHOSTRIDER74/planner-2027/releases/latest).
+Get the files to install from the [Releases page](https://github.com/GHOSTRIDER74/Yearlight/releases/latest).
+
+The app itself still calls itself "2027 Planner". It gets the new name in the next version.
 
 ## Install on Windows
 
@@ -28,7 +30,7 @@ Ubuntu 24.04 and newer do not let an AppImage use its safety sandbox. The planne
 The .deb brings the permission it needs, so use that one there.
 
 The Linux version has been tested in Ubuntu 24.04 inside Windows (WSL), but not yet on a real Linux computer.
-If you try it on one, please [say how it went](https://github.com/GHOSTRIDER74/planner-2027/issues).
+If you try it on one, please [say how it went](https://github.com/GHOSTRIDER74/Yearlight/issues).
 
 ## Use it in a browser
 
