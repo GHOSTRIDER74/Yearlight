@@ -8,7 +8,7 @@ const onDay = k => {
 const datesText = (a, b) => {
   const [, m1, d1] = D.parts(a),
     [, m2, d2] = D.parts(b);
-  return m1 === m2 ? `${D.MON[m1 - 1]} ${d1} to ${d2}` : `${D.MON[m1 - 1]} ${d1} to ${D.MON[m2 - 1]} ${d2}`;
+  return `${D.MON[m1 - 1]} ${d1} to ${m1 === m2 ? "" : D.MON[m2 - 1] + " "}${d2}${D.tail(b)}`;
 };
 const weekOff = m => D.diff(D.monday(D.today()), m) / 7;
 const weekName = m => ({ 0: "This week", 1: "Next week", "-1": "Last week" })[weekOff(m)] || datesText(m, D.add(m, 6));

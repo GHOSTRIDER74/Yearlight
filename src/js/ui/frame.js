@@ -36,7 +36,7 @@ function ribbon() {
     return h(
       "div",
       { class: "ribbon" },
-      "The ?now= date could not be read, so this is the real time, on a copy of your data. Write it like ?now=2027-01-03T20:00",
+      `The ?now= date could not be read, so this is the real time, on a copy of your data. Write it like ?now=${D.today()}T20:00`,
     );
   if (MODE === "real") return null;
   const leave = h("a", { class: "btn sm", href: location.pathname }, "Open my planner");
@@ -55,10 +55,10 @@ function ribbon() {
     );
   const text =
     MODE === "demo"
-      ? "Sample data, set in June 2027"
+      ? `Sample data, set in ${D.MON[D.parts(D.today())[1] - 1]} ${D.parts(D.today())[0]}`
       : MODE === "test"
         ? "Self-test, on its own storage"
-        : `Clock set to ${D.short(D.today())}, ${D.time(Clock.min())}, on a copy of your data`;
+        : `Clock set to ${D.short(D.today())}, ${D.parts(D.today())[0]}, ${D.time(Clock.min())}, on a copy of your data`;
   return h("div", { class: "ribbon", role: "note" }, h("span", { class: "num" }, text), again, leave);
 }
 function shell() {

@@ -58,7 +58,7 @@ function applySky() {
       }
   }
   Store.load();
-  if (MODE === "demo" && !S().profile.created) loadDemo();
+  if (MODE === "demo" && demoStale()) loadDemo();
   if (MODE === "test") {
     Store.wipe();
     act("Test", t => t.set("profile", { name: "Test", created: D.today() }), { undo: false });

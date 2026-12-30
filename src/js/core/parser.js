@@ -308,7 +308,8 @@ const Parser = (() => {
       p = x => String(x).padStart(2, "0");
     let yy = y ? +y : +ctx.today.slice(0, 4),
       k = `${yy}-${p(mm)}-${p(d)}`;
-    if (!y && k < ctx.today) k = `${++yy}-${p(mm)}-${p(d)}`;
+    /* the next time that date comes round: for February 29 that can be years away */
+    for (let i = 0; !y && i < 8 && (k < ctx.today || !D.valid(k)); i++) k = `${++yy}-${p(mm)}-${p(d)}`;
     return D.valid(k) ? k : null;
   }
   const matches = (r, k) => {

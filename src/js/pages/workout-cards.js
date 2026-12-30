@@ -156,7 +156,7 @@ function recordsCard(k) {
                 { key: b.name },
                 h("span", { class: "clip", style: "font-weight:500" }, b.name),
                 h("b", { style: "font-weight:600" }, b.text),
-                h("span", { class: "d" }, D.short(b.day)),
+                h("span", { class: "d" }, D.dated(b.day)),
               ),
             ),
           )
@@ -196,7 +196,7 @@ function recordsCard(k) {
                         "button",
                         { key: r.k, onclick: () => go("workout", r.k) },
                         h("b", { style: "font-weight:600" }, r.head),
-                        h("span", { class: "small muted num" }, D.short(r.k)),
+                        h("span", { class: "small muted num" }, D.dated(r.k)),
                         h("span", { class: "small muted num clip", style: "grid-column:1/-1" }, r.sub),
                       ),
                     ),

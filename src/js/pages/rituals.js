@@ -415,7 +415,16 @@ function closeDay(k = nightOf()) {
 /* One quiet line on Today when it is time for either */
 function ritual() {
   const k = closeDue(),
-    m = reviewDue();
+    m = reviewDue(),
+    y = k ? null : NewYear.due(); /* the last day of the old year comes first */
+  if (y)
+    return h(
+      "div",
+      { class: "notice glass", key: "ritual" },
+      h("span", { style: "flex:1;min-width:150px" }, `${y} is ready to look back on.`),
+      h("button", { class: "btn sm", onclick: () => NewYear.open(y) }, `Look back at ${y}`),
+      h("button", { class: "btn sm quiet", onclick: () => NewYear.seen(y) }, "Not now"),
+    );
   if (!k && !m) return null;
   const [d, n] = k ? doneOf(k) : [0, 0],
     tonight = k === D.today();
