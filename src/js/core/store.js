@@ -332,13 +332,15 @@ function makeStore(key, ls, vault = null) {
         gaps[m] = n;
         return true;
       });
-    if (live && v < VERSION) next = carry(next);
+    if (live && v < CUSTOM) next = carry(next);
     before = parts;
     parts = index;
     stale.clear();
     return next;
   }
-  /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back. */
+  /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back.
+     Only for data from before version 2: a later copy knows these parts, so what it left out was taken out on purpose. */
+  const CUSTOM = 2;
   function carry(next) {
     const mine = JSON.stringify(Object.keys(S.customDays)),
       uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
@@ -671,7 +673,7 @@ function makeStore(key, ls, vault = null) {
   /* ---- boot ---- */
   /* The older copy in the other tab may also have saved after this one was closed. The latest snapshot still has the parts it dropped. */
   function mend(next, raw) {
-    if (JSON.parse(raw).v >= VERSION) return next;
+    if (JSON.parse(raw).v >= CUSTOM) return next;
     for (const s of snapshots())
       try {
         const x = readSnap(s.key);

@@ -293,6 +293,27 @@ Tests.add(({ T, group, at, mem }) => {
     T("and all the old copies are still there", U.snapshots().map(s => s.day.slice(8)), ["03", "02", "01"]);
   });
 
+  group("The first start after version 1.0.0", () => {
+    const day = "2027-06-10",
+      yoga = { id: "yoga", name: "Yoga", type: "time", order: 1, items: [], min: 45 },
+      did = (...secs) => ({ [day]: { workout: { split: "yoga", items: [], runs: [], timed: secs.map((sec, i) => ({ sec, at: i + 1, act: "yoga" })) } } }),
+      v2 = o => ({ ...blankState(), v: 2, profile: { name: "A", created: "2027-01-01" }, ...o }),
+      seen = X => [X.s.days[day].workout.timed.map(r => r.sec), Object.keys(X.s.customDays), X.notices.map(n => n.id)];
+    at(day, "21:00");
+    const ls = mem(),
+      copy = v2({ rev: 5, days: did(600), customDays: { yoga, old: { ...yoga, id: "old" } } }),
+      now = v2({ rev: 6, days: did(600, 1800), customDays: { yoga } });
+    ls.setItem(`k.snap.${day}`, JSON.stringify({ at: 1, day, label: "", about: {} }) + "\n" + Zip.pack(JSON.stringify(copy)));
+    ls.setItem("k", JSON.stringify(now));
+    ls.setItem("k.rev", "6");
+    const X = fresh(ls)[1];
+    T("What was logged or deleted after its last copy stays so", seen(X), [[600, 1800], ["yoga"], []]);
+    ls.setItem("k", JSON.stringify({ ...now, rev: 7, days: did(600, 1800, 900) }));
+    ls.setItem("k.rev", "7");
+    X.syncIn();
+    T("also while it is still open in another tab", seen(X), [[600, 1800, 900], ["yoga"], []]);
+  });
+
   group("Copies in the vault", async () => {
     at("2027-06-10", "21:00");
     const days = async (A, n) => {
