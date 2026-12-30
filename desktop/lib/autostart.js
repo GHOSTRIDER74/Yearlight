@@ -15,11 +15,11 @@ const program = () => single || process.execPath;
 const extra = () => app.isPackaged ? ["--hidden"] : [app.getAppPath(), "--hidden"];
 /* Quoting as the desktop entry specification asks */
 const quote = s => `"${s.replace(/([\\"`$])/g, "\\$1").replace(/\\/g, "\\\\").replace(/%/g, "%%")}"`;
-const entry = (exe, args) => `[Desktop Entry]\nType=Application\nName=2027 Planner\nExec=${[exe, ...args].map(quote).join(" ")}\nIcon=planner-2027\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
+const entry = (exe, args) => `[Desktop Entry]\nType=Application\nName=Yearlight\nExec=${[exe, ...args].map(quote).join(" ")}\nIcon=yearlight\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
 
 /* name: the login item's name, so that tests never touch the real one. dir: the autostart folder on Linux. */
 function autostart(name, dir) {
-  const file = path.join(dir, "planner-2027.desktop"), windows = process.platform === "win32";
+  const file = path.join(dir, "yearlight.desktop"), windows = process.platform === "win32";
   const has = () => { try { return !/^(?:Hidden=true|X-GNOME-Autostart-enabled=false)/m.test(fs.readFileSync(file, "utf8")); } catch { return false; } };
   const self = {
     /* Found by its name. "enabled" is false when the user switched it off in Task Manager. */

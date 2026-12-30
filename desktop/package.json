@@ -1,27 +1,27 @@
 {
-  "name": "planner-2027",
-  "productName": "2027 Planner",
-  "version": "1.0.0",
-  "description": "A calm personal planner for 2027. Works offline and keeps everything on this computer.",
+  "name": "yearlight",
+  "productName": "Yearlight",
+  "version": "2.0.0",
+  "description": "A calm personal planner. Works offline and keeps everything on this computer.",
   "private": true,
   "license": "MIT",
   "main": "main.js",
-  "desktopName": "planner-2027.desktop",
+  "desktopName": "yearlight.desktop",
   "devDependencies": {
     "electron": "45.8.3",
     "electron-builder": "26.18.0"
   },
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/files.test.js test/alarms.test.js",
+    "test": "node --test test/files.test.js test/alarms.test.js test/move.test.js test/update.test.js test/package.test.js test/main.test.js",
     "icons": "electron icons/make.js",
     "build:windows": "electron-builder --win --x64",
     "build:linux": "electron-builder --linux --x64 -c.extraMetadata.homepage=https://github.com/GHOSTRIDER74/Yearlight"
   },
-  "author": "2027 Planner",
+  "author": "Yearlight",
   "build": {
     "appId": "local.planner2027",
-    "productName": "2027 Planner",
+    "productName": "Yearlight",
     "asar": true,
     "npmRebuild": false,
     "publish": null,
@@ -74,24 +74,24 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "2027 Planner",
+      "shortcutName": "Yearlight",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
-      "artifactName": "2027-Planner-Setup-${version}.${ext}",
-      "uninstallDisplayName": "2027 Planner",
+      "artifactName": "Yearlight-Setup-${version}.${ext}",
+      "uninstallDisplayName": "Yearlight",
       "differentialPackage": false,
       "packElevateHelper": false
     },
     "portable": {
-      "artifactName": "2027-Planner-Portable-${version}.${ext}",
+      "artifactName": "Yearlight-Portable-${version}.${ext}",
       "unpackDirName": true
     },
     "linux": {
       "icon": "icons",
-      "executableName": "planner-2027",
+      "executableName": "yearlight",
       "category": "Office",
-      "synopsis": "A calm personal planner for 2027",
-      "maintainer": "2027 Planner <planner@localhost>",
+      "synopsis": "A calm personal planner",
+      "maintainer": "Yearlight <planner@localhost>",
       "syncDesktopName": true,
       "target": [
         {
@@ -105,18 +105,26 @@
       ],
       "desktop": {
         "entry": {
-          "Name": "2027 Planner",
+          "Name": "Yearlight",
           "Keywords": "planner;habits;workout;goals;journal;focus;"
         }
       }
     },
     "appImage": {
-      "artifactName": "2027-Planner-${version}-x86_64.${ext}",
+      "artifactName": "Yearlight-${version}-x86_64.${ext}",
       "executableArgs": []
     },
     "deb": {
-      "artifactName": "2027-planner_${version}_amd64.${ext}",
-      "packageCategory": "utils"
+      "artifactName": "yearlight_${version}_amd64.${ext}",
+      "packageCategory": "utils",
+      "fpm": [
+        "--replaces",
+        "planner-2027",
+        "--conflicts",
+        "planner-2027",
+        "--provides",
+        "planner-2027"
+      ]
     },
     "toolsets": {
       "appimage": "1.0.3"
