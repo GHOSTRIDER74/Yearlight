@@ -16,7 +16,7 @@ if (process.argv[2] === "run") {
     loadURL() {} isMinimized() { return false; } isVisible() { return true; } isFocused() { return true; } show() {} focus() {} hide() {} close() { this.emit("close", { preventDefault() {} }); } getNormalBounds() { return {}; }
   }
   const electron = {
-    app, BrowserWindow, Menu: loose(), Notification: { isSupported: () => false }, Tray: class { constructor() { throw new Error("none"); } }, nativeImage: loose(), session: { defaultSession: loose() }, protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+    app, BrowserWindow, Menu: loose(), Notification: { isSupported: () => false }, Tray: class { constructor() { throw new Error("none"); } }, nativeImage: loose(), session: { defaultSession: new Proxy({}, { get: (_t, k) => k === "on" ? (n, f) => { listeners[n] = f; } : loose() }) }, protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     dialog: { showMessageBoxSync: o => { calls.dialog = o.message; return 1; } }, globalShortcut: { register: () => true, unregisterAll() {}, isRegistered: () => true }, powerMonitor: new EventEmitter(), screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1400, height: 900 } }) },
     shell: { openExternal: async u => { calls.external.push(u); } }, ipcMain: { on: (n, f) => { listeners[n] = f; }, handle: (n, f) => { handlers[n] = f; } },
   };
@@ -31,6 +31,7 @@ if (process.argv[2] === "run") {
       out.demo = await handlers.update(from("app://planner/?demo"), "check"); out.stranger = await handlers.update(from("https://evil.example/"), "page");
       out.odd = await handlers.update(real, "https://evil.example/");
       for (const step of JSON.parse(process.env.STEPS || "[]")) { await handlers[step[0]](real, ...step.slice(1)); await new Promise(done => setTimeout(done, 400)); }
+      out.saved = [`planner.json`, `sky.png`, `yearlight-calendar-2027-01-05.ics`, `run.exe`].filter(name => { let to = ""; listeners["will-download"]({ preventDefault() {} }, Object.assign(new EventEmitter(), { getURL: () => "blob:app://planner/1", getFilename: () => name, setSavePath(x) { to = x; }, cancel() {} })); return to === path.join(paths.downloads, name); });
       out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
       listeners.leave(real); await new Promise(done => setTimeout(done, 400));
     }
@@ -56,6 +57,10 @@ if (process.argv[2] === "run") {
     assert.ok(fs.existsSync(path.join(dir, "documents", "Yearlight", "planner-2027-backup-2026-12-29.json"))); assert.ok(fs.existsSync(path.join(dir, "data", "planner.json")));
     if (process.platform === "linux") assert.deepEqual(fs.readdirSync(path.join(dir, "autostart")), ["yearlight.desktop"]);
     assert.equal((await run(dir)).start.news, null);
+  });
+
+  test("every kind of file the page makes can be saved, calendar files too, and nothing else", async t => {
+    assert.deepEqual((await run(room(t))).saved, ["planner.json", "sky.png", "yearlight-calendar-2027-01-05.ics"]);
   });
 
   test("a new planner has no news, and nothing goes out unless it was turned on or asked for", async t => {

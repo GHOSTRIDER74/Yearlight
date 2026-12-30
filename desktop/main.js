@@ -244,10 +244,10 @@ app.on("before-quit", e => { if (!settled) { e.preventDefault(); leave(); } });
 app.on("will-quit", () => { if (app.isReady()) globalShortcut.unregisterAll(); if (tray) tray.destroy(); if (app.hasSingleInstanceLock()) toasts.tidy(); });
 app.on("window-all-closed", () => app.quit());
 
-/* A file the page made: an export, or the year's sky as a picture */
+/* A file the page made: an export, a calendar file, or the year's sky as a picture */
 function download(item) {
   const dir = app.getPath("downloads"), name = path.basename(item.getFilename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-") || "planner", dot = name.lastIndexOf("."), [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-  if (![".json", ".txt", ".png"].includes(end)) { item.cancel(); return; }
+  if (![".json", ".txt", ".png", ".ics"].includes(end)) { item.cancel(); return; }
   try { fs.mkdirSync(dir, { recursive: true }); } catch { /* the download itself will say so */ }
   let to = path.join(dir, name); for (let i = 2; fs.existsSync(to); i++) to = path.join(dir, `${stem} (${i})${end}`);
   item.setSavePath(to);
