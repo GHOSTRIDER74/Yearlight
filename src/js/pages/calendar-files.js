@@ -26,8 +26,9 @@ const CalendarFiles = (() => {
   const find = uid => {
     const m = known().get(uid) || { reps: [], blks: new Map() },
       id = uid.endsWith(Ics.OWN) ? uid.slice(0, -Ics.OWN.length) : "",
-      r = id && S().repeats[id],
-      b = id && S().blocks[id];
+      own = list => (id && Object.hasOwn(list, id) ? list[id] : null) /* the id comes from the file: it may be "constructor" */,
+      r = own(S().repeats),
+      b = own(S().blocks);
     return {
       reps: r && r.ics !== uid ? m.reps.concat({ key: "", r }) : m.reps,
       blks: b && b.ics !== uid ? new Map([...m.blks, ["", b]]) : m.blks,

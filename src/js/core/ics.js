@@ -148,35 +148,56 @@ const Ics = (() => {
       name = WINDOWS.get(k) || WINDOWS.get(k.replace(/ (standard|daylight|summer) time$/, ""));
     return name ? intlZone(name) : null;
   };
-  /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change. */
+  /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change.
+     Its rules are worked out once for each stretch of a year. A made-up zone could still keep the page busy for minutes, so
+     there is a limit: past it `over` is set, and what is said about the clock no longer counts. */
   function fileZone(name, subs) {
     if (!subs.length) return null;
     const fixed = [],
-      rules = subs.filter(s => s.rule);
+      rules = subs.filter(s => s.rule),
+      years = new Map(),
+      YEAR = 366 * DAY;
+    let ops = 0;
+    const starts = (s, lo, hi) => {
+      if (z.over) return { list: [], last: null };
+      const x = expand(s.rule, s.w, lo, hi);
+      if ((ops += 100 + x.ops + x.list.length * 10) > LIMIT.ops) z.over = true;
+      return x;
+    };
+    const last = (list, ms) => {
+      let lo = 0,
+        hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid][0] <= ms) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo ? list[lo - 1] : null;
+    };
+    const yearOf = ms => {
+      const n = Math.floor(ms / YEAR);
+      if (!years.has(n)) {
+        const lo = n * YEAR - 800 * DAY,
+          l = rules
+            .filter(s => s.rule.until === null || s.rule.until >= lo)
+            .flatMap(s => starts(s, lo, (n + 1) * YEAR + 2 * DAY).list.map(w => [w - s.from, s.to]));
+        years.set(n, l.reverse().sort((a, b) => a[0] - b[0])); /* of two at one moment the first in the file counts */
+      }
+      return years.get(n);
+    };
+    const z = zoneOf(name, ms => {
+      const a = last(fixed, ms),
+        b = last(yearOf(ms), ms);
+      return b && (!a || b[0] > a[0]) ? b[1] : a ? a[1] : fixed[0][2];
+    });
     for (const s of subs) for (const w of [s.w, ...s.more]) fixed.push([w - s.from, s.to, s.from]);
     for (const s of rules)
       if (s.rule.until !== null || s.rule.count) {
-        const end = expand(s.rule, s.w, s.rule.until === null ? s.w : s.rule.until - 800 * DAY, Infinity);
+        const end = starts(s, s.rule.until === null ? s.w : s.rule.until - 800 * DAY, Infinity);
         if (end.last !== null) fixed.push([end.last - s.from, s.to, s.from]);
       }
     fixed.sort((a, b) => a[0] - b[0]);
-    return zoneOf(name, ms => {
-      let lo = 0,
-        hi = fixed.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (fixed[mid][0] <= ms) lo = mid + 1;
-        else hi = mid;
-      }
-      let [best, off] = lo ? fixed[lo - 1] : [-Infinity, fixed[0][2]];
-      for (const s of rules)
-        for (const w of expand(s.rule, s.w, ms - 800 * DAY, ms + 2 * DAY).list)
-          if (w - s.from <= ms && w - s.from > best) {
-            best = w - s.from;
-            off = s.to;
-          }
-      return off;
-    });
+    return z;
   }
 
   /* ---------------- repeat rules ---------------- */
@@ -560,7 +581,8 @@ const Ics = (() => {
       from = o.past ? -Infinity : today,
       out = { name: cal.name, zone: here.name, ours, events: [], skipped: [], count: cal.events.length },
       why = new Map(),
-      cache = new Map();
+      cache = new Map(),
+      asked = new Set(); /* the time zones of the event being read */
     let work = 0,
       total = 0;
     const skip = (title, reason, n = 1) => {
@@ -624,6 +646,7 @@ const Ics = (() => {
       if (!id) return { w: m.w, date: false, zone: null };
       if (!cache.has(id)) cache.set(id, known(id));
       const zone = cache.get(id);
+      if (zone) asked.add(zone);
       return { w: m.w, date: false, zone, lost: zone ? "" : id };
     };
 
@@ -690,6 +713,7 @@ const Ics = (() => {
     const track = (key, t) => (t ? `${key}~${t + 1}` : key);
 
     function series(uid, list) {
+      asked.clear();
       const all = list.map(read),
         master = all.find(e => !e.raw["RECURRENCE-ID"]),
         moved = all.filter(e => e.raw["RECURRENCE-ID"]),
@@ -932,6 +956,7 @@ const Ics = (() => {
       ev.notes = [...notes];
       ev.lost = m.lost || "";
       ev.allDay = !!m.date;
+      if ([...asked].some(z => z.over)) return skip(title, "Its time zone is too long to work out");
       const size = ev.blocks.length + sum(ev.repeats, r => 1 + Object.keys(r.odd).length);
       if (!size && !ev.gone.length)
         return skip(title, o.past ? "It has no days left" : "It was before today, or has no days left");

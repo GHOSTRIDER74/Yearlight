@@ -29,6 +29,41 @@ Tests.add(({ T, group, at, reset }) => {
   };
   const one = (...l) => file(event("UID:u1", "SUMMARY:X", ...l));
 
+  group("Calendar files made to do harm", () => {
+    start();
+    const zone = (n, rule) =>
+      ["BEGIN:VTIMEZONE", "TZID:Odd"]
+        .concat(
+          ...Array.from({ length: n }, (_, i) => [
+            "BEGIN:STANDARD",
+            `DTSTART:20200101T0${i % 10}0000`,
+            "TZOFFSETFROM:+0100",
+            `TZOFFSETTO:+0${i % 9}00`,
+            `RRULE:${rule}`,
+            "END:STANDARD",
+          ]),
+        )
+        .concat("END:VTIMEZONE");
+    const text = z =>
+        file([
+          ...z,
+          ...event("UID:odd", "SUMMARY:Odd", "DTSTART;TZID=Odd:20270105T090000", "RRULE:FREQ=DAILY"),
+          ...event("UID:fine", "SUMMARY:Fine", "DTSTART:20270105T090000Z"),
+        ]),
+      t0 = performance.now(),
+      got = [zone(400, "FREQ=DAILY"), zone(20, "FREQ=DAILY;COUNT=900000")].map(z => {
+        const r = read(text(z));
+        return [r.events.map(e => e.title), r.skipped.map(x => x.why)];
+      });
+    T("A time zone with endless clock changes is left out, and the rest comes in", got, [
+      [["Fine"], ["Its time zone is too long to work out"]],
+      [["Fine"], ["Its time zone is too long to work out"]],
+    ]);
+    T("and it does not hold the page up", performance.now() - t0 < 5000, true);
+    bring(file([...event("UID:constructor@yearlight", "SUMMARY:A", "DTSTART:20270105T090000Z"), ...event("UID:__proto__@yearlight", "SUMMARY:B", "DTSTART:20270106T090000Z", "RRULE:FREQ=DAILY")]));
+    T("An id that is a word of the language is only a name", size(), [1, 1]);
+  });
+
   /* ---- samples ---- */
   const GOOGLE = [
     "BEGIN:VCALENDAR",
