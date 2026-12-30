@@ -693,6 +693,10 @@ dialog.bare .sheet-in {
 }
 
 /* ---- year on year, bests and the picture of a year ---- */
+.card-h .choice {
+  width: 104px;
+  flex: none;
+}
 .yy li {
   display: grid;
   grid-template-columns: 1fr 1.2fr 1.3fr 240px;
@@ -714,8 +718,11 @@ dialog.bare .sheet-in {
   background: var(--mint);
 }
 .yy-b {
-  fill: var(--ink-2);
-  background: var(--ink-2);
+  fill: var(--ink-3);
+  background: var(--ink-3);
+}
+.yy-c .yy-b {
+  opacity: 0.72;
 }
 .yy-k {
   width: 10px;

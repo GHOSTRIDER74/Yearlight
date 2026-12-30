@@ -20,7 +20,7 @@ const Sky = (() => {
     sunAt = null,
     film = null,
     turn = 0;
-  const test = /jsdom/i.test(navigator.userAgent);
+  const instant = MODE === "test"; /* the checks wait for nothing */
   const FADE = 1600;
   const winNow = () => (hour === null ? Clock.min() / 60 : hour);
   const doyOf = k => D.num(k) - D.num(k.slice(0, 4) + "-01-01") + 1;
@@ -48,7 +48,7 @@ const Sky = (() => {
       const t = performance.now();
       let r;
       do r = gen.next();
-      while (!r.done && (test || performance.now() - t < ms));
+      while (!r.done && (instant || performance.now() - t < ms));
       if (r.done) done();
       else setTimeout(go, 6);
     };
@@ -98,7 +98,7 @@ const Sky = (() => {
     c.style.transition = "none";
     c.style.opacity = "0";
     host.appendChild(c);
-    if (still || test || !ms) c.style.opacity = "1";
+    if (still || instant || !ms) c.style.opacity = "1";
     else {
       void c.offsetWidth;
       c.style.transition = `opacity ${ms}ms linear`;
@@ -113,7 +113,7 @@ const Sky = (() => {
         }
         if (typeof LightYear !== "undefined") LightYear.scene();
       },
-      still || test ? 0 : ms + 60,
+      still || instant ? 0 : ms + 60,
     );
   }
   function picture(w, h, lv, hr, id, ms, then) {
@@ -170,7 +170,7 @@ const Sky = (() => {
   /* one new picture, or a short film of them when the day is closed */
   function repaint(ms = FADE) {
     if (!host) return;
-    if (document.hidden || away) {
+    if (document.hidden) {
       dirty = true;
       return;
     }
@@ -181,7 +181,7 @@ const Sky = (() => {
       hr = sceneHour();
     busy = true;
     clean();
-    if (film && !still && !test) {
+    if (film && !still && !instant) {
       const f = film;
       film = null;
       const step = i => {
@@ -198,7 +198,7 @@ const Sky = (() => {
       return;
     }
     film = null;
-    const quick = !front && !test && w > 700;
+    const quick = !front && !instant && w > 700;
     const full = () =>
       picture(w, h, target, hr, id, ms, () => {
         busy = false;
@@ -211,7 +211,7 @@ const Sky = (() => {
   }
   const soon = (ms = 260, fade) => {
     clearTimeout(timer);
-    timer = setTimeout(() => repaint(fade), test ? 0 : ms);
+    timer = setTimeout(() => repaint(fade), instant ? 0 : ms);
   };
   const api = {
     ok: true,
@@ -273,7 +273,7 @@ const Sky = (() => {
         dirty ||
         shown === null ||
         D.today() !== shown.split(",")[2] ||
-        Math.abs(hr - last) > (force ? 1 / 90 : 1 / 61)
+        Math.abs(hr - last) > (force ? 1 / 90 : away ? 1 / 6 : 1 / 61)
       )
         repaint(still ? 0 : 2400);
     },

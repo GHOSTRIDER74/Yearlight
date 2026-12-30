@@ -523,7 +523,7 @@ Pages.week = {
           ),
           tps > 0 && h("button", { class: "btn sm", onclick: () => templateSheet(m) }, "Use a template"),
         ),
-      wish && !past && h("p", { class: "wish", key: "wish" }, h("span", "What you want to change: "), h("b", wish)),
+      wish && !past && h("p", { class: "wish on-sky", key: "wish" }, h("span", "What you want to change: "), h("b", wish)),
       h(
         "p",
         { class: "sr", id: "wk-help", key: "help" },

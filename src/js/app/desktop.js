@@ -611,6 +611,7 @@ function quickBox() {
   const load = text => {
       safeLS.setItem(KEY, text);
       Store.load();
+      applyLook();
       ui.today = ui.day = D.today();
       ui.minute = Clock.min();
     },

@@ -14,18 +14,18 @@
   --ink: #0b1f2a;
   --ink-2: rgba(11, 31, 42, 0.86);
   --ink-3: rgba(11, 31, 42, 0.76);
-  --mint: #006b4d;
+  --mint: #005b41;
   --mint-ink: #ffffff;
   --mint-soft: rgba(0, 150, 108, 0.16);
   --mint-line: rgba(0, 120, 86, 0.6);
-  --blue: #0b63b0;
-  --red: #a5202c;
+  --blue: #08508f;
+  --red: #9a1b27;
   --white: #0f2c3a;
   --on-white: #ffffff;
   --rim: 14 60 72;
   --deep: 255 255 255;
-  --glass-a: rgba(240, 247, 250, 0.84);
-  --glass-b: rgba(226, 236, 241, 0.88);
+  --glass-a: rgba(243, 249, 251, 0.9);
+  --glass-b: rgba(231, 240, 244, 0.93);
   --tile: rgba(255, 255, 255, 0.44);
   --tile-2: rgba(255, 255, 255, 0.72);
   --tile-line: rgba(14, 40, 58, 0.13);
@@ -37,8 +37,8 @@
   --block: rgba(255, 255, 255, 0.95);
   --block-2: #ffffff;
   --block-on: rgba(203, 236, 224, 0.96);
-  --gold: #7a5200;
-  --late: #8a4300;
+  --gold: #6a4600;
+  --late: #7d3c00;
   color-scheme: light;
 }
 [data-look="light"] .glass {
@@ -78,7 +78,9 @@
 /* On the open sky: buttons, small lines and headings that stand on no card */
 [data-look="light"] .on-sky,
 [data-look="light"] .head .right,
-[data-look="light"] .chip {
+[data-look="light"] .chip,
+[data-look="light"] .ribbon,
+[data-look="light"] .first {
   --w: 255 255 255;
   --hi: #fff;
   --ink: #f5f9fa;
@@ -88,5 +90,16 @@
   --white: #f4f6f6;
   --on-white: #12171c;
   --deep: 3 14 18;
+  color: var(--ink);
+}
+/* but the box to type your name in is glass like any other */
+[data-look="light"] .first .glass {
+  --w: 14 40 58;
+  --hi: #071923;
+  --ink: #0b1f2a;
+  --ink-3: rgba(11, 31, 42, 0.76);
+  --white: #0f2c3a;
+  --on-white: #ffffff;
+  --deep: 255 255 255;
   color: var(--ink);
 }

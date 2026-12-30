@@ -16,7 +16,7 @@ const JS = [
   "pages/habits", "pages/goals", "pages/journal", "pages/week", "pages/rituals", "pages/year", "pages/your-year", "pages/newyear", "pages/calendar-files", "app/updates", "pages/settings",
   "ui/command", "app/demo",
   "tests/kit", "tests/sentences", "tests/days", "tests/habits", "tests/workouts", "tests/goals", "tests/timers", "tests/store", "tests/pages", "tests/app",
-  "tests/years", "tests/storage", "tests/ics", "tests/compare", "tests/updates",
+  "tests/years", "tests/storage", "tests/ics", "tests/compare", "tests/updates", "tests/look",
   "app/desktop", "app/boot",
 ];
 

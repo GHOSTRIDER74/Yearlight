@@ -404,7 +404,19 @@ function setRow(k, i, it, s, j, on, last) {
       }),
       ib("plus", "More reps", () => setSet(k, i, j, "r", s.r + 1)),
     ),
-    tk,
+    s.done
+      ? tk
+      : h(
+          "button",
+          {
+            type: "button",
+            class: "btn set-ok",
+            "aria-label": `${e.name}, set ${n} done, ${liftText(it.ex, s)}`,
+            onclick: () => tickSet(k, i, j),
+          },
+          icon("check"),
+          `Set ${n}`,
+        ),
   );
 }
 function exMenu(e, k, i, it) {

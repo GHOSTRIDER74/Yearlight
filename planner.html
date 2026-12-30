@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#070b14">
+<meta name="theme-color" content="#0a1530">
 <title>Yearlight</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23081220'/%3E%3Cpath d='M5 19c5-1 6-11 11-11s6 9 11 8' fill='none' stroke='%235EF2C0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M4 27l7-6 4 3 5-5 8 8z' fill='%23dff7ee'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Crect width='32' height='32' rx='7.500'/%3E%3C/clipPath%3E%3ClinearGradient id='n' x1='0' x2='0' y1='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f1d3c'/%3E%3Cstop offset='.5' stop-color='%234a5f80'/%3E%3Cstop offset='1' stop-color='%23ffb870'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='32' height='21' fill='url(%23n)'/%3E%3Cpath d='M4 8.500C10 3 14 10.500 19 7S26 5 28 6.500' fill='none' stroke='%235ef2c0' stroke-width='2.800' stroke-linecap='round'/%3E%3Ccircle cx='17' cy='16.500' r='4.600' fill='%23fff3cf'/%3E%3Cpath d='M-1 21L7.500 12 13 21ZM19 21L25.500 11.500 33 21Z' fill='%231b2944'/%3E%3Crect y='20.500' width='32' height='12' fill='%2313263f'/%3E%3Crect x='11.500' y='22.500' width='11' height='2.200' rx='1.100' fill='%23ffd796'/%3E%3Crect x='13.500' y='26.500' width='7' height='2' rx='1' fill='%23ffd796' opacity='.7'/%3E%3C/g%3E%3C/svg%3E">
 <!--
   Yearlight, a personal planner. One file, no network, opens by double-click.
 
@@ -2038,7 +2038,7 @@ body.dragging * {
 }
 .set {
   display: grid;
-  grid-template-columns: 34px minmax(86px, 1fr) minmax(170px, 188px) minmax(132px, 150px) 40px;
+  grid-template-columns: 34px minmax(86px, 1fr) minmax(170px, 188px) minmax(132px, 150px) 92px;
   align-items: center;
   min-height: 42px;
   padding: 0 6px 0 8px;
@@ -2057,6 +2057,18 @@ body.dragging * {
   background: linear-gradient(90deg, rgb(var(--m) / 0.17), rgb(var(--m) / 0.25)), rgb(var(--deep) / 0.46);
   box-shadow: inset 0 0 0 1px rgb(var(--rim) / 0.4);
   min-height: 50px;
+}
+.set .btn.set-ok {
+  min-height: 38px;
+  padding: 0 12px;
+  gap: 6px;
+  justify-self: center;
+  background: var(--mint);
+  color: var(--mint-ink);
+  box-shadow: none;
+}
+.set .btn.set-ok:hover {
+  filter: brightness(1.08);
 }
 .set .c {
   text-align: center;
@@ -2530,7 +2542,7 @@ mark {
     display: none;
   }
   .set.on {
-    grid-template-columns: 1fr 46px;
+    grid-template-columns: minmax(0, 1fr) 96px;
     grid-template-areas: "w t" "r t";
     padding: 6px 4px 6px 10px;
   }
@@ -2549,6 +2561,14 @@ mark {
   }
   .set.on .tick {
     grid-area: t;
+  }
+  .set .btn.set-ok {
+    grid-area: t;
+    min-height: 95px;
+    width: 92px;
+    flex-direction: column;
+    justify-content: center;
+    justify-self: end;
   }
   .step .ib {
     width: 44px;
@@ -4069,6 +4089,10 @@ dialog.bare .sheet-in {
 }
 
 /* ---- year on year, bests and the picture of a year ---- */
+.card-h .choice {
+  width: 104px;
+  flex: none;
+}
 .yy li {
   display: grid;
   grid-template-columns: 1fr 1.2fr 1.3fr 240px;
@@ -4090,8 +4114,11 @@ dialog.bare .sheet-in {
   background: var(--mint);
 }
 .yy-b {
-  fill: var(--ink-2);
-  background: var(--ink-2);
+  fill: var(--ink-3);
+  background: var(--ink-3);
+}
+.yy-c .yy-b {
+  opacity: 0.72;
 }
 .yy-k {
   width: 10px;
@@ -5027,18 +5054,18 @@ body[data-page="year"] #sky canvas.scene {
   --ink: #0b1f2a;
   --ink-2: rgba(11, 31, 42, 0.86);
   --ink-3: rgba(11, 31, 42, 0.76);
-  --mint: #006b4d;
+  --mint: #005b41;
   --mint-ink: #ffffff;
   --mint-soft: rgba(0, 150, 108, 0.16);
   --mint-line: rgba(0, 120, 86, 0.6);
-  --blue: #0b63b0;
-  --red: #a5202c;
+  --blue: #08508f;
+  --red: #9a1b27;
   --white: #0f2c3a;
   --on-white: #ffffff;
   --rim: 14 60 72;
   --deep: 255 255 255;
-  --glass-a: rgba(240, 247, 250, 0.84);
-  --glass-b: rgba(226, 236, 241, 0.88);
+  --glass-a: rgba(243, 249, 251, 0.9);
+  --glass-b: rgba(231, 240, 244, 0.93);
   --tile: rgba(255, 255, 255, 0.44);
   --tile-2: rgba(255, 255, 255, 0.72);
   --tile-line: rgba(14, 40, 58, 0.13);
@@ -5050,8 +5077,8 @@ body[data-page="year"] #sky canvas.scene {
   --block: rgba(255, 255, 255, 0.95);
   --block-2: #ffffff;
   --block-on: rgba(203, 236, 224, 0.96);
-  --gold: #7a5200;
-  --late: #8a4300;
+  --gold: #6a4600;
+  --late: #7d3c00;
   color-scheme: light;
 }
 [data-look="light"] .glass {
@@ -5091,7 +5118,9 @@ body[data-page="year"] #sky canvas.scene {
 /* On the open sky: buttons, small lines and headings that stand on no card */
 [data-look="light"] .on-sky,
 [data-look="light"] .head .right,
-[data-look="light"] .chip {
+[data-look="light"] .chip,
+[data-look="light"] .ribbon,
+[data-look="light"] .first {
   --w: 255 255 255;
   --hi: #fff;
   --ink: #f5f9fa;
@@ -5101,6 +5130,17 @@ body[data-page="year"] #sky canvas.scene {
   --white: #f4f6f6;
   --on-white: #12171c;
   --deep: 3 14 18;
+  color: var(--ink);
+}
+/* but the box to type your name in is glass like any other */
+[data-look="light"] .first .glass {
+  --w: 14 40 58;
+  --hi: #071923;
+  --ink: #0b1f2a;
+  --ink-3: rgba(11, 31, 42, 0.76);
+  --white: #0f2c3a;
+  --on-white: #ffffff;
+  --deep: 255 255 255;
   color: var(--ink);
 }
 </style>
@@ -12533,7 +12573,7 @@ const Sky = (() => {
     sunAt = null,
     film = null,
     turn = 0;
-  const test = /jsdom/i.test(navigator.userAgent);
+  const instant = MODE === "test"; /* the checks wait for nothing */
   const FADE = 1600;
   const winNow = () => (hour === null ? Clock.min() / 60 : hour);
   const doyOf = k => D.num(k) - D.num(k.slice(0, 4) + "-01-01") + 1;
@@ -12561,7 +12601,7 @@ const Sky = (() => {
       const t = performance.now();
       let r;
       do r = gen.next();
-      while (!r.done && (test || performance.now() - t < ms));
+      while (!r.done && (instant || performance.now() - t < ms));
       if (r.done) done();
       else setTimeout(go, 6);
     };
@@ -12611,7 +12651,7 @@ const Sky = (() => {
     c.style.transition = "none";
     c.style.opacity = "0";
     host.appendChild(c);
-    if (still || test || !ms) c.style.opacity = "1";
+    if (still || instant || !ms) c.style.opacity = "1";
     else {
       void c.offsetWidth;
       c.style.transition = `opacity ${ms}ms linear`;
@@ -12626,7 +12666,7 @@ const Sky = (() => {
         }
         if (typeof LightYear !== "undefined") LightYear.scene();
       },
-      still || test ? 0 : ms + 60,
+      still || instant ? 0 : ms + 60,
     );
   }
   function picture(w, h, lv, hr, id, ms, then) {
@@ -12683,7 +12723,7 @@ const Sky = (() => {
   /* one new picture, or a short film of them when the day is closed */
   function repaint(ms = FADE) {
     if (!host) return;
-    if (document.hidden || away) {
+    if (document.hidden) {
       dirty = true;
       return;
     }
@@ -12694,7 +12734,7 @@ const Sky = (() => {
       hr = sceneHour();
     busy = true;
     clean();
-    if (film && !still && !test) {
+    if (film && !still && !instant) {
       const f = film;
       film = null;
       const step = i => {
@@ -12711,7 +12751,7 @@ const Sky = (() => {
       return;
     }
     film = null;
-    const quick = !front && !test && w > 700;
+    const quick = !front && !instant && w > 700;
     const full = () =>
       picture(w, h, target, hr, id, ms, () => {
         busy = false;
@@ -12724,7 +12764,7 @@ const Sky = (() => {
   }
   const soon = (ms = 260, fade) => {
     clearTimeout(timer);
-    timer = setTimeout(() => repaint(fade), test ? 0 : ms);
+    timer = setTimeout(() => repaint(fade), instant ? 0 : ms);
   };
   const api = {
     ok: true,
@@ -12786,7 +12826,7 @@ const Sky = (() => {
         dirty ||
         shown === null ||
         D.today() !== shown.split(",")[2] ||
-        Math.abs(hr - last) > (force ? 1 / 90 : 1 / 61)
+        Math.abs(hr - last) > (force ? 1 / 90 : away ? 1 / 6 : 1 / 61)
       )
         repaint(still ? 0 : 2400);
     },
@@ -16525,7 +16565,19 @@ function setRow(k, i, it, s, j, on, last) {
       }),
       ib("plus", "More reps", () => setSet(k, i, j, "r", s.r + 1)),
     ),
-    tk,
+    s.done
+      ? tk
+      : h(
+          "button",
+          {
+            type: "button",
+            class: "btn set-ok",
+            "aria-label": `${e.name}, set ${n} done, ${liftText(it.ex, s)}`,
+            onclick: () => tickSet(k, i, j),
+          },
+          icon("check"),
+          `Set ${n}`,
+        ),
   );
 }
 function exMenu(e, k, i, it) {
@@ -20938,7 +20990,7 @@ Pages.week = {
           ),
           tps > 0 && h("button", { class: "btn sm", onclick: () => templateSheet(m) }, "Use a template"),
         ),
-      wish && !past && h("p", { class: "wish", key: "wish" }, h("span", "What you want to change: "), h("b", wish)),
+      wish && !past && h("p", { class: "wish on-sky", key: "wish" }, h("span", "What you want to change: "), h("b", wish)),
       h(
         "p",
         { class: "sr", id: "wk-help", key: "help" },
@@ -21761,7 +21813,7 @@ function sameTimeLine(id) {
           : [count(t.was, "workout"), t.now];
   return h(
     "p",
-    { class: "muted small num", key: "ly" },
+    { class: "muted small num on-sky", key: "ly" },
     t.late
       ? `From ${dateOf(t.from)} to ${dateOf(t.to)} last year: ${was}. Same dates this year: ${is}.`
       : `Same time last year: ${was}. This year so far: ${is}.`,
@@ -21791,7 +21843,7 @@ function OnThisDay(k) {
         return h(
           "button",
           { class: "ago", key: d, onclick: () => go("journal", d) },
-          h("span", { class: "muted small num" }, `${D.long(d)}, ${d.slice(0, 4)}`),
+          h("span", { class: "muted small num" }, D.long(d)),
           j.highlight && h("b", j.highlight),
           j.text && h("p", snippet(j.text)),
           w.length > 0 && h("span", { class: "small num" }, cap(listText(w))),
@@ -21824,26 +21876,26 @@ function monthPairs(row, a, b) {
     "svg",
     {
       class: "yy-c",
-      viewBox: "0 0 240 48",
+      viewBox: "0 0 240 73",
       role: "img",
       "aria-label": `${row.label} by month. ${row.by.map(say).filter(Boolean).join(". ")}`,
     },
-    h("path", { d: "M0 47.5H240", stroke: "currentColor", "stroke-opacity": 0.3 }),
+    h("path", { d: "M0 36.5H240", stroke: "currentColor", "stroke-opacity": 0.3 }),
     row.by.map((m, i) =>
       h(
         "g",
         { key: i },
         h("title", say(m, i) || `${D.MON[i]}: nothing to show`),
-        h("rect", { x: i * 20, y: 0, width: 20, height: 48, fill: "transparent" }),
+        h("rect", { x: i * 20, y: 0, width: 20, height: 73, fill: "transparent" }),
         [m[1], m[0]].map((x, n) => {
-          const tall = x.v ? Math.max(1.5, (x.v / top) * 44) : 0;
+          const tall = x.v ? Math.max(1.5, (x.v / top) * 34) : 0;
           return (
             tall > 0 &&
             h("rect", {
               class: n ? "yy-a" : "yy-b",
-              x: i * 20 + 3 + n * 7.5,
-              y: 47 - tall,
-              width: 6.5,
+              x: i * 20 + 5,
+              y: n ? 36 - tall : 37,
+              width: 10,
               height: tall,
               rx: 1,
             })
@@ -21943,10 +21995,10 @@ function compareCard(year) {
       h(
         "p",
         { class: "row small muted num", "aria-hidden": "true", key: "key" },
-        h("i", { class: "yy-k yy-b" }),
-        String(p.b),
         h("i", { class: "yy-k yy-a" }),
-        String(p.a),
+        `${p.a}, above the line`,
+        h("i", { class: "yy-k yy-b" }),
+        `${p.b}, below it`,
       ),
       h(
         "ul",
@@ -29655,6 +29707,84 @@ Tests.add(({ T, group, at, reset }) => {
     }
   });
 });
+/* CHECKS: the light of the hour, the light and dark look, and what is now and next */
+Tests.add(({ T, group, at, reset }) => {
+  group("The light follows the hour and the season", () => {
+    const high = (h, day) => Scene.lightAt(h, day).alt;
+    T(
+      "The sun is up at noon and down at midnight, all year",
+      [1, 80, 172, 265, 355].map(d => [high(12.5, d) > 0, high(0.5, d) < 0]),
+      Array(5).fill([true, true]),
+    );
+    T(
+      "Summer days are longer than winter days",
+      (() => {
+        const len = d => {
+          let n = 0;
+          for (let h = 0; h < 24; h += 0.25) if (high(h, d) > 0) n++;
+          return n / 4;
+        };
+        return len(172) > len(355) + 1;
+      })(),
+      true,
+    );
+    T(
+      "Every hour of every season gives real colours",
+      (() => {
+        for (const d of [1, 100, 200, 300, 366])
+          for (let h = 0; h < 24; h++) {
+            const q = Scene.lightAt(h, d);
+            for (const c of [q.top, q.mid, q.far, q.near])
+              if (c.length !== 3 || !c.every(v => isFinite(v) && v >= 0)) return `day ${d}, ${h}:00`;
+          }
+        return "all fine";
+      })(),
+      "all fine",
+    );
+  });
+  group("Light and dark", () => {
+    at("2027-01-05", "10:00");
+    reset();
+    const look = () => document.documentElement.dataset.look,
+      set = v => {
+        act("x", t => t.set("settings", "theme", v));
+        applyLook();
+        return look();
+      };
+    T("Dark to begin with, then as chosen", [look(), set("light"), set("dark")], ["dark", "light", "dark"]);
+    T("A look nobody knows becomes dark", sanitize({ v: 3, settings: { theme: "pink" } }).settings.theme, "dark");
+    set("dark");
+  });
+  group("Now and next", () => {
+    const words = () => {
+        ui.page = "today";
+        ui.day = D.today();
+        ui.plan = false;
+        draw();
+        const t = document.querySelector(".lead .l-t");
+        return t && t.textContent.replace(/\u00a0/g, " ");
+      },
+      next = () => [...document.querySelectorAll(".l-row .name")].map(e => e.textContent);
+    at("2027-01-05", "10:00");
+    reset();
+    T("Nothing planned", words(), "A free day");
+    act("p", t => {
+      addBlock(t, { title: "Essay", day: D.today(), start: 540, end: 660 });
+      addBlock(t, { title: "Gym", day: D.today(), start: 1080, end: 1140 });
+    });
+    T("What is on now, and what comes after", [words(), next()], ["Essay", ["Gym"]]);
+    at("2027-01-05", "12:00");
+    T(
+      "Free until the next one, and the late one stays in sight",
+      [words(), next()],
+      ["Free until 6:00 PM", ["Essay", "Gym"]],
+    );
+    act("d", t => {
+      for (const b of blocksOn(D.today())) putBlock(t, b.id, { done: true });
+    });
+    T("Everything done", words(), "All done");
+  });
+});
 /* ==================================================================
    DESKTOP APP: what the Windows and Linux app adds to this page.
    In a browser DESK and Desk are null and none of this shows or runs.
@@ -30268,6 +30398,7 @@ function quickBox() {
   const load = text => {
       safeLS.setItem(KEY, text);
       Store.load();
+      applyLook();
       ui.today = ui.day = D.today();
       ui.minute = Clock.min();
     },

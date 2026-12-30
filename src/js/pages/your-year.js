@@ -17,7 +17,7 @@ function sameTimeLine(id) {
           : [count(t.was, "workout"), t.now];
   return h(
     "p",
-    { class: "muted small num", key: "ly" },
+    { class: "muted small num on-sky", key: "ly" },
     t.late
       ? `From ${dateOf(t.from)} to ${dateOf(t.to)} last year: ${was}. Same dates this year: ${is}.`
       : `Same time last year: ${was}. This year so far: ${is}.`,
@@ -47,7 +47,7 @@ function OnThisDay(k) {
         return h(
           "button",
           { class: "ago", key: d, onclick: () => go("journal", d) },
-          h("span", { class: "muted small num" }, `${D.long(d)}, ${d.slice(0, 4)}`),
+          h("span", { class: "muted small num" }, D.long(d)),
           j.highlight && h("b", j.highlight),
           j.text && h("p", snippet(j.text)),
           w.length > 0 && h("span", { class: "small num" }, cap(listText(w))),
@@ -80,26 +80,26 @@ function monthPairs(row, a, b) {
     "svg",
     {
       class: "yy-c",
-      viewBox: "0 0 240 48",
+      viewBox: "0 0 240 73",
       role: "img",
       "aria-label": `${row.label} by month. ${row.by.map(say).filter(Boolean).join(". ")}`,
     },
-    h("path", { d: "M0 47.5H240", stroke: "currentColor", "stroke-opacity": 0.3 }),
+    h("path", { d: "M0 36.5H240", stroke: "currentColor", "stroke-opacity": 0.3 }),
     row.by.map((m, i) =>
       h(
         "g",
         { key: i },
         h("title", say(m, i) || `${D.MON[i]}: nothing to show`),
-        h("rect", { x: i * 20, y: 0, width: 20, height: 48, fill: "transparent" }),
+        h("rect", { x: i * 20, y: 0, width: 20, height: 73, fill: "transparent" }),
         [m[1], m[0]].map((x, n) => {
-          const tall = x.v ? Math.max(1.5, (x.v / top) * 44) : 0;
+          const tall = x.v ? Math.max(1.5, (x.v / top) * 34) : 0;
           return (
             tall > 0 &&
             h("rect", {
               class: n ? "yy-a" : "yy-b",
-              x: i * 20 + 3 + n * 7.5,
-              y: 47 - tall,
-              width: 6.5,
+              x: i * 20 + 5,
+              y: n ? 36 - tall : 37,
+              width: 10,
               height: tall,
               rx: 1,
             })
@@ -199,10 +199,10 @@ function compareCard(year) {
       h(
         "p",
         { class: "row small muted num", "aria-hidden": "true", key: "key" },
-        h("i", { class: "yy-k yy-b" }),
-        String(p.b),
         h("i", { class: "yy-k yy-a" }),
-        String(p.a),
+        `${p.a}, above the line`,
+        h("i", { class: "yy-k yy-b" }),
+        `${p.b}, below it`,
       ),
       h(
         "ul",
