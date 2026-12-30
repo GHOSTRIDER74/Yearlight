@@ -233,6 +233,7 @@ Pages.journal = {
                 h("span", { class: "feels muted small" }, feel(a)),
               ),
             ),
+          OnThisDay(k),
           h(
             "section",
             { class: "card glass", key: "past", "aria-label": "Past entries" },

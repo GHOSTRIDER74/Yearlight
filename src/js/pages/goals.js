@@ -448,6 +448,7 @@ Pages.goals = {
     );
     return [
       h("div", { class: "head", key: "head" }, h("h1", { class: "title", tabindex: -1 }, "What you want from 2027")),
+      sameTimeLine("goals"),
       h(
         "div",
         { class: "g-grid" + (all.length ? "" : " one"), key: "grid" },
