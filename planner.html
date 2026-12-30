@@ -5837,13 +5837,15 @@ function makeStore(key, ls, vault = null) {
         gaps[m] = n;
         return true;
       });
-    if (live && v < VERSION) next = carry(next);
+    if (live && v < CUSTOM) next = carry(next);
     before = parts;
     parts = index;
     stale.clear();
     return next;
   }
-  /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back. */
+  /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back.
+     Only for data from before version 2: a later copy knows these parts, so what it left out was taken out on purpose. */
+  const CUSTOM = 2;
   function carry(next) {
     const mine = JSON.stringify(Object.keys(S.customDays)),
       uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
@@ -6176,7 +6178,7 @@ function makeStore(key, ls, vault = null) {
   /* ---- boot ---- */
   /* The older copy in the other tab may also have saved after this one was closed. The latest snapshot still has the parts it dropped. */
   function mend(next, raw) {
-    if (JSON.parse(raw).v >= VERSION) return next;
+    if (JSON.parse(raw).v >= CUSTOM) return next;
     for (const s of snapshots())
       try {
         const x = readSnap(s.key);
@@ -8782,35 +8784,56 @@ const Ics = (() => {
       name = WINDOWS.get(k) || WINDOWS.get(k.replace(/ (standard|daylight|summer) time$/, ""));
     return name ? intlZone(name) : null;
   };
-  /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change. */
+  /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change.
+     Its rules are worked out once for each stretch of a year. A made-up zone could still keep the page busy for minutes, so
+     there is a limit: past it `over` is set, and what is said about the clock no longer counts. */
   function fileZone(name, subs) {
     if (!subs.length) return null;
     const fixed = [],
-      rules = subs.filter(s => s.rule);
+      rules = subs.filter(s => s.rule),
+      years = new Map(),
+      YEAR = 366 * DAY;
+    let ops = 0;
+    const starts = (s, lo, hi) => {
+      if (z.over) return { list: [], last: null };
+      const x = expand(s.rule, s.w, lo, hi);
+      if ((ops += 100 + x.ops + x.list.length * 10) > LIMIT.ops) z.over = true;
+      return x;
+    };
+    const last = (list, ms) => {
+      let lo = 0,
+        hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid][0] <= ms) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo ? list[lo - 1] : null;
+    };
+    const yearOf = ms => {
+      const n = Math.floor(ms / YEAR);
+      if (!years.has(n)) {
+        const lo = n * YEAR - 800 * DAY,
+          l = rules
+            .filter(s => s.rule.until === null || s.rule.until >= lo)
+            .flatMap(s => starts(s, lo, (n + 1) * YEAR + 2 * DAY).list.map(w => [w - s.from, s.to]));
+        years.set(n, l.reverse().sort((a, b) => a[0] - b[0])); /* of two at one moment the first in the file counts */
+      }
+      return years.get(n);
+    };
+    const z = zoneOf(name, ms => {
+      const a = last(fixed, ms),
+        b = last(yearOf(ms), ms);
+      return b && (!a || b[0] > a[0]) ? b[1] : a ? a[1] : fixed[0][2];
+    });
     for (const s of subs) for (const w of [s.w, ...s.more]) fixed.push([w - s.from, s.to, s.from]);
     for (const s of rules)
       if (s.rule.until !== null || s.rule.count) {
-        const end = expand(s.rule, s.w, s.rule.until === null ? s.w : s.rule.until - 800 * DAY, Infinity);
+        const end = starts(s, s.rule.until === null ? s.w : s.rule.until - 800 * DAY, Infinity);
         if (end.last !== null) fixed.push([end.last - s.from, s.to, s.from]);
       }
     fixed.sort((a, b) => a[0] - b[0]);
-    return zoneOf(name, ms => {
-      let lo = 0,
-        hi = fixed.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (fixed[mid][0] <= ms) lo = mid + 1;
-        else hi = mid;
-      }
-      let [best, off] = lo ? fixed[lo - 1] : [-Infinity, fixed[0][2]];
-      for (const s of rules)
-        for (const w of expand(s.rule, s.w, ms - 800 * DAY, ms + 2 * DAY).list)
-          if (w - s.from <= ms && w - s.from > best) {
-            best = w - s.from;
-            off = s.to;
-          }
-      return off;
-    });
+    return z;
   }
 
   /* ---------------- repeat rules ---------------- */
@@ -9194,7 +9217,8 @@ const Ics = (() => {
       from = o.past ? -Infinity : today,
       out = { name: cal.name, zone: here.name, ours, events: [], skipped: [], count: cal.events.length },
       why = new Map(),
-      cache = new Map();
+      cache = new Map(),
+      asked = new Set(); /* the time zones of the event being read */
     let work = 0,
       total = 0;
     const skip = (title, reason, n = 1) => {
@@ -9258,6 +9282,7 @@ const Ics = (() => {
       if (!id) return { w: m.w, date: false, zone: null };
       if (!cache.has(id)) cache.set(id, known(id));
       const zone = cache.get(id);
+      if (zone) asked.add(zone);
       return { w: m.w, date: false, zone, lost: zone ? "" : id };
     };
 
@@ -9324,6 +9349,7 @@ const Ics = (() => {
     const track = (key, t) => (t ? `${key}~${t + 1}` : key);
 
     function series(uid, list) {
+      asked.clear();
       const all = list.map(read),
         master = all.find(e => !e.raw["RECURRENCE-ID"]),
         moved = all.filter(e => e.raw["RECURRENCE-ID"]),
@@ -9566,6 +9592,7 @@ const Ics = (() => {
       ev.notes = [...notes];
       ev.lost = m.lost || "";
       ev.allDay = !!m.date;
+      if ([...asked].some(z => z.over)) return skip(title, "Its time zone is too long to work out");
       const size = ev.blocks.length + sum(ev.repeats, r => 1 + Object.keys(r.odd).length);
       if (!size && !ev.gone.length)
         return skip(title, o.past ? "It has no days left" : "It was before today, or has no days left");
@@ -18283,10 +18310,37 @@ const goalKinds = g =>
       .map(x => [`habit:${x.id}`, `${x.name}, ${countsUp(x) ? x.unit || "total" : "days done"}`]),
   );
 
-/* Runs a change and says so if it finishes the goal */
+/* Runs a change and keeps the day the goal was finished: written down when its steps and its number first reach the end, and
+   taken away when they drop back. A goal that only counts by itself needs none, its day is found from what was logged.
+   While somebody types in one field the goal may drop back and come up again. That is still the same day. */
+let goalHad = {};
+function goalDo(id, label, fn, o) {
+  const parts = g => g.steps.length > 0 || g.target > 0,
+    full = () => goalInfo(id).frac >= 1 - 1e-9,
+    field = o && o.merge;
+  return act(
+    label,
+    t => {
+      const old = S().goals[id];
+      if (!old) return;
+      const had = parts(old),
+        was = had && full();
+      if (field && goalHad.field !== field) goalHad = { field, at: old.doneAt };
+      fn(t);
+      const g = S().goals[id];
+      if (parts(g) && full()) {
+        const own = g.steps.length > 0 || g.count === "none",
+          kept = had ? field && goalHad.at : g.doneAt; /* without parts it was marked as done by hand */
+        if (!was && own) t.set("goals", id, "doneAt", kept || Clock.ms());
+      } else if (g.doneAt && (had || parts(g))) t.del("goals", id, "doneAt");
+    },
+    o,
+  );
+}
+/* The same, and says so if it finishes the goal */
 function goalAct(id, label, fn, o) {
   const was = goalInfo(id).frac,
-    x = act(label, fn, o),
+    x = goalDo(id, label, fn, o),
     g = S().goals[id];
   if (g && was < 1 - 1e-9 && goalInfo(id).frac >= 1 - 1e-9) {
     toast(`You did it: ${g.name}`, { cls: "pb", undo: x, ms: 9000 });
@@ -18397,7 +18451,7 @@ function goalBody(g) {
       el.focus();
       return;
     }
-    act(`Added a step to ${g.name}`, t =>
+    goalDo(g.id, `Added a step to ${g.name}`, t =>
       t.set("goals", g.id, "steps", live().steps.concat({ id: uid(), text: v.slice(0, 400), done: false })),
     );
     el.value = "";
@@ -18405,7 +18459,7 @@ function goalBody(g) {
   };
   const count = to => {
     const was = live();
-    act(`Changed what ${g.name} counts`, t => {
+    goalDo(g.id, `Changed what ${g.name} counts`, t => {
       if (was.target && (to === "distance") !== (was.count === "distance"))
         t.set("goals", g.id, "target", to === "distance" ? U.toKm(was.target) : U.fromKm(was.target));
       t.set("goals", g.id, "count", to);
@@ -18420,7 +18474,8 @@ function goalBody(g) {
       render();
       return;
     }
-    act(
+    goalDo(
+      g.id,
       `Changed ${g.name}`,
       t => {
         t.set("goals", g.id, "target", v ? (km ? U.toKm(v.target) : v.target) : null);
@@ -18488,15 +18543,18 @@ function goalBody(g) {
             ib(
               "x",
               `Delete the step ${s.text}`,
-              () =>
-                remove(`Deleted "${s.text}"`, t =>
-                  t.set(
-                    "goals",
-                    g.id,
-                    "steps",
-                    live().steps.filter(x => x.id !== s.id),
-                  ),
-                ),
+              () => {
+                const label = `Deleted "${s.text}"`,
+                  x = goalDo(g.id, label, t =>
+                    t.set(
+                      "goals",
+                      g.id,
+                      "steps",
+                      live().steps.filter(x => x.id !== s.id),
+                    ),
+                  );
+                if (x) toast(label, { undo: x });
+              },
               "sm danger",
             ),
           ),
@@ -21809,8 +21867,9 @@ const CalendarFiles = (() => {
   const find = uid => {
     const m = known().get(uid) || { reps: [], blks: new Map() },
       id = uid.endsWith(Ics.OWN) ? uid.slice(0, -Ics.OWN.length) : "",
-      r = id && S().repeats[id],
-      b = id && S().blocks[id];
+      own = list => (id && Object.hasOwn(list, id) ? list[id] : null) /* the id comes from the file: it may be "constructor" */,
+      r = own(S().repeats),
+      b = own(S().blocks);
     return {
       reps: r && r.ics !== uid ? m.reps.concat({ key: "", r }) : m.reps,
       blks: b && b.ics !== uid ? new Map([...m.blks, ["", b]]) : m.blks,
@@ -25645,6 +25704,43 @@ Tests.add(({ T, group, at, reset, lift }) => {
     T("Typed: get better in marketing", gf("get better in marketing"), ["Get better in marketing", null, "", null]);
     T("Typed: read 12 books by sept", gf("read 12 books by sept"), ["Read 12 books", 12, "books", 9]);
   });
+
+  group("The day a goal was finished", () => {
+    at("2027-06-10", "09:00");
+    const goal = o => ({ id: "g", name: "G", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: null, year: 2027, order: 1, created: "2027-01-01", ...o }),
+      step = (id, done) => ({ id, text: id, done }),
+      put = (k, v, o) => goalDo("g", "x", t => t.set("goals", "g", k, v), o),
+      day = () => (S().goals.g.doneAt ? D.at(S().goals.g.doneAt).day : null);
+    reset({ goals: { g: goal({ steps: [step("a", true), step("b", false)], target: 3, manual: 1 }) } });
+    put("manual", 3);
+    T("Its number alone is not all of it", day(), null);
+    put("steps", [step("a", true), step("b", true)]);
+    T("The last step finishes it, and the comparison knows the day", [day(), Compare.goalDay("g")], ["2027-06-10", "2027-06-10"]);
+    at("2027-06-20", "09:00");
+    put("manual", 5);
+    put("name", "Better");
+    T("More of it later keeps the first day", day(), "2027-06-10");
+    put("target", 1, { merge: "reach1" });
+    put("target", 15, { merge: "reach1" });
+    T("While a larger number is typed it is open", day(), null);
+    put("target", 5, { merge: "reach1" });
+    T("and back at the old one it is the old day", day(), "2027-06-10");
+    put("manual", 2);
+    T("It loses the day when it drops back", [day(), "doneAt" in S().goals.g], [null, false]);
+    put("manual", 5);
+    T("and gets a new one the next time", day(), "2027-06-20");
+    Store.undo();
+    T("Undo takes both back", [day(), S().goals.g.manual], [null, 2]);
+    reset({ goals: { g: goal({ steps: [step("a", true)], doneAt: Clock.ms() }) } });
+    put("steps", []);
+    T("Without its only step it is not finished", goalInfo("g").frac, 0);
+    reset({ goals: { g: goal({ target: 2, manual: 2 }) } });
+    put("why", "Because");
+    T("One finished before days were kept is not given a wrong one", day(), null);
+    reset({ goals: { g: goal({ target: 0.5, manual: 0, count: "workouts" }) } });
+    put("target", 1);
+    T("One that counts by itself needs none", day(), null);
+  });
 });
 /* CHECKS: focus and rest timers */
 Tests.add(({ T, group, at, reset }) => {
@@ -27054,6 +27150,27 @@ Tests.add(({ T, group, at, mem }) => {
     T("and all the old copies are still there", U.snapshots().map(s => s.day.slice(8)), ["03", "02", "01"]);
   });
 
+  group("The first start after version 1.0.0", () => {
+    const day = "2027-06-10",
+      yoga = { id: "yoga", name: "Yoga", type: "time", order: 1, items: [], min: 45 },
+      did = (...secs) => ({ [day]: { workout: { split: "yoga", items: [], runs: [], timed: secs.map((sec, i) => ({ sec, at: i + 1, act: "yoga" })) } } }),
+      v2 = o => ({ ...blankState(), v: 2, profile: { name: "A", created: "2027-01-01" }, ...o }),
+      seen = X => [X.s.days[day].workout.timed.map(r => r.sec), Object.keys(X.s.customDays), X.notices.map(n => n.id)];
+    at(day, "21:00");
+    const ls = mem(),
+      copy = v2({ rev: 5, days: did(600), customDays: { yoga, old: { ...yoga, id: "old" } } }),
+      now = v2({ rev: 6, days: did(600, 1800), customDays: { yoga } });
+    ls.setItem(`k.snap.${day}`, JSON.stringify({ at: 1, day, label: "", about: {} }) + "\n" + Zip.pack(JSON.stringify(copy)));
+    ls.setItem("k", JSON.stringify(now));
+    ls.setItem("k.rev", "6");
+    const X = fresh(ls)[1];
+    T("What was logged or deleted after its last copy stays so", seen(X), [[600, 1800], ["yoga"], []]);
+    ls.setItem("k", JSON.stringify({ ...now, rev: 7, days: did(600, 1800, 900) }));
+    ls.setItem("k.rev", "7");
+    X.syncIn();
+    T("also while it is still open in another tab", seen(X), [[600, 1800, 900], ["yoga"], []]);
+  });
+
   group("Copies in the vault", async () => {
     at("2027-06-10", "21:00");
     const days = async (A, n) => {
@@ -27214,6 +27331,41 @@ Tests.add(({ T, group, at, reset }) => {
     reset();
   };
   const one = (...l) => file(event("UID:u1", "SUMMARY:X", ...l));
+
+  group("Calendar files made to do harm", () => {
+    start();
+    const zone = (n, rule) =>
+      ["BEGIN:VTIMEZONE", "TZID:Odd"]
+        .concat(
+          ...Array.from({ length: n }, (_, i) => [
+            "BEGIN:STANDARD",
+            `DTSTART:20200101T0${i % 10}0000`,
+            "TZOFFSETFROM:+0100",
+            `TZOFFSETTO:+0${i % 9}00`,
+            `RRULE:${rule}`,
+            "END:STANDARD",
+          ]),
+        )
+        .concat("END:VTIMEZONE");
+    const text = z =>
+        file([
+          ...z,
+          ...event("UID:odd", "SUMMARY:Odd", "DTSTART;TZID=Odd:20270105T090000", "RRULE:FREQ=DAILY"),
+          ...event("UID:fine", "SUMMARY:Fine", "DTSTART:20270105T090000Z"),
+        ]),
+      t0 = performance.now(),
+      got = [zone(400, "FREQ=DAILY"), zone(20, "FREQ=DAILY;COUNT=900000")].map(z => {
+        const r = read(text(z));
+        return [r.events.map(e => e.title), r.skipped.map(x => x.why)];
+      });
+    T("A time zone with endless clock changes is left out, and the rest comes in", got, [
+      [["Fine"], ["Its time zone is too long to work out"]],
+      [["Fine"], ["Its time zone is too long to work out"]],
+    ]);
+    T("and it does not hold the page up", performance.now() - t0 < 5000, true);
+    bring(file([...event("UID:constructor@yearlight", "SUMMARY:A", "DTSTART:20270105T090000Z"), ...event("UID:__proto__@yearlight", "SUMMARY:B", "DTSTART:20270106T090000Z", "RRULE:FREQ=DAILY")]));
+    T("An id that is a word of the language is only a name", size(), [1, 1]);
+  });
 
   /* ---- samples ---- */
   const GOOGLE = [
