@@ -127,9 +127,9 @@ function swapState(next, label, done) {
     action: back
       ? [
           "Undo",
-          () => {
+          async () => {
             try {
-              Store.replace(Store.readSnap(back.key), "Before undo");
+              Store.replace(await Store.openCopy(back.key), "Before undo");
               toast("Everything is back as it was");
             } catch (e) {
               toast("That copy could not be read");
@@ -236,10 +236,10 @@ function importFile(e) {
   r.readAsText(f);
   el.value = "";
 }
-function restoreCopy(s) {
+async function restoreCopy(s) {
   let next;
   try {
-    next = Store.readSnap(s.key);
+    next = await Store.openCopy(s.key);
   } catch (e) {
     toast("That copy is damaged and could not be read. Nothing was changed.");
     return;
@@ -249,7 +249,7 @@ function restoreCopy(s) {
 function dataCard() {
   const a = Store.about(S()),
     snaps = Store.snapshots(),
-    size = Math.round((((Store.raw(KEY) || "").length + sum(snaps, s => s.size)) * 2) / 1024);
+    size = Math.round((Store.size * 2) / 1024);
   return h(
     "section",
     { class: "card glass", key: "data", "aria-label": "Your data" },
