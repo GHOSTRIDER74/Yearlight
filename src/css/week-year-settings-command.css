@@ -795,6 +795,7 @@ dialog.bare .sheet-in {
   .yy-p {
     grid-template-columns: 1fr;
   }
+}
 /* ---- CALENDAR FILES ---- */
 .cal-l {
   list-style: none;
