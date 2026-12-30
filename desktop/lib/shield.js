@@ -1,5 +1,8 @@
 "use strict";
-/* Keeps the page in its box: one private address, one file served, no network, no pop-ups, no permissions. */
+/* Keeps the page in its box: one private address, one file served, no network, no pop-ups, no permissions.
+   All of this holds for everything the browser part of the app does, so for every page, always. The one thing that does go out is
+   the check for new versions. It does not pass through here: lib/update.js makes it in the main process with Node's own fetch,
+   which the page cannot reach. The page can only send the few words that preload.js lets through, never an address. */
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { app, protocol, session } = require("electron");
