@@ -229,7 +229,7 @@ const Cmd = (() => {
         "save sky picture png image export year",
         "image",
         "",
-        () => savePicture(Math.max(2027, D.parts(k)[0])),
+        () => savePicture(ui.page === "year" ? ui.year : D.parts(k)[0]),
       ],
       [
         "Export a copy of everything",
@@ -402,7 +402,7 @@ const Cmd = (() => {
           });
         },
       });
-    if (aim && !goalList().some(g => starts(g.name, low(aim))))
+    if (aim && !goalList().some(g => goalYear(g) >= goalHome() && starts(g.name, low(aim))))
       add({
         id: "goal",
         icon: "goals",
@@ -457,7 +457,7 @@ const Cmd = (() => {
             id: "g-" + g.id,
             icon: "goals",
             label: `Open the goal ${g.name}`,
-            sub: goalInfo(g.id).line,
+            sub: [goalInfo(g.id).line, goalYear(g) !== D.parts(D.today())[0] && goalYear(g)].filter(Boolean).join(", "),
             run: () => {
               ui.goal = g.id;
               go("goals");

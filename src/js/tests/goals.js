@@ -67,6 +67,7 @@ Tests.add(({ T, group, at, reset, lift }) => {
               count: "none",
               manual: 0,
               month: null,
+              year: 2027,
               order: 1,
               created: "2026-12-30",
               ...o,

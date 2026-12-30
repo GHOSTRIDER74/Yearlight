@@ -289,9 +289,10 @@ const sanitize = (() => {
         manual: N(b.manual, 0, 1e9, 0),
         month: I(b.month, 1, 12, null),
         order: N(b.order, 0, 9e15, 0),
-        created: D.valid(b.created) ? b.created : "2027-01-01",
       };
-      r.year = I(b.year, 2000, 2100, D.parts(r.created)[0]);
+      const made = D.valid(b.created) ? b.created : null;
+      r.year = I(b.year, 2000, 2100, clamp(D.parts(made || D.today())[0], 2000, 2100));
+      r.created = made || `${r.year}-01-01`;
       opt(r, "from", S(b.from, 40)); /* the goal of an earlier year that this one carries on */
       return opt(r, "doneAt", T(b.doneAt));
     });
@@ -378,4 +379,3 @@ const sanitize = (() => {
 })();
 const looksLikeState = x =>
   isObj(x) && typeof x.v === "number" && isObj(x.days) && isObj(x.blocks) && isObj(x.settings);
-

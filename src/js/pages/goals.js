@@ -1,5 +1,5 @@
 /* ==================================================================
-   GOALS: "What you want from 2027"
+   GOALS: what you want from a year, one year at a time
    ================================================================== */
 let goalDraft = "",
   goalEl = null;
@@ -27,33 +27,91 @@ function goalAct(id, label, fn, o) {
   }
   return x;
 }
+/* The year a new goal belongs to, and whether to ask. In December "this year" may be the wrong guess, but a month that
+   has already passed can only mean the next one. */
+function goalWhen(x, on) {
+  const [y, m] = D.parts(D.today());
+  if (x.year) return { year: x.year };
+  if (on > y + 1) return { year: on };
+  if (x.month && x.month < m) return { year: y + 1 };
+  if (m === 12) return { year: on === y + 1 || goalHome() > y ? y + 1 : y, ask: true };
+  return { year: on || y };
+}
 function addGoal(text) {
   const x = goalFrom(text);
   if (!x.name) return;
   const id = uid(),
-    a = act(`Added ${x.name}`, t =>
-      t.set("goals", id, {
-        id,
-        name: x.name,
-        why: "",
-        steps: [],
-        target: x.target,
-        unit: x.unit,
-        count: x.count,
-        manual: 0,
-        month: x.month,
-        order: Date.now(),
-        created: D.today(),
-      }),
+    { year, ask } = goalWhen(x, ui.page === "goals" ? ui.goalYear : null),
+    a = act(
+      `Added ${x.name}`,
+      t =>
+        t.set("goals", id, {
+          id,
+          name: x.name,
+          why: "",
+          steps: [],
+          target: x.target,
+          unit: x.unit,
+          count: x.count,
+          manual: 0,
+          month: x.month,
+          year,
+          order: Date.now(),
+          created: D.today(),
+        }),
+      { merge: "goal" + id },
     );
-  ui.goal = id;
-  toast(`Added ${x.name}`, { undo: a });
-  render();
-  if (!phone())
-    setTimeout(() => {
-      const el = document.querySelector(".goal.open [name=step]");
-      if (el) el.focus({ preventScroll: true });
-    }, 30);
+  const added = () => {
+    const g = S().goals[id];
+    if (!g) return;
+    const y = goalYear(g);
+    ui.goal = id;
+    ui.goalYear = y;
+    toast(`Added ${g.name}${y === D.parts(D.today())[0] ? "" : ` for ${y}`}`, { undo: a });
+    render();
+    if (!phone())
+      setTimeout(() => {
+        const el = document.querySelector(".goal.open [name=step]");
+        if (el) el.focus({ preventScroll: true });
+      }, 30);
+  };
+  if (ask) askYear(id, added);
+  else added();
+}
+/* The goal is already saved for the likelier year, so closing this without an answer loses nothing */
+function askYear(id, then) {
+  const y = D.parts(D.today())[0],
+    g = S().goals[id];
+  sheet(
+    "This year or next?",
+    me => {
+      const btn = (year, text) =>
+        h(
+          "button",
+          {
+            class: "btn" + (goalYear(g) === year ? " primary" : ""),
+            "data-focus": goalYear(g) === year ? "" : null,
+            onclick: () => {
+              if (S().goals[id] && goalYear(S().goals[id]) !== year)
+                act(`Added ${g.name}`, t => t.set("goals", id, "year", year), { merge: "goal" + id });
+              me.close();
+            },
+          },
+          text,
+        );
+      return h(
+        "div",
+        { class: "stack", style: "gap:18px" },
+        h(
+          "p",
+          { style: "text-wrap:pretty" },
+          `“${g.name}” counts from January 1 to December 31 of its year. You can change the year later.`,
+        ),
+        h("div", { class: "row wrap" }, btn(y, `This year, ${y}`), btn(y + 1, `Next year, ${y + 1}`)),
+      );
+    },
+    { closed: then },
+  );
 }
 let goalBad = null; /* the goal whose number could not be read */
 function goalBody(g) {
@@ -106,7 +164,10 @@ function goalBody(g) {
   };
   const sofar = d => put("manual", clamp(Math.round((live().manual + d) * 100) / 100, 0, 1e9), `Counted ${g.name}`),
     goalText = g.target ? withUnit(km ? U.fromKm(g.target) : g.target, unit) : "",
-    bad = goalBad === g.id;
+    bad = goalBad === g.id,
+    now = D.parts(D.today())[0],
+    lo = Math.min(goalYear(g), now),
+    hi = Math.max(goalYear(g), now + 3);
   return h(
     "div",
     { class: "goal-b", id: "g-" + g.id },
@@ -235,6 +296,20 @@ function goalBody(g) {
           v => act(`Changed when for ${g.name}`, t => t.set("goals", g.id, "month", v || null)),
         ),
       ),
+      h(
+        "div",
+        { class: "lab" },
+        "Year",
+        choice(
+          "Year",
+          goalYear(g),
+          Array.from({ length: hi - lo + 1 }, (_, i) => ({ v: lo + i, label: String(lo + i) })),
+          v => {
+            act(`Moved ${g.name} to ${v}`, t => t.set("goals", g.id, "year", v));
+            ui.goalYear = v; /* go with it, so it does not vanish */
+          },
+        ),
+      ),
       g.target > 0 &&
         (auto
           ? h(
@@ -297,6 +372,26 @@ function goalBody(g) {
           icon("check"),
           g.doneAt ? "Done" : "Mark as done",
         ),
+      goalYear(g) < now &&
+        info.frac < 1 - 1e-9 &&
+        !goalNext(g.id) &&
+        h(
+          "button",
+          {
+            class: "btn sm",
+            onclick: () => {
+              const x = carryGoals([g.id], now),
+                next = goalNext(g.id);
+              if (!next) return;
+              ui.goal = next.id;
+              ui.goalYear = now;
+              toast(`${g.name} goes on in ${now}`, { undo: x });
+              render();
+            },
+          },
+          icon("right"),
+          `Carry on in ${now}`,
+        ),
       h("span", { class: "sp" }),
       h(
         "button",
@@ -339,9 +434,8 @@ function goalTile(g) {
   );
 }
 /* The year as twelve rows, each goal hanging on its month */
-function goalYearCard(all) {
-  const y = all.length ? goalYear(all[0]) : 2027,
-    [ty, tm] = D.parts(D.today()),
+function goalYearCard(all, y) {
+  const [ty, tm] = D.parts(D.today()),
     dated = all.filter(g => g.month),
     loose = all.length - dated.length;
   return h(
@@ -413,9 +507,23 @@ function goalPaceCard(all) {
 Pages.goals = {
   enter() {
     if (ui.goal === undefined) ui.goal = null;
+    const g = S().goals[ui.goal];
+    ui.goalYear = g ? goalYear(g) : ui.goalYear || goalHome();
   },
   view() {
-    const all = goalList(),
+    const y = ui.goalYear,
+      now = D.parts(D.today())[0],
+      past = y < now,
+      all = goalsIn(y),
+      done = all.filter(g => goalInfo(g.id).frac >= 1 - 1e-9).length,
+      years = goalList().map(goalYear),
+      lo = Math.min(y, now, ...years),
+      hi = Math.max(y, now + 1, ...years),
+      to = v => {
+        ui.goalYear = v;
+        ui.goal = null;
+        render();
+      },
       add = e => {
         e.preventDefault();
         if (!goalDraft.trim()) {
@@ -447,35 +555,48 @@ Pages.goals = {
       h("button", { class: "btn primary" }, "Add goal"),
     );
     return [
-      h("div", { class: "head", key: "head" }, h("h1", { class: "title", tabindex: -1 }, "What you want from 2027")),
+      h(
+        "div",
+        { class: "head", key: "head" },
+        h("h1", { class: "title", tabindex: -1 }, `What you ${past ? "wanted" : "want"} from ${y}`),
+        all.length > 0 && h("span", { class: "aside num" }, `${done} of ${plural(all.length, "goal")} done`),
+        h(
+          "div",
+          { class: "right" },
+          ib("left", `Goals of ${y - 1}`, () => to(y - 1), "solid", { disabled: y <= lo }),
+          ib("right", `Goals of ${y + 1}`, () => to(y + 1), "solid", { disabled: y >= hi }),
+        ),
+      ),
       h(
         "div",
         { class: "g-grid" + (all.length ? "" : " one"), key: "grid" },
         h(
           "section",
           { class: "card glass goals", "aria-label": "Goals" },
-          bar1,
+          !past && bar1,
           all.map(goalTile),
           !all.length &&
             h(
               "div",
               { class: "empty" },
               ART.goals(),
-              h("h2", "What would make 2027 a good year?"),
-              h(
-                "p",
-                "Write one goal above. Then break it into steps, or give it a number and the planner keeps count and tells you the pace you need.",
-              ),
-              h(
-                "div",
-                { class: "row wrap", style: "justify-content:center" },
-                ["Read 12 books", "Run 500 km", "100 workouts"].map(x =>
-                  h("button", { class: "btn", onclick: () => addGoal(x) }, icon("plus"), x),
+              h("h2", past ? `No goals in ${y}` : `What would make ${y} a good year?`),
+              !past &&
+                h(
+                  "p",
+                  "Write one goal above. Then break it into steps, or give it a number and the planner keeps count and tells you the pace you need.",
                 ),
-              ),
+              !past &&
+                h(
+                  "div",
+                  { class: "row wrap", style: "justify-content:center" },
+                  ["Read 12 books", "Run 500 km", "100 workouts"].map(x =>
+                    h("button", { class: "btn", onclick: () => addGoal(x) }, icon("plus"), x),
+                  ),
+                ),
             ),
         ),
-        all.length > 0 && h("div", { class: "w-col" }, goalYearCard(all), goalPaceCard(all)),
+        all.length > 0 && h("div", { class: "w-col" }, goalYearCard(all, y), !past && goalPaceCard(all)),
       ),
     ];
   },
