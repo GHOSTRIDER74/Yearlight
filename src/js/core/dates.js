@@ -5,12 +5,13 @@ const Clock = (() => {
   let offset = 0,
     fixed = null,
     bad = false;
-  const raw =
-    QS.get("now") || (MODE === "demo" ? "2027-06-16T17:40" : null); /* the sample planner lives in June 2027 */
+  /* the sample planner lives on June 16 of whatever year it really is */
+  const raw = QS.get("now") || (MODE === "demo" ? `${new Date().getFullYear()}-06-16T17:40` : null);
   if (raw) {
     const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):?(\d\d)(?::?(\d\d))?)?$/.exec(raw.trim());
-    if (m)
-      offset = new Date(+m[1], m[2] - 1, +m[3], m[4] ? +m[4] : 9, +(m[5] || 0), +(m[6] || 0)).getTime() - Date.now();
+    const d = m && new Date(+m[1], m[2] - 1, +m[3], m[4] ? +m[4] : 9, +(m[5] || 0), +(m[6] || 0));
+    /* February 29 in a year without one would quietly become March 1 */
+    if (d && d.getMonth() === m[2] - 1 && d.getDate() === +m[3]) offset = d.getTime() - Date.now();
     else bad = true;
   }
   return {
@@ -101,8 +102,13 @@ const D = (() => {
     },
     long: k => {
       const [, m, d] = parts(k);
-      return `${DAY[dow(k) - 1]}, ${MON[m - 1]} ${d}`;
+      return `${DAY[dow(k) - 1]}, ${MON[m - 1]} ${d}${D.tail(k)}`;
     },
+    /* ", 2025" for a day of another year. Around New Year the day is close enough to be clear without it. */
+    tail: k =>
+      k.slice(0, 4) !== D.today().slice(0, 4) && Math.abs(D.diff(D.today(), k)) > 31 ? `, ${+k.slice(0, 4)}` : "",
+    /* short, with that year when it needs one */
+    dated: k => D.short(k) + D.tail(k),
     dd: k => DAY[dow(k) - 1].slice(0, 3),
     dayNum: k => parts(k)[2],
     rel(k, t = D.today()) {
@@ -115,7 +121,7 @@ const D = (() => {
             ? "Yesterday"
             : n > 1 && n < 7
               ? DAY[dow(k) - 1]
-              : `${DAY[dow(k) - 1].slice(0, 3)}, ${D.short(k)}`;
+              : `${DAY[dow(k) - 1].slice(0, 3)}, ${D.dated(k)}`;
     },
     /* minutes from midnight to text */
     time(min, bare) {

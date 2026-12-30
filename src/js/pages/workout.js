@@ -531,7 +531,7 @@ function exCard(k, i, it, open) {
       "div",
       { class: "ex-h" },
       h("h3", x.name),
-      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.short(best.day)}` : "First time"),
+      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day)}` : "First time"),
       more,
     ),
     up &&
@@ -641,4 +641,3 @@ function exCard(k, i, it, open) {
     ),
   );
 }
-

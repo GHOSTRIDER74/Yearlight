@@ -467,7 +467,7 @@ const fontFace = () => getComputedStyle(document.body).fontFamily;
 /* The star map on the page */
 const StarMap = (() => {
   let el = null,
-    year = 2027,
+    year = 0,
     at = null,
     days = [],
     key = "",
@@ -887,7 +887,8 @@ const yearsKept = memo(() =>
   [
     ...new Set(
       Object.keys(S().days)
-        .filter(hasLog)
+        .concat([...blockIndex().keys()])
+        .filter(k => k <= D.today() && hasLog(k))
         .map(k => +k.slice(0, 4)),
     ),
   ].sort(),
@@ -896,15 +897,15 @@ const LEGEND = [20, 45, 65, 82, 100];
 Pages.year = {
   enter() {
     ui.star = null;
-    if (!ui.year) ui.year = Math.max(2027, D.parts(D.today())[0]);
+    if (!ui.year) ui.year = D.parts(D.today())[0];
   },
   view() {
     const y = ui.year,
       n = yearNumbers(y),
-      now = D.parts(D.today())[0],
+      [now, month] = D.parts(D.today()),
       kept = yearsKept(),
-      lo = Math.min(2027, now, ...kept),
-      hi = Math.max(2027, now),
+      lo = Math.min(y, now, ...kept),
+      hi = Math.max(y, now + (month === 12 ? 1 : 0)) /* in December the next one is worth a look */,
       rows = n.by.map((m, i) => ({
         label: D.MON[i].slice(0, 3),
         value: m ? m.avg : 0,
@@ -921,7 +922,9 @@ Pages.year = {
       y > now
         ? `The first star lights up on January 1. ${kept.includes(now) ? `What you log until then is in your ${now} sky.` : ""}`
         : !n.lit
-          ? "Nothing logged yet. Tick something today and its star lights up."
+          ? y < now
+            ? `Nothing was logged in ${y}.`
+            : "Nothing logged yet. Tick something today and its star lights up."
           : `${plural(n.lit, "star")} lit, average score ${n.avg}`;
     return [
       h(
