@@ -16,10 +16,37 @@ const goalKinds = g =>
       .map(x => [`habit:${x.id}`, `${x.name}, ${countsUp(x) ? x.unit || "total" : "days done"}`]),
   );
 
-/* Runs a change and says so if it finishes the goal */
+/* Runs a change and keeps the day the goal was finished: written down when its steps and its number first reach the end, and
+   taken away when they drop back. A goal that only counts by itself needs none, its day is found from what was logged.
+   While somebody types in one field the goal may drop back and come up again. That is still the same day. */
+let goalHad = {};
+function goalDo(id, label, fn, o) {
+  const parts = g => g.steps.length > 0 || g.target > 0,
+    full = () => goalInfo(id).frac >= 1 - 1e-9,
+    field = o && o.merge;
+  return act(
+    label,
+    t => {
+      const old = S().goals[id];
+      if (!old) return;
+      const had = parts(old),
+        was = had && full();
+      if (field && goalHad.field !== field) goalHad = { field, at: old.doneAt };
+      fn(t);
+      const g = S().goals[id];
+      if (parts(g) && full()) {
+        const own = g.steps.length > 0 || g.count === "none",
+          kept = had ? field && goalHad.at : g.doneAt; /* without parts it was marked as done by hand */
+        if (!was && own) t.set("goals", id, "doneAt", kept || Clock.ms());
+      } else if (g.doneAt && (had || parts(g))) t.del("goals", id, "doneAt");
+    },
+    o,
+  );
+}
+/* The same, and says so if it finishes the goal */
 function goalAct(id, label, fn, o) {
   const was = goalInfo(id).frac,
-    x = act(label, fn, o),
+    x = goalDo(id, label, fn, o),
     g = S().goals[id];
   if (g && was < 1 - 1e-9 && goalInfo(id).frac >= 1 - 1e-9) {
     toast(`You did it: ${g.name}`, { cls: "pb", undo: x, ms: 9000 });
@@ -130,7 +157,7 @@ function goalBody(g) {
       el.focus();
       return;
     }
-    act(`Added a step to ${g.name}`, t =>
+    goalDo(g.id, `Added a step to ${g.name}`, t =>
       t.set("goals", g.id, "steps", live().steps.concat({ id: uid(), text: v.slice(0, 400), done: false })),
     );
     el.value = "";
@@ -138,7 +165,7 @@ function goalBody(g) {
   };
   const count = to => {
     const was = live();
-    act(`Changed what ${g.name} counts`, t => {
+    goalDo(g.id, `Changed what ${g.name} counts`, t => {
       if (was.target && (to === "distance") !== (was.count === "distance"))
         t.set("goals", g.id, "target", to === "distance" ? U.toKm(was.target) : U.fromKm(was.target));
       t.set("goals", g.id, "count", to);
@@ -153,7 +180,8 @@ function goalBody(g) {
       render();
       return;
     }
-    act(
+    goalDo(
+      g.id,
       `Changed ${g.name}`,
       t => {
         t.set("goals", g.id, "target", v ? (km ? U.toKm(v.target) : v.target) : null);
@@ -221,15 +249,18 @@ function goalBody(g) {
             ib(
               "x",
               `Delete the step ${s.text}`,
-              () =>
-                remove(`Deleted "${s.text}"`, t =>
-                  t.set(
-                    "goals",
-                    g.id,
-                    "steps",
-                    live().steps.filter(x => x.id !== s.id),
-                  ),
-                ),
+              () => {
+                const label = `Deleted "${s.text}"`,
+                  x = goalDo(g.id, label, t =>
+                    t.set(
+                      "goals",
+                      g.id,
+                      "steps",
+                      live().steps.filter(x => x.id !== s.id),
+                    ),
+                  );
+                if (x) toast(label, { undo: x });
+              },
               "sm danger",
             ),
           ),

@@ -141,4 +141,41 @@ Tests.add(({ T, group, at, reset, lift }) => {
     T("Typed: get better in marketing", gf("get better in marketing"), ["Get better in marketing", null, "", null]);
     T("Typed: read 12 books by sept", gf("read 12 books by sept"), ["Read 12 books", 12, "books", 9]);
   });
+
+  group("The day a goal was finished", () => {
+    at("2027-06-10", "09:00");
+    const goal = o => ({ id: "g", name: "G", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: null, year: 2027, order: 1, created: "2027-01-01", ...o }),
+      step = (id, done) => ({ id, text: id, done }),
+      put = (k, v, o) => goalDo("g", "x", t => t.set("goals", "g", k, v), o),
+      day = () => (S().goals.g.doneAt ? D.at(S().goals.g.doneAt).day : null);
+    reset({ goals: { g: goal({ steps: [step("a", true), step("b", false)], target: 3, manual: 1 }) } });
+    put("manual", 3);
+    T("Its number alone is not all of it", day(), null);
+    put("steps", [step("a", true), step("b", true)]);
+    T("The last step finishes it, and the comparison knows the day", [day(), Compare.goalDay("g")], ["2027-06-10", "2027-06-10"]);
+    at("2027-06-20", "09:00");
+    put("manual", 5);
+    put("name", "Better");
+    T("More of it later keeps the first day", day(), "2027-06-10");
+    put("target", 1, { merge: "reach1" });
+    put("target", 15, { merge: "reach1" });
+    T("While a larger number is typed it is open", day(), null);
+    put("target", 5, { merge: "reach1" });
+    T("and back at the old one it is the old day", day(), "2027-06-10");
+    put("manual", 2);
+    T("It loses the day when it drops back", [day(), "doneAt" in S().goals.g], [null, false]);
+    put("manual", 5);
+    T("and gets a new one the next time", day(), "2027-06-20");
+    Store.undo();
+    T("Undo takes both back", [day(), S().goals.g.manual], [null, 2]);
+    reset({ goals: { g: goal({ steps: [step("a", true)], doneAt: Clock.ms() }) } });
+    put("steps", []);
+    T("Without its only step it is not finished", goalInfo("g").frac, 0);
+    reset({ goals: { g: goal({ target: 2, manual: 2 }) } });
+    put("why", "Because");
+    T("One finished before days were kept is not given a wrong one", day(), null);
+    reset({ goals: { g: goal({ target: 0.5, manual: 0, count: "workouts" }) } });
+    put("target", 1);
+    T("One that counts by itself needs none", day(), null);
+  });
 });
