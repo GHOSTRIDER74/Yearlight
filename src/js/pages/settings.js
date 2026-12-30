@@ -546,7 +546,7 @@ Pages.settings = {
             h(
               "p",
               { class: "muted", style: "margin-bottom:12px;text-wrap:pretty" },
-              "The sample planner is half a year of made-up days. The self-test checks that everything still works. Neither can touch your own data.",
+              "The sample planner is made-up days from this year and the one before. The self-test checks that everything still works. Neither can touch your own data.",
             ),
             h(
               "div",

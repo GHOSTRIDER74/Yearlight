@@ -1,8 +1,16 @@
 /* ==================================================================
-   DEMO: a made-up half year for ?demo, under its own storage key
+   DEMO: a made-up planner for ?demo, under its own storage key. It always
+   lives in the current year: every day from the Monday of the week with
+   January 1 up to today, after a lighter year before it to compare with.
+   The same date gives the same sample every time.
    ================================================================== */
+const DEMO_TRIP = [97, 102]; /* a week away in April, counted in days from the first one */
+const demoYear = () => D.parts(D.today())[0];
+const demoFirst = y => D.monday(`${y}-01-01`);
+/* Alex began in the second week of last January, so no third year shows up */
+const demoBegan = y => D.add(demoFirst(y - 1), 7);
 function demoState() {
-  let seed = 20270616;
+  let seed = 20270616; /* only a number to start the luck from, not a date */
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
     chance = p => rnd() < p,
     pick = a => a[Math.floor(rnd() * a.length)],
@@ -10,12 +18,21 @@ function demoState() {
     r5 = (a, b) => Math.round(between(a, b) / 5) * 5;
   const st = blankState(),
     today = D.today(),
-    first = "2026-12-28",
-    all = D.range(first, today);
+    y = demoYear(),
+    first = demoFirst(y),
+    began = demoBegan(y),
+    all = D.range(first, today),
+    /* The week turns so that June 16, the day the sample opens on, is always a push day */
+    turn = D.dow(`${y}-06-16`) - 3,
+    onDow = w => ((w - 1 + turn + 7) % 7) + 1,
+    week = Object.fromEntries(Object.entries(STARTER).map(([w, x]) => [onDow(+w), x])),
+    yogaDay = onDow(6),
+    /* Nothing of today may have happened later than the clock says. In the afternoon that leaves out nothing. */
+    past = min => min <= Clock.min();
   let id = 0;
   const nid = p => p + (++id).toString(36);
-  st.profile = { name: "Alex", created: first };
-  st.weekPlans = [{ from: first, map: { ...STARTER } }];
+  st.profile = { name: "Alex", created: began };
+  st.weekPlans = [{ from: first, map: week }];
   st.settings.sound = "rain";
   const rule = (type, o) => [{ from: first, type, days: [], n: 3, target: 1, ...o }],
     habit = (key, name, order, rules, unit = "") => {
@@ -104,18 +121,20 @@ function demoState() {
     7: ["Call Dad 1020 1035", "Prep lunches 1080 1140"],
   };
   const gym = { legs: "Leg day", push: "Push day", pull: "Pull day", run: "Run" };
-  /* One day of their own: yoga on Saturdays since April. Its luck comes from its own seed, so the rest of the sample stays as it was. */
+  /* One day of their own: yoga on a rest day since April. Its luck comes from its own seed, so the rest of the sample stays as it was. */
   let luck = 7;
-  const yoga = "2027-04-05";
-  st.customDays.yoga = { id: "yoga", name: "Yoga", type: "time", order: 1, items: [], min: 45 };
-  st.weekPlans.push({ from: yoga, map: { ...STARTER, 6: "yoga" } });
+  const yoga = D.add(first, 98);
+  if (yoga <= today) {
+    st.customDays.yoga = { id: "yoga", name: "Yoga", type: "time", order: 1, items: [], min: 45 };
+    st.weekPlans.push({ from: yoga, map: { ...week, [yogaDay]: "yoga" } });
+  }
   all.forEach((k, i) => {
     const w = D.dow(k),
       now = k === today,
-      split = STARTER[w],
-      p = i / 170,
+      split = week[w],
+      p = i <= 170 ? i / 170 : 1 + (i - 170) / 900 /* half a year of quick gains, then slow ones */,
       d = {},
-      trip = i > 96 && i < 103,
+      trip = i >= DEMO_TRIP[0] && i <= DEMO_TRIP[1],
       form = trip ? 0.3 : clamp(0.5 + p * 0.16 + 0.16 * Math.sin(i / 9) + between(-0.34, 0.3), 0.08, 0.96),
       put = (title, a, b, done) => {
         const x = nid("b");
@@ -127,7 +146,7 @@ function demoState() {
         if (w < 6 && !now && chance(0.12)) continue;
         const m = /^(.+) (\d+) (\d+)$/.exec(x);
         if (!(now && m[1] === "Dentist"))
-          put(m[1], +m[2], +m[3], now ? +m[3] <= 980 : chance(form + (m[2] < 720 ? 0.14 : -0.06)));
+          put(m[1], +m[2], +m[3], now ? +m[3] <= 980 && past(+m[3]) : chance(form + (m[2] < 720 ? 0.14 : -0.06)));
       }
     if (split !== "rest" && !trip)
       put(gym[split], now ? 1050 : w > 5 ? 480 : 420, now ? 1125 : (w > 5 ? 480 : 420) + 60, !now && trains);
@@ -135,13 +154,15 @@ function demoState() {
     const cups = now ? 7 : Math.round(between(3, 6.4) + form * 4),
       water = [];
     for (let c = 0; c < cups; c++) water.push({ ml: chance(0.2) ? 500 : 250, at: D.ms(k, 480 + c * 75) });
-    d.water = water;
+    d.water = now ? water.filter((_, c) => past(480 + c * 75)) : water;
     d.goal = 2500;
     const h = {};
-    if (now) {
+    if (now && past(600)) {
       h.read = { n: 8 };
       h.walk = { n: 1 };
       h.stretch = { n: 1 };
+    } else if (now) {
+      /* too early for any habit */
     } else if (trip) {
       h.walk = { n: 1 };
       h.read = { n: 0, skip: true };
@@ -161,7 +182,7 @@ function demoState() {
         items: [],
         runs: [{ km, sec: Math.round(km * (352 - p * 48 + between(-9, 9))), at: D.ms(k, 480) }],
       };
-    } else if (trains) {
+    } else if (trains && (!now || past(1059))) {
       let n = 0;
       d.workout = {
         split,
@@ -188,11 +209,12 @@ function demoState() {
       };
       if (!now) d.workout.finishedAt = D.ms(k, 480);
     }
-    if (w < 6 && !trip && (now || chance(0.86))) {
+    if (now || (w < 6 && !trip && chance(0.86))) {
       const n = now ? 2 : 1 + Math.floor(rnd() * 3),
         f = [];
       for (let c = 0; c < n; c++)
-        f.push({ min: pick([25, 50, 50, 90]), at: D.ms(k, 600 + c * 80), id: nid("f"), label: "Deep work" });
+        if (!now || past(650 + c * 80 + 40))
+          f.push({ min: pick([25, 50, 50, 90]), at: D.ms(k, 600 + c * 80), id: nid("f"), label: "Deep work" });
       d.focus = f;
     }
     if (!now && (chance(0.68) || i > all.length - 4)) {
@@ -236,30 +258,34 @@ function demoState() {
     }
     if (!now) d.closed = true;
     st.days[k] = d;
-    if (w === 6 && k >= yoga && !trip) {
+    if (w === yogaDay && k >= yoga && !now && !trip) {
       luck = (luck * 48271) % 2147483647;
       const on = luck % 10 < 8,
-        x = nid("y");
+        x = nid("y"),
+        from = w > 5 ? 525 : 1080; /* on a weekday it has to wait for the evening */
       st.blocks[x] = {
         id: x,
         title: "Yoga",
         day: k,
-        start: 525,
-        end: 570,
+        start: from,
+        end: from + 45,
         done: on,
-        ...(on ? { doneAt: D.ms(k, 570) } : {}),
+        ...(on ? { doneAt: D.ms(k, from + 45) } : {}),
       };
       if (on)
         d.workout = {
           split: "yoga",
           items: [],
           runs: [],
-          timed: [{ sec: [2700, 2700, 3600, 1800][luck % 4], at: D.ms(k, 570), act: "yoga" }],
-          finishedAt: D.ms(k, 571),
+          timed: [{ sec: [2700, 2700, 3600, 1800][luck % 4], at: D.ms(k, from + 45), act: "yoga" }],
+          finishedAt: D.ms(k, from + 46),
         };
     }
   });
-  const steps = a => a.map((x, i) => ({ id: "s" + i, text: x.replace("*", ""), done: x[0] === "*" })),
+  /* Goals are as far along as the year is */
+  const share = Math.min(1, all.length / 171),
+    steps = a =>
+      a.map((x, i) => ({ id: "s" + i, text: x.replace("*", ""), done: x[0] === "*" && i < Math.ceil(share * 3) })),
     goal = (key, name, order, o) => {
       st.goals[key] = {
         id: key,
@@ -271,6 +297,7 @@ function demoState() {
         count: "none",
         manual: 0,
         month: null,
+        year: y,
         order,
         created: first,
         ...o,
@@ -280,6 +307,7 @@ function demoState() {
     why: "It has been in my head for three years. I want to see someone use it.",
     steps: steps(["*Finish the design", "*Build the first version", "*Test with ten people", "Open it to everyone"]),
     month: 7,
+    from: "app0",
   });
   goal("half", "Run a half marathon", 2, {
     steps: steps(["*Buy proper shoes", "*Run 5 km without stopping", "Run 15 km", "Sign up for the race"]),
@@ -287,7 +315,12 @@ function demoState() {
     count: "distance",
     month: 10,
   });
-  goal("books", "Read 24 books", 3, { target: 24, unit: "books", manual: 11, month: 12 });
+  goal("books", "Read 24 books", 3, {
+    target: 24,
+    unit: "books",
+    manual: Math.min(24, Math.round((11 * all.length) / 171)),
+    month: 12,
+  });
   goal("train", "150 workouts", 4, { target: 150, count: "workouts", month: 12 });
   goal("trip", "Take Mum to Lisbon", 5, {
     steps: steps(["*Pick the week", "Book the train", "Find a place near the river"]),
@@ -327,7 +360,138 @@ function demoState() {
         { dow: 7, title: "Call Dad", start: 1020, end: 1035 },
       ]),
   };
+  demoBefore(st, y);
   return st;
+}
+/* The year before: fewer habits, lighter weights and shorter runs, and many days with nothing at all. No blocks, and only
+   a line here and there, so the sample stays small. Its luck is its own, so the current year does not depend on it. */
+function demoBefore(st, y) {
+  let seed = 48271;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    chance = p => rnd() < p,
+    first = demoBegan(y),
+    days = D.range(first, D.add(demoFirst(y), -1)),
+    before = String(y - 1),
+    today = D.today();
+  st.weekPlans.unshift({
+    from: first,
+    map: { 1: "push", 2: "rest", 3: "pull", 4: "rest", 5: "rest", 6: "run", 7: "rest" },
+  });
+  for (const [id, r] of [
+    ["read", { type: "daily", n: 3, target: 10 }],
+    ["walk", { type: "daily", n: 3, target: 1 }],
+    ["cook", { type: "weekly", n: 2, target: 1 }],
+  ]) {
+    st.habits[id].created = first;
+    st.habits[id].rules.unshift({ from: first, days: [], ...r });
+  }
+  const lines = [
+    "First warm evening. Sat outside until dark.",
+    "Tidied one drawer and felt like a new person.",
+    "A slow day, and that was fine.",
+    "Lunch with Maya. We talked about the app again.",
+    "Tired, but I went for the run anyway.",
+    "Found the old photos and called Dad.",
+  ];
+  days.forEach((k, i) => {
+    const p = i / days.length,
+      w = D.dow(k),
+      split = st.weekPlans[0].map[w],
+      twin = k.slice(5) === today.slice(5); /* a year ago today always has something in it */
+    if (!twin && !chance(0.62 + p * 0.14)) return;
+    const d = {
+      goal: 2500,
+      water: [{ ml: 1250 + 250 * Math.floor(rnd() * (3 + p * 3)), at: D.ms(k, 1080) }],
+      habits: {},
+    };
+    if (chance(0.45 + p * 0.15)) d.habits.read = { n: 10 + Math.floor(rnd() * 12) };
+    if (chance(0.5)) d.habits.walk = { n: 1 };
+    if (chance(0.3)) d.habits.cook = { n: 1 };
+    if (split !== "rest" && chance(0.72)) {
+      const at = D.ms(k, 1110);
+      if (split === "run") {
+        const km = Math.round((2.4 + p * 1.6 + rnd()) * 10) / 10;
+        d.workout = { split, items: [], runs: [{ km, sec: Math.round(km * (392 - p * 34)), at }] };
+      } else {
+        const lifts =
+          split === "push"
+            ? [
+                ["bench", 47.5, 5],
+                ["ohp", 27.5, 6],
+              ]
+            : [
+                ["row", 40, 8],
+                ["curl", 8, 12],
+              ];
+        d.workout = {
+          split,
+          runs: [],
+          finishedAt: at,
+          items: lifts.map(([ex, kg, reps]) => ({
+            ex,
+            reps,
+            sets: Array.from({ length: 3 }, () => ({
+              w: Math.round((kg * (1 + p * 0.25)) / 2.5) * 2.5,
+              r: reps,
+              done: true,
+              at,
+            })),
+          })),
+        };
+      }
+    }
+    if (w < 6 && chance(0.5))
+      d.focus = [{ min: chance(0.5) ? 25 : 50, at: D.ms(k, 600), id: "o" + i, label: "Deep work" }];
+    if (twin || chance(0.5)) {
+      d.journal = {
+        mood: clamp(Math.round(2.6 + p * 0.5 + (d.workout ? 0.5 : 0) + rnd() * 1.6 - 0.8), 1, 5),
+        at: D.ms(k, 1290),
+      };
+      if (twin || chance(0.35)) d.journal.highlight = lines[Math.floor(rnd() * lines.length)];
+    }
+    st.days[k] = d;
+  });
+  const goal = (id, name, order, o) => {
+      st.goals[id] = {
+        id,
+        name,
+        why: "",
+        steps: [],
+        target: null,
+        unit: "",
+        count: "none",
+        manual: 0,
+        month: null,
+        year: y - 1,
+        order,
+        created: first,
+        ...o,
+      };
+    },
+    step = (id, text, done) => ({ id, text, done });
+  goal("app0", "Launch the app", 1, {
+    steps: [
+      step("a", "Write down what it should do", true),
+      step("b", "Finish the design", false),
+      step("c", "Open it to everyone", false),
+    ],
+    month: 11,
+  });
+  goal("books0", "Read 12 books", 2, { target: 12, unit: "books", manual: 12, month: 12 });
+  goal("run0", "Run 80 km", 3, { target: 80, count: "distance", month: 12 });
+  st.years[before] = { asked: true }; /* the sample opens on its own day, not on a look back */
+}
+/* True when there is no sample yet, or the one kept in this browser was made for another day. Someone who has put their own
+   name in is using it for something else, so theirs stays. */
+function demoStale() {
+  const s = S();
+  if (!s.profile.created) return true;
+  if (s.profile.name !== "Alex") return false;
+  const end = Object.keys(s.days)
+    .filter(k => s.days[k].closed)
+    .sort()
+    .pop();
+  return s.profile.created !== demoBegan(demoYear()) || (!!end && Math.abs(D.diff(end, D.today())) > 2);
 }
 const loadDemo = () => {
   Store.wipe();
