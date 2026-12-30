@@ -4157,6 +4157,7 @@ dialog.bare .sheet-in {
   }
 }
 
+<<<<<<< HEAD
 /* ---- year on year, bests and the picture of a year ---- */
 .yy li {
   display: grid;
@@ -4214,6 +4215,32 @@ dialog.bare .sheet-in {
   .yy-p {
     grid-template-columns: 1fr;
   }
+=======
+/* ---- CALENDAR FILES ---- */
+.cal-l {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cal-l li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.cal-row {
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.cal-row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.cal-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+>>>>>>> wt/calendar
 }
 /* Phone: one column, thumb-height tabs */
 @media (max-width: 820px) {
@@ -7223,6 +7250,7 @@ const endRepeat = (t, rid, k) => {
 };
 /* Rewrites a series from one of its days on, or from the start date that was typed. Days already ticked or deleted stay so. */
 const changeSeries = (t, b, x) => {
+  const r = S().repeats[b.rid];
   const moved = x.day !== b.day,
     from = moved ? x.day : b.orig || b.day,
     kept = Object.values(S().blocks)
@@ -7235,6 +7263,7 @@ const changeSeries = (t, b, x) => {
     return;
   }
   const id = addBlock(t, x).split("@")[0];
+  if (r && r.ics) t.set("repeats", id, "ics", r.ics); /* so importing its calendar file again finds the newest piece */
   for (const k of kept) dropBlock(t, `${id}@${k}`);
 };
 const dropSeries = (t, b) => {
@@ -7244,6 +7273,7 @@ const dropSeries = (t, b) => {
 /* Turns one block into a series. A tick stays with its day. */
 const startSeries = (t, b, x) => {
   const id = addBlock(t, x);
+  if (b.ics) t.set("repeats", id.split("@")[0], "ics", b.ics);
   if (b.done && !getBlock(id)) return;
   t.del("blocks", b.id);
   if (b.done) putBlock(t, id, { done: true, doneAt: b.doneAt });
@@ -8607,8 +8637,1239 @@ const Compare = (() => {
 /* ==================================================================
    CALENDAR FILES: reading and writing .ics text
    Pure functions: text in, plain objects out. Nothing is saved from here.
+
+   A "wall" is a clock reading written as a number: the milliseconds from 1970 to that date and time, as if it were UTC.
+   Repeats are worked out on the clock of the event's own time zone and only then moved to the clock here, because a
+   9 o'clock meeting in New York stays at 9 there and shifts here when the two places change their clocks on different days.
+
+   Ics.read gives events = [{ uid, title, repeats, blocks, notes, ... }]. Every block and every repeat has a key that
+   stays the same from one reading to the next, so a second import can find what the first one made.
    ================================================================== */
-const Ics = {};
+const Ics = (() => {
+  const DAY = 864e5,
+    MIN = 6e4,
+    LIMIT = { bytes: 20e6, events: 20000, line: 1e5, dates: 5000, add: 5000, work: 2e6, ops: 4e6 };
+  const SHORT = 15; /* minutes given to an event that has no length, or none that fits a day */
+  const PRODID = "-//Yearlight//Yearlight 2//EN",
+    OWN = "@yearlight";
+  const dayNo = w => Math.floor(w / DAY),
+    ymd = n => {
+      const d = new Date(n * DAY);
+      return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+    },
+    numOf = (y, m, d) => Date.UTC(y, m - 1, d) / DAY,
+    dow = n => ((((n + 3) % 7) + 7) % 7) + 1 /* 1 Monday ... 7 Sunday, as in D */,
+    monthLen = (y, m) => numOf(y, m + 1, 1) - numOf(y, m, 1),
+    p2 = n => String(n).padStart(2, "0"),
+    stampDay = n => D.fromNum(n).replace(/-/g, ""),
+    stamp = w => `${stampDay(dayNo(w))}T${p2(Math.floor((w % DAY) / 36e5))}${p2(Math.floor((w % 36e5) / MIN))}00`;
+
+  /* ---------------- time zones ---------------- */
+  /* off(ms): how far the clocks there are ahead of UTC at that moment. Most days have one answer, so it is kept per day. */
+  function zoneOf(name, look) {
+    const days = new Map();
+    const off = ms => {
+      const n = dayNo(ms);
+      let x = days.get(n);
+      if (x === undefined) {
+        const a = look(n * DAY),
+          b = look((n + 1) * DAY - 1);
+        days.set(n, (x = a === b ? a : null));
+      }
+      return x === null ? look(ms) : x;
+    };
+    return {
+      name,
+      off,
+      wall: ms => ms + off(ms),
+      /* An hour that comes twice means the first one. An hour that is skipped is read with the clock from before the change. */
+      utc(w) {
+        const a = off(w - DAY),
+          b = off(w + DAY);
+        return a !== b && off(w - a) !== a && off(w - b) === b ? w - b : w - a;
+      },
+    };
+  }
+  const UTC = zoneOf("UTC", () => 0);
+  const named = new Map();
+  function intlZone(name) {
+    if (named.has(name)) return named.get(name);
+    let z = null;
+    try {
+      const f = new Intl.DateTimeFormat("en-US", {
+        timeZone: name,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+      });
+      z = zoneOf(name, ms => {
+        const o = {};
+        for (const p of f.formatToParts(ms)) o[p.type] = +p.value;
+        return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) - Math.floor(ms / 1000) * 1000;
+      });
+    } catch (e) {
+      /* not a name the browser knows */
+    }
+    if (named.size > 500) named.clear();
+    named.set(name, z);
+    return z;
+  }
+  /* The clock of this computer */
+  function home() {
+    let name = "";
+    try {
+      name = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch (e) {
+      /* then without its name */
+    }
+    /* Browsers still say some old names. Calendars write the new ones. */
+    name =
+      { "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Saigon": "Asia/Ho_Chi_Minh" }[name] ||
+      name;
+    return (name && intlZone(name)) || zoneOf("", ms => -new Date(ms).getTimezoneOffset() * MIN);
+  }
+  /* Windows has names of its own for time zones, and Outlook writes them. From the Unicode CLDR list. */
+  const WINDOWS = new Map(
+    `Dateline=Etc/GMT+12|UTC-11=Etc/GMT+11|Aleutian=America/Adak|Hawaiian=Pacific/Honolulu
+      |Marquesas=Pacific/Marquesas|Alaskan=America/Anchorage|UTC-09=Etc/GMT+9|Pacific=America/Los_Angeles
+      |Pacific Standard Time (Mexico)=America/Tijuana|UTC-08=Etc/GMT+8|US Mountain=America/Phoenix
+      |Mountain=America/Denver|Mountain Standard Time (Mexico)=America/Mazatlan|Yukon=America/Whitehorse
+      |Central America=America/Guatemala|Central=America/Chicago|Central Standard Time (Mexico)=America/Mexico_City
+      |Easter Island=Pacific/Easter|Canada Central=America/Regina|SA Pacific=America/Bogota|Eastern=America/New_York
+      |Eastern Standard Time (Mexico)=America/Cancun|Haiti=America/Port-au-Prince|Cuba=America/Havana
+      |US Eastern=America/Indiana/Indianapolis|Turks And Caicos=America/Grand_Turk|Atlantic=America/Halifax
+      |Venezuela=America/Caracas|SA Western=America/La_Paz|Central Brazilian=America/Cuiaba
+      |Pacific SA=America/Santiago|Paraguay=America/Asuncion|Newfoundland=America/St_Johns
+      |E. South America=America/Sao_Paulo|SA Eastern=America/Cayenne|Argentina=America/Argentina/Buenos_Aires
+      |Tocantins=America/Araguaina|Greenland=America/Nuuk|Montevideo=America/Montevideo
+      |Magallanes=America/Punta_Arenas|Saint Pierre=America/Miquelon|Bahia=America/Bahia|UTC-02=Etc/GMT+2
+      |Azores=Atlantic/Azores|Cape Verde=Atlantic/Cape_Verde|UTC=UTC|GMT=Europe/London|Greenwich=Atlantic/Reykjavik
+      |Sao Tome=Africa/Sao_Tome|Morocco=Africa/Casablanca|W. Europe=Europe/Berlin|Central Europe=Europe/Budapest
+      |Romance=Europe/Paris|Central European=Europe/Warsaw|W. Central Africa=Africa/Lagos|Namibia=Africa/Windhoek
+      |Jordan=Asia/Amman|GTB=Europe/Bucharest|Middle East=Asia/Beirut|Egypt=Africa/Cairo|E. Europe=Europe/Chisinau
+      |Syria=Asia/Damascus|West Bank=Asia/Hebron|South Africa=Africa/Johannesburg|FLE=Europe/Kiev
+      |Israel=Asia/Jerusalem|Jerusalem=Asia/Jerusalem|South Sudan=Africa/Juba|Kaliningrad=Europe/Kaliningrad
+      |Sudan=Africa/Khartoum|Libya=Africa/Tripoli|Arabic=Asia/Baghdad|Turkey=Europe/Istanbul|Arab=Asia/Riyadh
+      |Belarus=Europe/Minsk|Russian=Europe/Moscow|E. Africa=Africa/Nairobi|Volgograd=Europe/Volgograd
+      |Iran=Asia/Tehran|Arabian=Asia/Dubai|Astrakhan=Europe/Astrakhan|Azerbaijan=Asia/Baku
+      |Russia Time Zone 3=Europe/Samara|Mauritius=Indian/Mauritius|Saratov=Europe/Saratov|Georgian=Asia/Tbilisi
+      |Caucasus=Asia/Yerevan|Afghanistan=Asia/Kabul|West Asia=Asia/Tashkent|Qyzylorda=Asia/Qyzylorda
+      |Ekaterinburg=Asia/Yekaterinburg|Pakistan=Asia/Karachi|India=Asia/Kolkata|Sri Lanka=Asia/Colombo
+      |Nepal=Asia/Kathmandu|Central Asia=Asia/Bishkek|Bangladesh=Asia/Dhaka|Omsk=Asia/Omsk|Myanmar=Asia/Yangon
+      |SE Asia=Asia/Bangkok|Altai=Asia/Barnaul|W. Mongolia=Asia/Hovd|North Asia=Asia/Krasnoyarsk
+      |N. Central Asia=Asia/Novosibirsk|Tomsk=Asia/Tomsk|China=Asia/Shanghai|North Asia East=Asia/Irkutsk
+      |Singapore=Asia/Singapore|W. Australia=Australia/Perth|Taipei=Asia/Taipei|Ulaanbaatar=Asia/Ulaanbaatar
+      |Aus Central W.=Australia/Eucla|Transbaikal=Asia/Chita|Tokyo=Asia/Tokyo|North Korea=Asia/Pyongyang
+      |Korea=Asia/Seoul|Yakutsk=Asia/Yakutsk|Cen. Australia=Australia/Adelaide|AUS Central=Australia/Darwin
+      |E. Australia=Australia/Brisbane|AUS Eastern=Australia/Sydney|West Pacific=Pacific/Port_Moresby
+      |Tasmania=Australia/Hobart|Vladivostok=Asia/Vladivostok|Lord Howe=Australia/Lord_Howe
+      |Bougainville=Pacific/Bougainville|Russia Time Zone 10=Asia/Srednekolymsk|Magadan=Asia/Magadan
+      |Norfolk=Pacific/Norfolk|Sakhalin=Asia/Sakhalin|Central Pacific=Pacific/Guadalcanal
+      |Russia Time Zone 11=Asia/Kamchatka|New Zealand=Pacific/Auckland|UTC+12=Etc/GMT-12|Fiji=Pacific/Fiji
+      |Chatham Islands=Pacific/Chatham|UTC+13=Etc/GMT-13|Tonga=Pacific/Tongatapu|Samoa=Pacific/Apia
+      |Line Islands=Pacific/Kiritimati|Kamchatka=Asia/Kamchatka|Mid-Atlantic=Etc/GMT+2|Mexico=America/Mexico_City
+      |Armenian=Asia/Yerevan`
+      .split(/\s*\|/)
+      .map(x => {
+        const i = x.lastIndexOf("=");
+        return [x.slice(0, i).toLowerCase(), x.slice(i + 1)];
+      }),
+  );
+  const windowsZone = id => {
+    const k = id.trim().toLowerCase(),
+      name = WINDOWS.get(k) || WINDOWS.get(k.replace(/ (standard|daylight|summer) time$/, ""));
+    return name ? intlZone(name) : null;
+  };
+  /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change. */
+  function fileZone(name, subs) {
+    if (!subs.length) return null;
+    const fixed = [],
+      rules = subs.filter(s => s.rule);
+    for (const s of subs) for (const w of [s.w, ...s.more]) fixed.push([w - s.from, s.to, s.from]);
+    for (const s of rules)
+      if (s.rule.until !== null || s.rule.count) {
+        const end = expand(s.rule, s.w, s.rule.until === null ? s.w : s.rule.until - 800 * DAY, Infinity);
+        if (end.last !== null) fixed.push([end.last - s.from, s.to, s.from]);
+      }
+    fixed.sort((a, b) => a[0] - b[0]);
+    return zoneOf(name, ms => {
+      let lo = 0,
+        hi = fixed.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (fixed[mid][0] <= ms) lo = mid + 1;
+        else hi = mid;
+      }
+      let [best, off] = lo ? fixed[lo - 1] : [-Infinity, fixed[0][2]];
+      for (const s of rules)
+        for (const w of expand(s.rule, s.w, ms - 800 * DAY, ms + 2 * DAY).list)
+          if (w - s.from <= ms && w - s.from > best) {
+            best = w - s.from;
+            off = s.to;
+          }
+      return off;
+    });
+  }
+
+  /* ---------------- repeat rules ---------------- */
+  const DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+  const ints = (s, a, b) => {
+    const l = s.split(",").map(Number);
+    return l.length <= 400 && l.every(n => Number.isInteger(n) && n && n >= a && n <= b) ? l : null;
+  };
+  /* The rule as numbers, or { bad: why it cannot be read }. A part nobody here understands is never skipped in silence. */
+  function readRule(text, w0) {
+    const r = { freq: "", int: 1, count: 0, until: null, untilText: "", byday: null, monthday: null, month: null };
+    r.setpos = null;
+    r.wkst = 1;
+    const bad = why => ({ bad: why }),
+      odd = bad("It repeats by a rule this planner cannot read");
+    for (const part of text.trim().split(";")) {
+      if (!part) continue;
+      const i = part.indexOf("="),
+        k = part.slice(0, i).trim().toUpperCase(),
+        v = part
+          .slice(i + 1)
+          .trim()
+          .toUpperCase();
+      if (i < 1) return odd;
+      if (k === "FREQ") r.freq = v;
+      else if (k === "INTERVAL") {
+        if (!/^\d{1,4}$/.test(v) || !+v) return odd;
+        r.int = +v;
+      } else if (k === "COUNT") {
+        if (!/^\d{1,9}$/.test(v) || !+v) return odd;
+        r.count = +v;
+      } else if (k === "UNTIL") r.untilText = v;
+      else if (k === "WKST") {
+        r.wkst = DAYS.indexOf(v) + 1;
+        if (!r.wkst) return odd;
+      } else if (k === "BYDAY") {
+        const l = v.split(",").map(x => /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(x.trim()));
+        if (l.length > 400 || !l.every(Boolean)) return odd;
+        r.byday = l.map(m => ({ n: +(m[1] || 0), d: DAYS.indexOf(m[2]) + 1 }));
+      } else if (k === "BYMONTHDAY") {
+        if (!(r.monthday = ints(v, -31, 31))) return odd;
+      } else if (k === "BYMONTH") {
+        if (!(r.month = ints(v, 1, 12))) return odd;
+      } else if (k === "BYSETPOS") {
+        if (!(r.setpos = ints(v, -366, 366))) return odd;
+      } else if (k === "BYHOUR" || k === "BYMINUTE" || k === "BYSECOND") {
+        /* Some programs repeat the hour of the event here, which changes nothing */
+        const own = { BYHOUR: 36e5, BYMINUTE: MIN, BYSECOND: 1000 }[k],
+          of = k === "BYHOUR" ? 24 : 60;
+        if (!/^\d+$/.test(v) || +v !== Math.floor(w0 / own) % of) return bad("It repeats several times a day");
+      } else return odd;
+    }
+    if (/^(HOURLY|MINUTELY|SECONDLY)$/.test(r.freq)) return bad("It repeats several times a day");
+    if (!/^(DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(r.freq)) return odd;
+    if (r.byday && /^(DAILY|WEEKLY)$/.test(r.freq) && r.byday.some(x => x.n)) return odd;
+    /* Is that the second Friday of the month or of the year? Programs disagree. */
+    if (r.freq === "YEARLY" && r.monthday && !r.month && r.byday && r.byday.some(x => x.n)) return odd;
+    if ((r.monthday && r.freq === "WEEKLY") || (r.setpos && r.freq === "DAILY")) return odd;
+    return r;
+  }
+  /* The days of one month that a rule names */
+  function monthDays(r, y, m, own) {
+    const a = numOf(y, m, 1),
+      len = monthLen(y, m),
+      out = [];
+    const md = r.monthday || (r.byday ? null : [own]);
+    for (let d = 1; d <= len; d++) {
+      if (md && !md.includes(d) && !md.includes(d - len - 1)) continue;
+      if (r.byday) {
+        const w = dow(a + d - 1),
+          up = Math.ceil(d / 7),
+          down = -Math.ceil((len - d + 1) / 7);
+        if (!r.byday.some(x => x.d === w && (!x.n || x.n === up || x.n === down))) continue;
+      }
+      out.push(a + d - 1);
+    }
+    return out;
+  }
+  /* Every start of a rule from lo to hi, as walls. more: it goes on after hi. last: the last one counted. over: it gave up.
+     odd: the event's own date is not one the rule names. It still takes place, and still counts. */
+  function expand(r, w0, lo, hi) {
+    const s0 = dayNo(w0),
+      tod = w0 - s0 * DAY,
+      from = dayNo(lo),
+      to = hi === Infinity ? Infinity : dayNo(hi),
+      [y0, m0, d0] = ymd(s0),
+      week0 = s0 - ((dow(s0) - r.wkst + 7) % 7),
+      wd = r.byday ? r.byday.map(x => x.d) : [dow(s0)];
+    const cost =
+      { DAILY: 1, WEEKLY: 7, MONTHLY: 31, YEARLY: 366 }[r.freq] * (3 + wd.length + (r.monthday || []).length);
+    const inMonth = n => !r.month || r.month.includes(ymd(n)[1]);
+    const period = p => {
+      const i = p * r.int;
+      let at, l;
+      if (r.freq === "DAILY") {
+        at = s0 + i;
+        const [y, m, d] = r.monthday ? ymd(at) : [0, 0, 0];
+        l = [at].filter(
+          n =>
+            inMonth(n) &&
+            (!r.byday || wd.includes(dow(n))) &&
+            (!r.monthday || r.monthday.includes(d) || r.monthday.includes(d - monthLen(y, m) - 1)),
+        );
+      } else if (r.freq === "WEEKLY") {
+        at = week0 + i * 7;
+        l = [0, 1, 2, 3, 4, 5, 6].map(x => at + x).filter(n => wd.includes(dow(n)) && inMonth(n));
+      } else if (r.freq === "MONTHLY") {
+        const m = m0 - 1 + i,
+          y = y0 + Math.floor(m / 12);
+        at = numOf(y, (m % 12) + 1, 1);
+        l = !r.month || r.month.includes((m % 12) + 1) ? monthDays(r, y, (m % 12) + 1, d0) : [];
+      } else {
+        const y = y0 + i;
+        at = numOf(y, 1, 1);
+        if (r.byday && !r.month && !r.monthday) {
+          const end = numOf(y + 1, 1, 1);
+          l = [];
+          for (let n = at; n < end; n++) {
+            const up = Math.floor((n - at) / 7) + 1,
+              down = -Math.floor((end - 1 - n) / 7) - 1;
+            if (r.byday.some(x => x.d === dow(n) && (!x.n || x.n === up || x.n === down))) l.push(n);
+          }
+        } else {
+          const ms = r.month || (r.monthday ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [m0]);
+          l = [...new Set(ms)].sort((a, b) => a - b).flatMap(m => monthDays(r, y, m, d0));
+        }
+      }
+      if (r.setpos) l = l.filter((_, k) => r.setpos.includes(k + 1) || r.setpos.includes(k - l.length));
+      return [at, l];
+    };
+    const o = { list: [], more: false, last: null, over: false, odd: false, ops: 0 };
+    if (r.until !== null && w0 > r.until) return o; /* a series that ended before it began has no days at all */
+    o.odd = !period(0)[1].includes(s0);
+    let n = o.odd ? 1 : 0,
+      p = 0;
+    if (o.odd) o.last = w0;
+    if (r.count && n >= r.count) return o;
+    if (!r.count && from > s0) {
+      const [y, m] = ymd(from),
+        gone = {
+          DAILY: from - s0,
+          WEEKLY: (from - week0) / 7,
+          MONTHLY: (y - y0) * 12 + m - m0,
+          YEARLY: y - y0,
+        }[r.freq];
+      p = Math.max(0, Math.floor(gone / r.int));
+    }
+    for (; ; p++) {
+      const [at, l] = period(p);
+      if (!(at <= to)) {
+        o.more = r.until === null || at * DAY + tod <= r.until;
+        return o;
+      }
+      for (const d of l) {
+        const w = d * DAY + tod;
+        if (d < s0) continue;
+        if (r.until !== null && w > r.until) return o;
+        if (d > to) {
+          o.more = true;
+          return o;
+        }
+        n++;
+        o.last = w;
+        if (d >= from) o.list.push(w);
+        if (r.count && n >= r.count) return o;
+      }
+      if (r.until !== null && at * DAY > r.until) return o;
+      if ((o.ops += cost) > LIMIT.ops || !isFinite(at)) {
+        o.over = o.more = true;
+        return o;
+      }
+    }
+  }
+
+  /* ---------------- reading the text ---------------- */
+  /* Bytes to text. Some programs fold a line in the middle of a letter, so lines are joined before the letters are read. */
+  function decode(buf) {
+    const b = new Uint8Array(buf);
+    if (b.length > 1 && ((b[0] === 255 && b[1] === 254) || (b[0] === 254 && b[1] === 255)))
+      return new TextDecoder(b[0] === 255 ? "utf-16le" : "utf-16be").decode(b);
+    const o = new Uint8Array(b.length);
+    let n = 0;
+    for (let i = 0; i < b.length; i++) {
+      const j = b[i] === 13 && b[i + 1] === 10 ? i + 2 : b[i] === 10 ? i + 1 : 0;
+      if (j && (b[j] === 32 || b[j] === 9)) i = j;
+      else o[n++] = b[i];
+    }
+    const t = o.subarray(0, n);
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(t);
+    } catch (e) {
+      return new TextDecoder("windows-1252").decode(t); /* what old programs on Windows write */
+    }
+  }
+  /* NAME;PARAM="a:b":value */
+  function property(line) {
+    const o = { name: "", p: {}, v: "" };
+    let i = line.search(/[;:]/);
+    if (i < 1) return null;
+    o.name = line.slice(0, i).trim().toUpperCase();
+    while (line[i] === ";") {
+      let q = false,
+        j = i + 1;
+      for (; j < line.length; j++) {
+        const c = line[j];
+        if (c === '"') q = !q;
+        else if (!q && (c === ";" || c === ":")) break;
+      }
+      const [k, ...v] = line.slice(i + 1, j).split("=");
+      o.p[k.trim().toUpperCase()] = v.join("=").replace(/"/g, "").trim();
+      i = j;
+    }
+    if (line[i] !== ":") return null;
+    o.v = line.slice(i + 1);
+    return o;
+  }
+  const unescape = s => s.replace(/\\([\\;,nN])/g, (_, c) => (c === "n" || c === "N" ? "\n" : c));
+  const words = (s, max = 400) =>
+    unescape(s)
+      .replace(/[\s\x00-\x1f\x7f]+/g, " ")
+      .trim()
+      .slice(0, max)
+      .replace(/[\ud800-\udbff]$/, "");
+  /* 20270105, 20270105T090000 or 20270105T090000Z: { w, date, utc }, or null if there is no such day */
+  function moment(s) {
+    const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/i.exec(s.trim());
+    if (!m || +m[1] < 1000) return null;
+    const n = numOf(+m[1], +m[2], +m[3]),
+      [y, mo, d] = ymd(n);
+    if (y !== +m[1] || mo !== +m[2] || d !== +m[3] || +(m[4] || 0) > 23 || +(m[5] || 0) > 59 || +(m[6] || 0) > 60)
+      return null;
+    return {
+      w: n * DAY + (m[4] ? m[4] * 36e5 + m[5] * MIN + (m[6] || 0) * 1000 : 0),
+      date: !m[4],
+      utc: !!m[7],
+    };
+  }
+  /* P1W, P1DT2H30M: days follow the clock on the wall, hours are real hours */
+  function duration(s) {
+    const m = /^([+-])?P(?:(\d{1,5})W)?(?:(\d{1,5})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,7})M)?(?:(\d{1,9})S)?)?$/i.exec(
+      s.trim(),
+    );
+    if (!m) return null;
+    if (m[1] === "-") return { n: 0, x: 0 };
+    return {
+      n: (+(m[2] || 0) * 7 + +(m[3] || 0)) * DAY,
+      x: +(m[4] || 0) * 36e5 + +(m[5] || 0) * MIN + +(m[6] || 0) * 1000,
+    };
+  }
+  const offset = s => {
+    const m = /^([+-])(\d\d):?(\d\d)(\d\d)?$/.exec(s.trim());
+    return m ? (m[1] === "-" ? -1 : 1) * (m[2] * 36e5 + m[3] * MIN + (m[4] || 0) * 1000) : null;
+  };
+  const EVENT = new Set(
+    "UID SUMMARY DTSTART DTEND DURATION RRULE RDATE EXDATE EXRULE RECURRENCE-ID STATUS SEQUENCE DTSTAMP LAST-MODIFIED X-MICROSOFT-CDO-ALLDAYEVENT X-YEARLIGHT-STATE X-YEARLIGHT-DONE X-YEARLIGHT-PART".split(
+      " ",
+    ),
+  );
+  /* The calendar as lists of raw properties. It yields now and then, so whoever runs it can let the page breathe. */
+  function* scan(text) {
+    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0 };
+    if (!text.includes("\n")) text = text.replace(/\r/g, "\n");
+    const stack = [];
+    let ev = null,
+      zone = null,
+      sub = null,
+      lines = 0;
+    const take = line => {
+      const head = /^([A-Za-z0-9-]+)[;:]/.exec(line);
+      if (!head) return;
+      const name = head[1].toUpperCase(),
+        top = stack[stack.length - 1];
+      if (name === "BEGIN") {
+        const c = line.slice(6).trim().toUpperCase();
+        if (c === "VCALENDAR") cal.found = true;
+        if (c === "VEVENT") {
+          if (ev) {
+            cal.events.push({ ...ev, cut: true });
+            while (stack.length && stack.pop() !== "VEVENT");
+          }
+          ev = { rdate: [], exdate: [], rules: 0 };
+        } else if (c === "VTIMEZONE") zone = { id: "", loc: "", subs: [] };
+        else if (zone && top === "VTIMEZONE") sub = { rdate: [] };
+        else if (c === "VTODO") cal.todos++;
+        if (stack.length < 60) stack.push(c);
+        return;
+      }
+      if (name === "END") {
+        const c = line.slice(4).trim().toUpperCase();
+        if (!stack.includes(c)) return;
+        while (stack.pop() !== c);
+        if (c === "VEVENT" && ev) {
+          if (cal.events.length < LIMIT.events) cal.events.push(ev);
+          else cal.lost++;
+          ev = null;
+        } else if (c === "VTIMEZONE" && zone) {
+          if (zone.id && cal.zones.size < 500) cal.zones.set(zone.id, zone);
+          zone = sub = null;
+        } else if (sub && top === c) {
+          if (zone && zone.subs.length < 400) zone.subs.push(sub);
+          sub = null;
+        }
+        return;
+      }
+      if (top === "VEVENT" && ev && EVENT.has(name)) {
+        const p = property(line);
+        if (!p) return;
+        if (line.length >= LIMIT.line && name !== "SUMMARY") ev.big = true;
+        if (name === "RDATE" || name === "EXDATE") {
+          for (const v of p.v.split(",")) {
+            if (ev[name.toLowerCase()].length >= LIMIT.dates) {
+              ev.big = true;
+              break;
+            }
+            if (v.trim()) ev[name.toLowerCase()].push({ p: p.p, v });
+          }
+        } else {
+          if (name === "RRULE") ev.rules++;
+          if (!ev[name] || name === "RRULE") ev[name] = p;
+        }
+      } else if (sub && stack.length && top !== "VTIMEZONE") {
+        const p = property(line);
+        if (p && name === "RDATE") sub.rdate.push(...p.v.split(",").slice(0, 400));
+        else if (p) sub[name] = p.v;
+      } else if (zone && top === "VTIMEZONE") {
+        const p = property(line);
+        if (p && name === "TZID") zone.id = p.v.trim();
+        if (p && name === "X-LIC-LOCATION") zone.loc = p.v.trim();
+      } else if (top === "VCALENDAR") {
+        const p = property(line);
+        if (p && name === "X-WR-CALNAME") cal.name = words(p.v, 120);
+        if (p && name === "PRODID") cal.prodid = p.v;
+        if (p && name === "METHOD") cal.method = p.v.trim().toUpperCase();
+      }
+    };
+    for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length;) {
+      const parts = [];
+      let len = 0;
+      do {
+        if (len) i++; /* the space that marks a folded line */
+        let j = text.indexOf("\n", i);
+        if (j < 0) j = text.length;
+        const piece = text.slice(i, Math.min(j, i + LIMIT.line)).replace(/\r$/, "");
+        if (len < LIMIT.line) parts.push(piece);
+        len += piece.length + 1;
+        i = j + 1;
+        if (++lines % 2000 === 0) yield i / text.length;
+      } while (text[i] === " " || text[i] === "\t");
+      take(parts.join("").slice(0, LIMIT.line));
+    }
+    if (ev) cal.events.push({ ...ev, cut: true });
+    return cal;
+  }
+
+  /* ---------------- from raw events to blocks and repeats ---------------- */
+  const hash = s => {
+    let a = 5381,
+      b = 52711;
+    for (let i = 0; i < s.length; i++) {
+      a = (a * 33) ^ s.charCodeAt(i);
+      b = (b * 31) ^ s.charCodeAt(i);
+    }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  };
+  const shortId = s => (s.length > 220 ? `${s.slice(0, 190)}~${hash(s)}` : s);
+  /* The ics field of a block or a repeat: the event it came from, and which part of it */
+  const idOf = (uid, key) => (key ? `${uid} #${key}` : uid);
+  const splitId = id => {
+    const i = id.lastIndexOf(" #");
+    return i < 0 ? [id, ""] : [id.slice(0, i), id.slice(i + 2)];
+  };
+  const typeOf = days =>
+    days.length === 7 ? { type: "daily" } : days.join() === "1,2,3,4,5" ? { type: "weekdays" } : { type: "days", days };
+  const daysOf = r => (r.type === "daily" ? [1, 2, 3, 4, 5, 6, 7] : r.type === "weekdays" ? [1, 2, 3, 4, 5] : r.days);
+
+  /* o: { zone: name of the time zone here, today: "2027-01-05", past: also what is over, allDay: minute of the day } */
+  function* build(cal, o) {
+    const here = (o.zone && intlZone(o.zone)) || home(),
+      ours = /yearlight/i.test(cal.prodid),
+      today = D.num(o.today),
+      from = o.past ? -Infinity : today,
+      out = { name: cal.name, zone: here.name, ours, events: [], skipped: [], count: cal.events.length },
+      why = new Map(),
+      cache = new Map();
+    let work = 0,
+      total = 0;
+    const skip = (title, reason, n = 1) => {
+      if (!why.has(reason)) {
+        why.set(reason, { why: reason, n: 0, titles: [] });
+        out.skipped.push(why.get(reason));
+      }
+      const x = why.get(reason);
+      x.n += n;
+      if (title && x.titles.length < 20) x.titles.push(title);
+    };
+
+    const known = id => {
+      const def = cal.zones.get(id);
+      /* A short name like CST means different places, so the file's own description goes first */
+      if (def && !id.includes("/") && !/^(utc|gmt)$/i.test(id) && !windowsZone(id)) return described(def) || byName(id);
+      return byName(id) || (def && (byName(def.loc) || described(def))) || null;
+    };
+    const byName = id => {
+      if (!id) return null;
+      if (/^(utc|z|gmt|etc\/utc|tzone:\/\/microsoft\/utc)$/i.test(id)) return UTC;
+      const bits = id.split("/"); /* some programs put their own name in front: /mozilla.org/2005/Europe/Berlin */
+      return (
+        intlZone(id) ||
+        windowsZone(id) ||
+        (bits.length > 3 && intlZone(bits.slice(-3).join("/"))) ||
+        (bits.length > 2 && intlZone(bits.slice(-2).join("/"))) ||
+        null
+      );
+    };
+    const described = def => {
+      const subs = [];
+      for (const s of def.subs) {
+        const at = moment(s.DTSTART || ""),
+          a = offset(s.TZOFFSETFROM || ""),
+          b = offset(s.TZOFFSETTO || "");
+        let rule = null;
+        if (!at || a === null || b === null) return null;
+        if (s.RRULE) {
+          rule = readRule(s.RRULE, at.w);
+          if (rule.bad) return null;
+          if (rule.untilText) {
+            const u = moment(rule.untilText);
+            if (!u) return null;
+            rule.until = u.utc ? u.w + a : u.date ? u.w + DAY - 1 : u.w;
+          }
+        }
+        const more = s.rdate.map(moment);
+        if (more.includes(null)) return null;
+        subs.push({ w: at.w, from: a, to: b, rule, more: more.map(x => (x.utc ? x.w + a : x.w)) });
+      }
+      return fileZone(def.id, subs);
+    };
+    /* { w, date, zone }. zone is null for a floating time: the same reading of the clock everywhere. */
+    const when = x => {
+      const m = moment(x.v);
+      if (!m) return null;
+      if (m.date) return { w: m.w, date: true, zone: null };
+      if (m.utc) return { w: m.w, date: false, zone: UTC };
+      const id = x.p.TZID;
+      if (!id) return { w: m.w, date: false, zone: null };
+      if (!cache.has(id)) cache.set(id, known(id));
+      const zone = cache.get(id);
+      return { w: m.w, date: false, zone, lost: zone ? "" : id };
+    };
+
+    /* What one VEVENT says about its own time */
+    const read = raw => {
+      const e = { raw, title: raw.SUMMARY ? words(raw.SUMMARY.v) : "", notes: new Set() };
+      if (raw.cut) return { ...e, bad: "The file breaks off in the middle of it" };
+      if (raw.big) return { ...e, bad: "It is too big to read safely" };
+      if (!raw.DTSTART) return { ...e, bad: "It has no start" };
+      const a = when(raw.DTSTART);
+      if (!a) return { ...e, bad: "Its date cannot be read" };
+      const [end, len] = [raw.DTEND && when(raw.DTEND), raw.DURATION && duration(raw.DURATION.v)];
+      if (raw.DTEND && !end) return { ...e, bad: "Its end cannot be read" };
+      if (raw.DURATION && !raw.DTEND && !len) return { ...e, bad: "Its length cannot be read" };
+      e.w = a.w;
+      e.zone = a.zone;
+      e.date = a.date;
+      if (a.lost) e.lost = a.lost;
+      /* Outlook marks an all-day event this way and still writes midnight to midnight */
+      const flag = raw["X-MICROSOFT-CDO-ALLDAYEVENT"];
+      if (flag && /true/i.test(flag.v) && a.w % DAY === 0) {
+        e.date = true;
+        e.zone = null;
+      }
+      const utc = x => (x.zone ? x.zone.utc(x.w) : x.w);
+      /* The hours between the two on the clock, unless the zone says that some were skipped or came twice */
+      const plain = end && (a.date !== end.date || !a.zone !== !end.zone || (sameClock(a) && sameClock(end)));
+      e.dur = end ? { n: 0, x: plain ? end.w - a.w : utc(end) - utc(a) } : len || { n: a.date ? DAY : 0, x: 0 };
+      if (end && e.dur.x <= 0) e.dur.x = end.w - a.w; /* it starts in an hour the clocks skip */
+      if (e.dur.x < 0) e.dur = { n: 0, x: 0 };
+      const st = raw["X-YEARLIGHT-STATE"];
+      if (ours && st && /^(DONE|SENT)$/.test(st.v.trim())) e.state = st.v.trim().toLowerCase();
+      return e;
+    };
+    /* Is the clock of the event the clock here? A planner's own file is then taken word for word, skipped hours included. */
+    const sameClock = e => !e.zone || (e.zone.name === here.name && ours);
+    const wallHere = (e, w) => (sameClock(e) ? w : here.wall(e.zone.utc(w)));
+    const norm = (e, w) => (sameClock(e) ? w : e.zone.wall(e.zone.utc(w)));
+    /* One start of an event as the blocks it becomes here: [{ day, start, end }] with days as numbers */
+    const parts = (e, w) => {
+      const day0 = dayNo(wallHere(e, w));
+      if (e.date) {
+        e.notes.add("allday");
+        if (e.dur.n + e.dur.x > DAY) e.notes.add("first");
+        return [{ day: day0, start: o.allDay, end: Math.min(1440, o.allDay + SHORT) }];
+      }
+      const ws = wallHere(e, w),
+        len = e.dur.n + e.dur.x;
+      let we = sameClock(e) ? ws + len : here.wall(e.zone.utc(w + e.dur.n) + e.dur.x);
+      if (we <= ws) we = ws + len;
+      const a = Math.min(1435, Math.floor((ws - day0 * DAY) / MIN));
+      if (!len || len > DAY) {
+        e.notes.add(len ? "long" : "zero");
+        return [{ day: day0, start: a, end: Math.min(1440, a + SHORT) }];
+      }
+      const z = Math.ceil((we - day0 * DAY) / MIN);
+      if (z <= 1440) return [{ day: day0, start: a, end: Math.min(1440, Math.max(z, a + 5)) }];
+      e.notes.add("split");
+      return [
+        { day: day0, start: a, end: 1440 },
+        { day: day0 + 1, start: 0, end: Math.min(1440, Math.max(5, z - 1440)) },
+      ];
+    };
+    const track = (key, t) => (t ? `${key}~${t + 1}` : key);
+
+    function series(uid, list) {
+      const all = list.map(read),
+        master = all.find(e => !e.raw["RECURRENCE-ID"]),
+        moved = all.filter(e => e.raw["RECURRENCE-ID"]),
+        lead = master || moved[0],
+        title = lead.title || "Event without a name";
+      const dead = e => cal.method === "CANCEL" || (e.raw.STATUS && /^cancelled$/i.test(e.raw.STATUS.v.trim()));
+      const ev = { uid, title, repeats: [], blocks: [], notes: [], from: null, to: null, start: null, gone: [] };
+      ev.partial = !master; /* only some days of a series are in the file */
+      ev.from = o.past ? "1000-01-01" : o.today;
+      if (master && dead(master)) return { ...ev, cancel: true };
+      const broken = all.find(e => e.bad);
+      if (broken) return skip(title, broken.bad);
+      const range = moved.some(e => /^THISANDFUTURE$/i.test(e.raw["RECURRENCE-ID"].p.RANGE || ""));
+      if (range) return skip(title, "It changes all later days of a series at once, which this planner cannot read");
+      if (all.some(e => e.raw.EXRULE) || lead.raw.rules > 1) return skip(title, "It has more than one repeat rule");
+
+      const m = lead,
+        w0 = m.w,
+        s0 = dayNo(w0),
+        tod = w0 - s0 * DAY,
+        notes = m.notes;
+      ev.start = D.fromNum(dayNo(wallHere(m, w0)));
+      if (ours && m.raw["X-YEARLIGHT-PART"]) ev.part = shortId(words(m.raw["X-YEARLIGHT-PART"].v, 5000));
+      /* Any moment in the file as a reading of this event's clock */
+      const toWall = x => {
+        if (x.date || !x.zone || x.zone === m.zone) return x.w;
+        const ms = x.zone.utc(x.w);
+        return m.zone ? m.zone.wall(ms) : here.wall(ms);
+      };
+      const spot = (x, loose) => {
+        const w = toWall(x); /* loose: Outlook leaves out days by their midnight */
+        return norm(m, x.date || (loose && w % DAY === 0) ? dayNo(w) * DAY + tod : m.date ? dayNo(w) * DAY : w);
+      };
+
+      /* ---- days that differ from the rule ---- */
+      const except = new Map();
+      for (const x of m.raw.exdate) {
+        const t = master && when(x);
+        if (master && !t) return skip(title, "A date in it cannot be read");
+        if (t) except.set(spot(t, true), { gone: true });
+      }
+      for (const e of moved) {
+        const t = when({ ...e.raw["RECURRENCE-ID"] });
+        if (!t) return skip(title, "A date in it cannot be read");
+        if (!master && dead(e))
+          ev.gone.push({ key: stampDay(dayNo(spot(t))), day: D.fromNum(dayNo(wallHere(m, spot(t)))) });
+        except.set(spot(t), dead(e) ? { gone: true } : { e, w: spot(t), put: new Set() });
+        if (e.lost) m.lost = e.lost;
+      }
+      const doneDays = m.raw["X-YEARLIGHT-DONE"];
+      if (ours && doneDays)
+        for (const x of doneDays.v.split(",")) {
+          const t = moment(x);
+          if (t && !except.has(spot({ ...t, date: true }))) except.set(spot({ ...t, date: true }), { done: true });
+        }
+      const name = e => e.title || title;
+      const block = (part, key, e = m) => {
+        if (part.day < from) return;
+        const b = { key, title: name(e), day: D.fromNum(part.day), start: part.start, end: part.end };
+        if (e.state === "done" || (!ours && part.day < today)) b.done = true;
+        if (e.state === "sent") b.sent = true;
+        ev.blocks.push(b);
+      };
+      const used = new Map();
+      const keyOf = w => {
+        const k = stampDay(dayNo(w));
+        if (!used.has(k)) used.set(k, w);
+        return used.get(k) === w ? k : `${k}T${stamp(w).slice(9, 13)}`;
+      };
+      /* One start as blocks. only: just that part of it, when the other part is in a repeat */
+      const single = (w, only, key = keyOf(w)) => {
+        const x = except.get(norm(m, w));
+        if (x && x.gone) return;
+        const e = x && x.e ? x.e : m;
+        parts(e, x && x.e ? e.w : w).forEach((p, t) => {
+          if (only !== undefined && t !== only) return;
+          if (x && x.e) x.put.add(t);
+          block(p, track(key, t), e);
+        });
+      };
+
+      const extra = [];
+      for (const x of master ? m.raw.rdate : []) {
+        const [a, b] = x.v.split("/"),
+          t = when({ v: a, p: x.p });
+        if (!t || (b && x.p.VALUE !== "PERIOD")) return skip(title, "A date in it cannot be read");
+        if (b) {
+          /* a period has a length of its own */
+          const l = /^P/i.test(b) ? duration(b) : when({ v: b, p: x.p });
+          if (!l) return skip(title, "A date in it cannot be read");
+          const e = { ...m, w: t.w, zone: t.zone, date: t.date };
+          e.dur = l.w === undefined ? l : { n: 0, x: Math.max(0, l.w - t.w) };
+          const at = spot(t);
+          if (!except.has(at)) except.set(at, { e, w: at, put: new Set() });
+          extra.push(at);
+        } else extra.push(spot(t));
+      }
+
+      if (master && !m.raw.RRULE && !extra.length) single(w0, undefined, "");
+      else if (master) {
+        const year = Math.max(+o.today.slice(0, 4), +ev.start.slice(0, 4)) + 1,
+          hiDay = numOf(year, 12, 31),
+          hi = (hiDay + 1) * DAY - 1;
+        ev.to = D.fromNum(hiDay);
+        let rule = null,
+          ex = null,
+          lo = Math.max(w0, (o.past ? today - 5 * 366 : today - 400) * DAY);
+        if (m.raw.RRULE) {
+          rule = readRule(m.raw.RRULE.v, w0);
+          if (rule.bad) return skip(title, rule.bad);
+          if (rule.untilText) {
+            const u = moment(rule.untilText);
+            if (!u) return skip(title, "The end of its repeat cannot be read");
+            if (u.date) rule.until = u.w + DAY - 1;
+            else if (m.date)
+              rule.until =
+                u.utc && u.w % DAY ? dayNo(here.wall(u.w)) * DAY : dayNo(u.w) * DAY; /* only the day counts */
+            else rule.until = u.utc ? (m.zone ? m.zone.wall(u.w) : here.wall(u.w)) : u.w;
+          }
+          ex = expand(rule, w0, lo, hi);
+          work += ex.list.length + ex.ops / 100;
+          if (ex.over) return skip(title, "Its repeat is too long to count");
+          if (ex.odd) extra.push(w0);
+        } else extra.push(w0);
+        const regular =
+          rule && rule.int === 1 && /^(DAILY|WEEKLY)$/.test(rule.freq) && !rule.month && !rule.monthday && !rule.setpos;
+        const plain = new Set((ex ? ex.list : []).map(w => norm(m, w)));
+        if (!regular) {
+          for (const w of ex ? ex.list : []) single(w);
+          if (ex && ex.more) notes.add("window");
+        } else {
+          const list = ex.list,
+            P = list.map(w => parts(m, w)),
+            shift = (i, t) => P[i][t].day - dayNo(list[i]),
+            pattern = rule.byday ? rule.byday.map(x => x.d) : rule.freq === "DAILY" ? [1, 2, 3, 4, 5, 6, 7] : [dow(s0)],
+            still = sameClock(m) || m.zone.name === here.name;
+          for (let t = 0; t < 2; t++) {
+            /* Stretches in which every start looks the same on the clock here */
+            const runs = [];
+            P.forEach((p, i) => {
+              if (!p[t]) return;
+              const sig = `${p[t].start}|${p[t].end}|${shift(i, t)}`,
+                r = runs[runs.length - 1];
+              if (r && r.sig === sig && r.b === i - 1) r.b = i;
+              else runs.push({ sig, a: i, b: i, off: [] });
+            });
+            /* One or two odd days between two equal stretches are exceptions, as on the night the clocks change */
+            const main = [];
+            for (let j = 0; j < runs.length; j++) {
+              const r = runs[j];
+              for (let k = j + 1; k < runs.length && runs[k].a - r.b <= 3; k++)
+                if (runs[k].sig === r.sig) {
+                  for (let i = r.b + 1; i < runs[k].a; i++) r.off.push(i);
+                  r.b = runs[k].b;
+                  j = k;
+                }
+              main.push(r);
+            }
+            const constant = main.length === 1 && (still || !main[0].off.length);
+            if (!constant && main.length) notes.add("shift");
+            if (!constant && main.length && ex.more) notes.add("window");
+            main.forEach((r, j) => {
+              const p = P[r.a][t],
+                sh = shift(r.a, t),
+                on = ex.more && constant;
+              if (r.a === r.b && !on && !ours) {
+                single(list[r.a], t);
+                return;
+              }
+              const rep = {
+                key: track(constant ? "" : `s${stampDay(P[r.a][t].day)}`, t),
+                title,
+                ...typeOf([...new Set(pattern.map(d => ((d - 1 + sh + 7) % 7) + 1))].sort()),
+                start: p.start,
+                end: p.end,
+                first: constant && !ex.odd ? s0 + sh : p.day,
+                until: P[r.b][t].day,
+                odd: {} /* days that differ from the rule: { "2027-01-05": { gone } or { title, day, start, end } } */,
+              };
+              if (on) {
+                const far = rule.until === null ? !rule.count || rule.count > 40000 : rule.until > hi + 36525 * DAY,
+                  tail = far ? { over: true } : expand(rule, w0, hi, Infinity);
+                rep.until = tail.over ? null : dayNo(tail.last) + sh; /* more than a century is as good as no end */
+              }
+              const has = n => n >= rep.first && (rep.until === null || n <= rep.until) && daysOf(rep).includes(dow(n));
+              if (rep.until !== null && rep.until < from) return;
+              rep.from = Math.max(rep.first, from);
+              while (!has(rep.from)) rep.from++;
+              const put = (w, x) => {
+                const n = dayNo(w) + sh;
+                if (!has(n) || n < rep.from) return false;
+                rep.odd[D.fromNum(n)] = { key: track(keyOf(w), t), ...x };
+                return true;
+              };
+              const as = (q, e) => ({
+                title: name(e),
+                day: D.fromNum(q.day),
+                start: q.start,
+                end: q.end,
+                ...(e.state ? { [e.state]: true } : {}),
+              });
+              for (const i of r.off) put(list[i], P[i][t] ? as(P[i][t], m) : { gone: true });
+              for (const [w, x] of except) {
+                if (norm(m, dayNo(w) * DAY + tod) !== w) continue;
+                if (x.gone) put(w, { gone: true });
+                else if (x.done) put(w, { ...as({ ...p, day: dayNo(w) + sh }, m), done: true });
+                else {
+                  const q = parts(x.e, x.e.w)[t];
+                  if (put(w, q ? as(q, x.e) : { gone: true })) x.put.add(t);
+                }
+              }
+              rep.first = D.fromNum(rep.first);
+              rep.from = D.fromNum(rep.from);
+              rep.until = rep.until === null ? null : D.fromNum(rep.until);
+              for (const [k, d] of Object.entries(rep.odd))
+                if (!d.gone && !d.done && !d.sent && d.day === k && d.start === p.start && d.end === p.end)
+                  if (d.title === title) delete rep.odd[k];
+              ev.repeats.push(rep);
+            });
+          }
+        }
+        for (const w of [...new Set(extra)]) if (!plain.has(norm(m, w)) && w <= hi) single(w);
+      }
+      /* Changed days that belong to nothing above: the rest of the series is not in the file, or lies in the past */
+      const last = ev.to ? D.num(ev.to) : Infinity;
+      for (const x of except.values())
+        if (x.e)
+          parts(x.e, x.e.w).forEach((p, t) => {
+            if (x.put.has(t) || p.day > last) return;
+            const n = ev.blocks.length;
+            block(p, track(keyOf(x.w), t), x.e);
+            if (ev.partial && ev.blocks.length > n) ev.blocks[n].orig = D.fromNum(dayNo(wallHere(m, x.w)) + t);
+          });
+
+      const seen = new Set();
+      ev.blocks = ev.blocks.filter(b => !seen.has(b.key) && seen.add(b.key));
+      ev.blocks.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.start - b.start));
+      for (const e of moved) for (const n of e.notes) notes.add(n);
+      if (m.lost) notes.add("zone");
+      ev.notes = [...notes];
+      ev.lost = m.lost || "";
+      ev.allDay = !!m.date;
+      const size = ev.blocks.length + sum(ev.repeats, r => 1 + Object.keys(r.odd).length);
+      if (!size && !ev.gone.length)
+        return skip(title, o.past ? "It has no days left" : "It was before today, or has no days left");
+      if (total + size > LIMIT.add) return skip(title, "The file holds more than can be added in one go");
+      total += size;
+      return ev;
+    }
+
+    /* ---- the same event can be in a file more than once ---- */
+    const groups = new Map();
+    for (const raw of cal.events) {
+      const id = raw.UID ? words(raw.UID.v, LIMIT.line) : "";
+      raw.id = shortId(id || "x-" + hash([raw.SUMMARY, raw.DTSTART, raw.RRULE].map(x => (x ? x.v : "")).join("|")));
+      if (!groups.has(raw.id)) groups.set(raw.id, new Map());
+      const g = groups.get(raw.id),
+        k = raw["RECURRENCE-ID"] ? raw["RECURRENCE-ID"].v.trim() : "";
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(raw);
+    }
+    const age = r => [+(r.SEQUENCE ? r.SEQUENCE.v : 0) || 0, (r["LAST-MODIFIED"] || r.DTSTAMP || { v: "" }).v];
+    const newer = (a, b) => {
+      const [x, y] = [age(a), age(b)];
+      return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0);
+    };
+    let i = 0;
+    for (const [uid, g] of groups) {
+      const sets = [[]];
+      for (const [k, l] of g) {
+        l.sort(newer);
+        const top = l[l.length - 1],
+          equal = l.filter(r => !newer(r, top)),
+          starts = new Map(equal.map(r => [r.DTSTART ? r.DTSTART.v : "", r]));
+        /* Some programs give every event the same id. Those are different events, and are kept apart by their start. */
+        if (!k && g.size === 1 && starts.size > 1) {
+          sets.length = 0;
+          for (const [s, r] of starts) sets.push([shortId(`${uid}~${s}`), r]);
+        } else {
+          sets[0].push(top);
+          if (l.length > 1)
+            skip(words((top.SUMMARY || { v: "" }).v), "An older copy of it is in the same file", l.length - 1);
+        }
+      }
+      for (const s of sets) {
+        const apart = typeof s[0] === "string";
+        const ev = series(apart ? s[0] : uid, apart ? s.slice(1) : s);
+        if (ev) out.events.push(ev);
+        yield ++i / groups.size;
+      }
+      if (work > LIMIT.work) {
+        skip("", "The file holds more than can be read in one go", groups.size - i);
+        break;
+      }
+    }
+    if (cal.todos) skip("", "A to-do, not an event", cal.todos);
+    if (cal.lost) skip("", "The file holds more than can be read in one go", cal.lost);
+    return out;
+  }
+
+  function* reading(text, o) {
+    if (text.length > LIMIT.bytes) return { error: "This file is too big to read safely, so nothing was changed." };
+    const it = scan(text);
+    let x = it.next();
+    for (; !x.done; x = it.next()) yield x.value / 2;
+    if (!x.value.found) return { error: "This is not a calendar file, so nothing was changed." };
+    const b = build(x.value, o);
+    let y = b.next();
+    for (; !y.done; y = b.next()) yield 0.5 + y.value / 2;
+    return y.value;
+  }
+  /* All at once: for the checks, and for small files */
+  function read(text, o) {
+    const it = reading(text, o);
+    for (;;) {
+      const x = it.next();
+      if (x.done) return x.value;
+    }
+  }
+  /* In short turns, so the page goes on answering however big the file is. tell(0..1) may return false to stop. */
+  const readSlowly = (text, o, tell) =>
+    new Promise((ok, no) => {
+      const it = reading(text, o);
+      const turn = () => {
+        try {
+          const end = performance.now() + 12;
+          for (;;) {
+            const x = it.next();
+            if (x.done) return ok(x.value);
+            if (performance.now() > end) {
+              if (tell(x.value) === false) return ok(null);
+              setTimeout(turn, 0);
+              return;
+            }
+          }
+        } catch (e) {
+          no(e);
+        }
+      };
+      turn();
+    });
+
+  /* ---------------- writing ---------------- */
+  const esc = s =>
+    String(s)
+      .replace(/\\/g, "\\\\")
+      .replace(/\r\n?|\n/g, "\\n")
+      .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")
+      .replace(/([;,])/g, "\\$1");
+  /* No line may be longer than 75 bytes, and no letter may be cut in two */
+  const fold = line => {
+    let out = "",
+      n = 0;
+    for (const c of line) {
+      const u = c.codePointAt(0),
+        size = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
+      if (n + size > 75) {
+        out += "\r\n ";
+        n = 1;
+      }
+      out += c;
+      n += size;
+    }
+    return out;
+  };
+  const offText = ms => {
+    const s = Math.round(Math.abs(ms) / 1000),
+      x = p2(Math.floor(s / 3600)) + p2(Math.floor(s / 60) % 60) + (s % 60 ? p2(s % 60) : "");
+    return (ms < 0 ? "-" : "+") + x;
+  };
+  /* The clock changes of a time zone, for calendars that do not know its name */
+  function zoneLines(z, y1, y2) {
+    const list = [];
+    for (let n = numOf(y1 - 1, 1, 1), end = numOf(y2 + 1, 1, 1); n < end; n++) {
+      const a = z.off(n * DAY),
+        b = z.off((n + 1) * DAY);
+      if (a === b) continue;
+      let lo = n * DAY,
+        hi = lo + DAY;
+      while (hi - lo > 1000) {
+        const mid = Math.floor((lo + hi) / 2000) * 1000;
+        if (z.off(mid) === a) lo = mid;
+        else hi = mid;
+      }
+      const w = hi + a,
+        [y, m, d] = ymd(dayNo(w));
+      list.push({
+        w,
+        a,
+        b,
+        y,
+        m,
+        tod: w % DAY,
+        dow: dow(dayNo(w)),
+        nth: Math.ceil(d / 7),
+        end: d + 7 > monthLen(y, m),
+      });
+    }
+    const out = ["BEGIN:VTIMEZONE", `TZID:${z.name}`];
+    const sub = (x, rule) =>
+      out.push(
+        ...(x.b >= x.a && x.b !== x.a ? ["BEGIN:DAYLIGHT"] : ["BEGIN:STANDARD"]),
+        `DTSTART:${stamp(x.w)}`,
+        `TZOFFSETFROM:${offText(x.a)}`,
+        `TZOFFSETTO:${offText(x.b)}`,
+        ...(rule ? [rule] : []),
+        x.b > x.a ? "END:DAYLIGHT" : "END:STANDARD",
+      );
+    const kinds = new Map();
+    for (const x of list) {
+      const k = [x.a, x.b, x.m, x.tod, x.dow].join();
+      if (!kinds.has(k)) kinds.set(k, []);
+      kinds.get(k).push(x);
+    }
+    const years = y2 - y1 + 2,
+      yearly = [...kinds.values()].every(
+        l => l.length === years && (l.every(x => x.end) || l.every(x => x.nth === l[0].nth)),
+      );
+    if (!list.length) {
+      const a = z.off(numOf(y1, 1, 1) * DAY);
+      sub({ w: 0, a, b: a });
+    } else if (yearly)
+      for (const l of kinds.values())
+        sub(
+          l[0],
+          `RRULE:FREQ=YEARLY;BYMONTH=${l[0].m};BYDAY=${l.every(x => x.end) ? -1 : l[0].nth}${DAYS[l[0].dow - 1]}`,
+        );
+    else for (const x of list) sub(x);
+    out.push("END:VTIMEZONE");
+    return out;
+  }
+  const isOwn = ics => !!ics && ics.endsWith(OWN);
+  /* s: the planner's state. o: { from, to: days or null, theirs: also what came from another calendar, zone, now }
+     Times carry the name and the rules of the time zone here. A time without a zone would be read as UTC, or as the
+     reader's own clock, by some calendars, and then show the wrong hour. */
+  function write(s, o) {
+    const z = (o.zone && intlZone(o.zone)) || home(),
+      tz = z.name ? `;TZID=${z.name}` : "",
+      lines = [],
+      got = { blocks: 0, repeats: 0, theirs: 0 };
+    let y1 = Infinity,
+      y2 = 0;
+    const at = (k, min) => {
+      const y = +k.slice(0, 4);
+      y1 = Math.min(y1, y);
+      y2 = Math.max(y2, y);
+      return stamp(D.num(k) * DAY + min * MIN);
+    };
+    const uidOf = x => (isOwn(x.ics) ? x.ics : x.id + OWN),
+      wanted = x => o.theirs || !x.ics || isOwn(splitId(x.ics)[0]),
+      inside = k => (!o.from || k >= o.from) && (!o.to || k <= o.to);
+    const taken = new Set();
+    const event = (uid, b, more = []) =>
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${esc(uid)}`,
+        `DTSTAMP:${stamp(o.now).slice(0, 13)}${p2(Math.floor(o.now / 1000) % 60)}Z`,
+        `DTSTART${tz}:${at(b.day, b.start)}`,
+        `DTEND${tz}:${at(b.day, b.end)}`,
+        `SUMMARY:${esc(b.title)}`,
+        `SEQUENCE:${s.rev || 0}`,
+        ...(b.done || b.sent ? [`X-YEARLIGHT-STATE:${b.done ? "DONE" : "SENT"}`] : []),
+        ...more,
+        "END:VEVENT",
+      );
+    const own = new Map(),
+      alone = [];
+    for (const b of Object.values(s.blocks)) {
+      const r = b.rid && s.repeats[b.rid],
+        k = b.id.slice(b.id.indexOf("@") + 1);
+      if (r && D.valid(k) && repeatHits(r, k)) {
+        if (!own.has(r.id)) own.set(r.id, new Map());
+        own.get(r.id).set(k, b);
+      } else if (!b.gone) alone.push(b);
+    }
+    /* Two pieces of one series may carry the same id. The later one keeps it. */
+    for (const r of Object.values(s.repeats).sort((x, y) => (x.from > y.from ? -1 : 1))) {
+      if (!wanted(r)) {
+        got.theirs++;
+        continue;
+      }
+      const days = own.get(r.id) || new Map(),
+        cut = !!o.to; /* with an end chosen, only that stretch of the repeat is written */
+      let a = cut && o.from && o.from > r.from ? o.from : r.from,
+        b = cut && (!r.until || o.to < r.until) ? o.to : r.until || null;
+      if (!cut && o.from && r.until && r.until < o.from) {
+        for (const x of days.values()) if (!x.gone && inside(x.day)) alone.push(x);
+        continue;
+      }
+      for (const [k, x] of days) if ((k < a || (b && k > b)) && !x.gone && inside(x.day)) alone.push(x);
+      for (let i = 0; i < 7 && !repeatHits(r, a); i++) a = D.add(a, 1);
+      if (!repeatHits(r, a) || (b && a > b)) continue;
+      const clipped = cut && (a !== r.from || b !== (r.until || null)),
+        mine = uidOf(r),
+        uid = clipped ? `${r.id}~${a}~${b}${OWN}` : taken.has(mine) ? r.id + OWN : mine,
+        list = daysOf(r);
+      taken.add(uid);
+      if (b) y2 = Math.max(y2, +b.slice(0, 4));
+      const rule =
+        (list.length === 7 ? "FREQ=DAILY" : `FREQ=WEEKLY;BYDAY=${list.map(d => DAYS[d - 1]).join()}`) +
+        (b ? `;UNTIL=${z.name ? stamp(z.utc(D.num(b) * DAY + 1439 * MIN)) + "Z" : at(b, 1439)}` : "");
+      if (!b) y2 = Math.max(y2, +a.slice(0, 4) + 10, new Date(o.now).getUTCFullYear() + 10);
+      const inRun = [...days].filter(([k]) => k >= a && (!b || k <= b)).sort((x, y) => (x[0] < y[0] ? -1 : 1)),
+        asRule = (k, x) => x.day === k && x.start === r.start && x.end === r.end && x.title === r.title && !x.sent;
+      const gone = inRun.filter(([, x]) => x.gone).map(([k]) => at(k, r.start)),
+        done = inRun.filter(([k, x]) => !x.gone && x.done && asRule(k, x)).map(([k]) => k.replace(/-/g, ""));
+      event(uid, { ...r, day: a }, [
+        `RRULE:${rule}`,
+        ...(gone.length ? [`EXDATE${tz}:${gone.join()}`] : []),
+        ...(done.length ? [`X-YEARLIGHT-DONE:${done.join()}`] : []),
+        ...(clipped ? [`X-YEARLIGHT-PART:${esc(mine)}`] : []),
+      ]);
+      got.repeats++;
+      for (const [k, x] of inRun) if (!x.gone && !asRule(k, x)) event(uid, x, [`RECURRENCE-ID${tz}:${at(k, r.start)}`]);
+    }
+    for (const b of alone) {
+      if (!inside(b.day)) continue;
+      if (!wanted(b)) {
+        got.theirs++;
+        continue;
+      }
+      let uid = uidOf(b);
+      if (taken.has(uid)) uid = b.id + OWN;
+      taken.add(uid);
+      event(uid, b);
+      got.blocks++;
+    }
+    const zone = z.name && y2 ? zoneLines(z, y1, Math.min(y2, y1 + 60)) : [];
+    const head = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${PRODID}`, "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+    const text =
+      [
+        ...head,
+        "X-WR-CALNAME:Yearlight",
+        ...(z.name ? [`X-WR-TIMEZONE:${z.name}`] : []),
+        ...zone,
+        ...lines,
+        "END:VCALENDAR",
+      ]
+        .map(fold)
+        .join("\r\n") + "\r\n";
+    return { text, ...got };
+  }
+  return { read, readSlowly, decode, write, LIMIT, OWN, idOf, splitId, daysOf, fold };
+})();
 /* ==================================================================
    UI: rendering, routing, toasts, menus, dialogs
    ================================================================== */
@@ -17563,7 +18824,6 @@ Pages.goals = {
       h("button", { class: "btn primary" }, "Add goal"),
     );
     return [
-<<<<<<< HEAD
       h(
         "div",
         { class: "head", key: "head" },
@@ -17576,10 +18836,7 @@ Pages.goals = {
           ib("right", `Goals of ${y + 1}`, () => to(y + 1), "solid", { disabled: y >= hi }),
         ),
       ),
-=======
-      h("div", { class: "head", key: "head" }, h("h1", { class: "title", tabindex: -1 }, "What you want from 2027")),
-      sameTimeLine("goals"),
->>>>>>> wt/compare
+      y === D.parts(D.today())[0] && sameTimeLine("goals"),
       h(
         "div",
         { class: "g-grid" + (all.length ? "" : " one"), key: "grid" },
@@ -20529,10 +21786,662 @@ const NewYear = (() => {
 /* ==================================================================
    CALENDAR FILES: the import preview and the export choices
    ================================================================== */
-const CalendarFiles = {
-  /* The part of Settings about calendar files, or null */
-  card: () => null,
-};
+const CalendarFiles = (() => {
+  /* Everything here that came from a calendar file, under the event it came from */
+  const known = memo(() => {
+    const m = new Map(),
+      at = ics => {
+        const [uid, key] = Ics.splitId(ics);
+        if (!m.has(uid)) m.set(uid, { reps: [], blks: new Map() });
+        return [m.get(uid), key];
+      };
+    for (const r of Object.values(S().repeats))
+      if (r.ics) {
+        const [x, key] = at(r.ics);
+        x.reps.push({ key, r });
+      }
+    for (const b of Object.values(S().blocks))
+      if (b.ics) {
+        const [x, key] = at(b.ics);
+        x.blks.set(key, b);
+      }
+    return m;
+  });
+  /* The same for one event. A file this planner wrote names its own blocks and repeats, which are found by their id. */
+  const find = uid => {
+    const m = known().get(uid) || { reps: [], blks: new Map() },
+      id = uid.endsWith(Ics.OWN) ? uid.slice(0, -Ics.OWN.length) : "",
+      r = id && S().repeats[id],
+      b = id && S().blocks[id];
+    return {
+      reps: r && r.ics !== uid ? m.reps.concat({ key: "", r }) : m.reps,
+      blks: b && b.ics !== uid ? new Map([...m.blks, ["", b]]) : m.blks,
+    };
+  };
+  const live = b => !!(b.rid && S().repeats[b.rid]);
+  const lastHit = r => {
+    if (!r.until) return null;
+    let k = r.until;
+    for (let i = 0; i < 6 && !Parser.matches(r, k); i++) k = D.add(k, -1);
+    return k;
+  };
+  const firstHit = r => {
+    let k = r.from;
+    for (let i = 0; i < 6 && !Parser.matches(r, k); i++) k = D.add(k, 1);
+    return k;
+  };
+  const dayName = k =>
+    `${D.dd(k)}, ${D.short(k)}${k.slice(0, 4) === D.today().slice(0, 4) ? "" : ", " + k.slice(0, 4)}`;
+  const blockText = b => `${dayName(b.day)}, ${D.span(b.start, b.end)}`;
+  const repText = r =>
+    `${repeatText(r)}, ${D.span(r.start, r.end)}, from ${dayName(r.from)}${r.until ? ` to ${dayName(lastHit(r))}` : ""}`;
+
+  let serial = 0;
+  const newId = () => uid() + (serial++).toString(36); /* thousands may be made in one instant */
+
+  /* What importing one event would do here: { state, ops, was }. Nothing is changed yet.
+     The file decides about names, days and hours. A tick given here is never taken away, and days before ev.from stay. */
+  function plan(ev) {
+    const ops = [],
+      set = (kind, id, v) => ops.push([kind, id, v]);
+    let uid = ev.uid,
+      have = find(uid),
+      was = "",
+      inside = false;
+    if (ev.part && ev.repeats[0]) {
+      /* Only a stretch of a series was written. If the whole series is still here, the stretch belongs to it. */
+      const x = find(ev.part),
+        a = ev.repeats[0],
+        whole = x.reps.find(({ r }) => r.from <= a.from && (!r.until || lastHit(r) >= lastHit(a)));
+      if (whole) {
+        uid = ev.part;
+        have = { reps: [whole], blks: x.blks };
+        inside = true;
+      }
+    }
+    const found = have.reps.length + have.blks.size > 0,
+      seen = new Set(),
+      keys = new Set();
+    const mark = key => Ics.idOf(uid, key);
+    const daysAfter = (rid, k) =>
+      Object.values(S().blocks).filter(b => b.rid === rid && b.id.slice(b.id.indexOf("@") + 1) >= k);
+    const stop = (r, k) => {
+      for (const b of daysAfter(r.id, k)) if (!b.done) set("blocks", b.id);
+      if (r.from >= k) set("repeats", r.id);
+      else set("repeats", r.id, { ...r, until: D.add(k, -1) });
+    };
+
+    for (const rep of ev.repeats) {
+      const rule = { title: rep.title, type: rep.type, start: rep.start, end: rep.end };
+      if (rep.type === "days") rule.days = rep.days;
+      const same = have.reps.filter(x => x.key === rep.key).sort((a, b) => (a.r.from > b.r.from ? -1 : 1)),
+        old = same.length ? same[0].r : null,
+        make = () => {
+          const id = newId();
+          set("repeats", id, {
+            id,
+            ...rule,
+            from: rep.from,
+            ...(rep.until ? { until: rep.until } : {}),
+            ics: mark(rep.key),
+          });
+          return id;
+        };
+      for (const x of same) seen.add(x.r);
+      let id = old && old.id,
+        fresh = !old;
+      const kept = new Set();
+      if (!old) id = make();
+      else {
+        const like =
+          old.title === rep.title &&
+          old.start === rep.start &&
+          old.end === rep.end &&
+          Ics.daysOf(old).join() === Ics.daysOf(rep).join();
+        if (!like) {
+          was = was || repText(old);
+          if (inside || old.from >= rep.from) {
+            const { days, ...rest } = old;
+            set("repeats", id, {
+              ...rest,
+              ...rule,
+              ...(inside ? {} : { from: rep.from, until: rep.until || undefined }),
+            });
+          } else {
+            /* The days so far stay as they were, and the new hours begin with this import */
+            for (const b of daysAfter(old.id, rep.from))
+              if (b.done || (b.gone && !b.ics)) kept.add(b.id.slice(b.id.indexOf("@") + 1));
+            stop(old, rep.from);
+            id = make();
+            fresh = true;
+          }
+        } else if (!inside) {
+          const a = firstHit(old),
+            from = rep.first > a || a > rep.from ? rep.from : old.from;
+          if (from !== old.from || lastHit(old) !== lastHit(rep)) {
+            was = was || repText(old);
+            if (rep.until) for (const b of daysAfter(id, D.add(rep.until, 1))) if (!b.done) set("blocks", b.id);
+            set("repeats", id, { ...old, from, until: rep.until || undefined });
+          }
+        }
+      }
+      /* An earlier piece of the same series, from a change made here, ends where the series from the file begins */
+      if (!inside)
+        for (const { r } of same.slice(1))
+          if (!r.until || lastHit(r) >= rep.from) {
+            was = was || repText(r);
+            for (const b of daysAfter(r.id, rep.from)) if (b.done) kept.add(b.id.slice(b.id.indexOf("@") + 1));
+            stop(r, rep.from);
+          }
+      for (const k of kept)
+        if (Parser.matches(rep, k) && (!rep.until || k <= rep.until) && (fresh || !S().blocks[`${id}@${k}`]))
+          set("blocks", `${id}@${k}`, { ...rule, id: `${id}@${k}`, day: k, done: false, rid: id, gone: true });
+      const named = new Set();
+      for (const [k, d] of Object.entries(rep.odd)) {
+        named.add(d.key);
+        keys.add(d.key);
+        const bid = `${id}@${k}`,
+          cur = fresh ? null : S().blocks[bid];
+        if (kept.has(k) || (cur && cur.done) || (d.done && !fresh)) continue;
+        const b = {
+          id: bid,
+          title: d.title || rep.title,
+          day: d.day || k,
+          start: d.start ?? rep.start,
+          end: d.end ?? rep.end,
+          done: !!d.done,
+          rid: id,
+          ics: mark(d.key),
+        };
+        if (b.day !== k) b.orig = k;
+        if (d.gone) b.gone = true;
+        if (d.sent) b.sent = true;
+        if (cur && !!cur.gone === !!b.gone && (b.gone || alike(cur, b))) continue;
+        if (cur && !cur.gone) was = was || blockText(cur);
+        set("blocks", bid, b);
+      }
+      /* A day the file used to change, and now leaves to the rule again */
+      if (!fresh && !inside)
+        for (const b of daysAfter(id, rep.from))
+          if (b.ics && !b.done) {
+            const [base, key] = Ics.splitId(b.ics);
+            if (base === uid && !named.has(key)) set("blocks", b.id);
+          }
+    }
+
+    for (const b of ev.blocks) {
+      keys.add(b.key);
+      const old = have.blks.get(b.key),
+        { key, orig, ...x } = b;
+      if (old) {
+        if (!old.gone && alike(old, b)) continue;
+        if (!old.gone) was = was || blockText(old);
+        const { gone, ...n } = old;
+        Object.assign(n, { title: b.title, day: b.day, start: b.start, end: b.end });
+        if (live(n) && !n.orig && n.day !== old.id.slice(old.id.indexOf("@") + 1))
+          n.orig = old.id.slice(old.id.indexOf("@") + 1);
+        set("blocks", old.id, n);
+        continue;
+      }
+      /* It was made into a series here, so it stays one */
+      const turned = !b.key && !ev.repeats.length && have.reps.find(y => y.key === "");
+      if (turned) {
+        seen.add(turned.r);
+        continue;
+      }
+      const home = orig && have.reps.find(y => repeatHits(y.r, orig));
+      if (home) {
+        const id = `${home.r.id}@${orig}`,
+          cur = S().blocks[id];
+        if (cur && (cur.done || (!cur.gone && alike(cur, b)))) continue;
+        was = was || blockText(getBlock(id) || { ...home.r, day: orig });
+        set("blocks", id, {
+          ...x,
+          id,
+          done: false,
+          rid: home.r.id,
+          ics: mark(key),
+          ...(b.day !== orig ? { orig } : {}),
+        });
+        continue;
+      }
+      const id = newId();
+      set("blocks", id, { id, done: false, ...x, ics: mark(key) });
+    }
+
+    for (const g of ev.gone) {
+      const b = have.blks.get(g.key),
+        home = have.reps.find(y => repeatHits(y.r, g.day)),
+        cur = b || (home && getBlock(`${home.r.id}@${g.day}`));
+      if (!cur || cur.done || cur.gone) continue;
+      was = was || blockText(cur);
+      set("blocks", cur.id, live(cur) ? { ...cur, gone: true, ics: mark(g.key) } : undefined);
+    }
+    /* What an earlier import made and the file no longer has. A file with only some days of a series says nothing about the rest. */
+    if (!ev.partial && !inside) {
+      for (const { r } of have.reps)
+        if (!seen.has(r) && (!r.until || lastHit(r) >= ev.from)) {
+          was = was || repText(r);
+          stop(r, r.from > ev.from ? r.from : ev.from);
+        }
+      for (const [key, b] of have.blks)
+        if (!keys.has(key) && !live(b) && !b.done && !b.gone && b.day >= ev.from && (!ev.to || b.day <= ev.to)) {
+          was = was || blockText(b);
+          set("blocks", b.id);
+        }
+    }
+    const state = ops.length ? (!found ? "new" : ev.cancel ? "remove" : "change") : found ? "same" : "none";
+    return { state, ops, was };
+  }
+  const alike = (a, b) => a.title === b.title && a.day === b.day && a.start === b.start && a.end === b.end;
+
+  /* Everything in one step, so one undo takes it all back. What comes from the file passes the same check as any other file. */
+  function bring(events, label) {
+    const ops = events.flatMap(ev => plan(ev).ops),
+      raw = { blocks: {}, repeats: {} };
+    for (const [kind, id, v] of ops) if (v) raw[kind][id] = v;
+    const clean = sanitize({ ...blankState(), ...raw });
+    return act(label, t => {
+      for (const [kind, id, v] of ops) {
+        if (!v) t.del(kind, id);
+        else if (clean[kind][id]) t.set(kind, id, clean[kind][id]);
+      }
+    });
+  }
+
+  /* ---- the preview ---- */
+  const when = ev => {
+    const main = ev.repeats.filter(r => !r.key.endsWith("~2")),
+      l = ev.blocks.filter(b => !b.key.endsWith("~2"));
+    if (main.length) return cap(main.slice(0, 2).map(repText).join("; then ") + (main.length > 2 ? "; and so on" : ""));
+    if (!l.length) return ev.blocks.length ? blockText(ev.blocks[0]) : "";
+    if (l.length === 1) return ev.allDay ? dayName(l[0].day) : blockText(l[0]);
+    return `${l.length} days, the first ${blockText(l[0])}, the last ${dayName(l[l.length - 1].day)}`;
+  };
+  const NOTE = {
+    first: () => "It lasts several days. Only the first one is added.",
+    long: () => "It lasts longer than a day, so only its start is added, as 15 minutes.",
+    zero: () => "It has no length in the file, so it gets 15 minutes.",
+    split: () => "It goes past midnight, so it becomes two blocks, one on each day.",
+    shift: () => "The clocks change on other days there than here, so its hour here changes with them.",
+    window: ev => `Added up to ${dayName(ev.to)}. Import the file again later for more.`,
+    zone: ev => `Its time zone, “${ev.lost.slice(0, 60)}”, is not known here, so its hours are taken as written.`,
+  };
+  const GROUPS = [
+    ["change", "Changed since the last import"],
+    ["remove", "Cancelled, so they would be removed here"],
+    ["repeat", "Repeating"],
+    ["once", "Once"],
+    ["allday", "All day"],
+  ];
+  const kindOf = x => (x.state !== "new" ? x.state : x.ev.repeats.length ? "repeat" : x.ev.allDay ? "allday" : "once");
+
+  function preview(text, name) {
+    const off = new Set() /* what was unticked, also when the file is read again */,
+      shown = {};
+    let got = null,
+      items = [],
+      same = 0,
+      skipped = [],
+      part = 0,
+      err = "",
+      past = null,
+      turn = 0,
+      gen = -1;
+    const sort = () => {
+      /* again after any change, as another tab may have imported the same file */
+      gen = Store.gen;
+      const all = got.events.map(ev => ({ ev, ...plan(ev) })),
+        dead = all.filter(x => x.state === "none" || (x.state === "same" && x.ev.cancel));
+      items = all.filter(x => /^(new|change|remove)$/.test(x.state));
+      same = all.filter(x => x.state === "same" && !x.ev.cancel).length;
+      skipped = got.skipped.concat(
+        dead.length ? { why: "It was cancelled", n: dead.length, titles: dead.slice(0, 20).map(x => x.ev.title) } : [],
+      );
+    };
+    const load = () => {
+      const mine = ++turn;
+      got = null;
+      part = 0;
+      if (past === null)
+        past = /^PRODID[^\r\n]*yearlight/im.test(text.slice(0, 2000)); /* a file from here comes back whole */
+      const o = { today: D.today(), past, allDay: Math.min(1425, S().settings.wake) };
+      Ics.readSlowly(text, o, x => {
+        if (mine !== turn) return false;
+        if (x - part > 0.05) {
+          part = x;
+          s.draw();
+        }
+        return true;
+      })
+        .then(x => {
+          if (mine !== turn || !x) return;
+          if (x.error) err = x.error;
+          else {
+            got = x;
+            sort();
+          }
+          s.draw();
+        })
+        .catch(() => {
+          if (mine !== turn) return;
+          err = "Something in this file could not be read, so nothing was changed.";
+          s.draw();
+        });
+    };
+    const flip = (list, on) => {
+      for (const x of list) {
+        if (on) off.delete(x.ev.uid);
+        else off.add(x.ev.uid);
+      }
+      s.draw();
+    };
+    const box = (on, label, set) =>
+      h("input", { type: "checkbox", checked: on, "aria-label": label, onchange: e => set(e.currentTarget.checked) });
+    const row = x =>
+      h(
+        "li",
+        { key: x.ev.uid },
+        h(
+          "label",
+          { class: "row cal-row" },
+          box(!off.has(x.ev.uid), x.ev.title, on => flip([x], on)),
+          h(
+            "span",
+            { class: "cal-t" },
+            h("b", x.ev.title),
+            h("span", { class: "muted small num" }, when(x.ev)),
+            x.was && h("span", { class: "muted small num" }, `Here it is ${x.was}`),
+            x.state === "change" &&
+              !x.was &&
+              h("span", { class: "muted small" }, "Some of its days are new or different."),
+            x.ev.notes.filter(n => NOTE[n]).map(n => h("span", { class: "muted small", key: n }, NOTE[n](x.ev))),
+          ),
+        ),
+      );
+    const group = ([id, title]) => {
+      const list = items.filter(x => kindOf(x) === id),
+        max = shown[id] || 60;
+      if (!list.length) return null;
+      return h(
+        "section",
+        { key: id, "aria-label": title },
+        h(
+          "label",
+          { class: "row cal-row" },
+          box(
+            list.every(x => !off.has(x.ev.uid)),
+            `All in ${title}`,
+            on => flip(list, on),
+          ),
+          h("h3", `${title}, ${list.length}`),
+        ),
+        id === "allday" &&
+          h(
+            "p",
+            { class: "muted small" },
+            `The planner has no all-day blocks, so each becomes 15 minutes at ${D.time(Math.min(1425, S().settings.wake))}, when you wake up.`,
+          ),
+        h("ul", { class: "cal-l" }, list.slice(0, max).map(row)),
+        list.length > max &&
+          h(
+            "button",
+            {
+              class: "btn sm",
+              onclick: () => {
+                shown[id] = max + 200;
+                s.draw();
+              },
+            },
+            `Show more, ${list.length - max} left`,
+          ),
+      );
+    };
+    const done = me => {
+      const on = items.filter(x => !off.has(x.ev.uid)),
+        n = k => on.filter(x => x.state === k).length,
+        said = listText(
+          [
+            n("new") && `added ${n("new")}`,
+            n("change") && `changed ${n("change")}`,
+            n("remove") && `removed ${n("remove")}`,
+          ].filter(Boolean),
+        ),
+        x = bring(
+          on.map(y => y.ev),
+          `Imported ${plural(on.length, "event")}`,
+        );
+      me.close();
+      toast(x ? `${cap(said)} from the calendar file` : "Nothing had to change", { undo: x || undefined });
+    };
+    const body = me => {
+      if (err) return h("p", { class: "err", role: "alert" }, err);
+      if (!got) return h("p", { class: "muted num", role: "status" }, `Reading the file, ${Math.round(part * 100)}%`);
+      if (gen !== Store.gen) sort();
+      const n = items.filter(x => !off.has(x.ev.uid)).length;
+      return h(
+        "div",
+        { class: "stack", style: "gap:16px" },
+        h(
+          "p",
+          { class: "muted", style: "text-wrap:pretty" },
+          `${name ? name + ". " : ""}${got.name && !got.ours ? `The calendar is called ${got.name}. ` : ""}Names and hours are brought in${got.zone ? `, shown on the clock of ${got.zone.replace(/_/g, " ")}` : ""}. Places, notes, guests and alarms stay in the file.`,
+        ),
+        pref(
+          "Also add what is over",
+          toggle("Also add what is over", past, v => {
+            past = v;
+            load();
+            s.draw();
+          }),
+          got.ours
+            ? "Days before today, with their ticks."
+            : "Days before today, up to 5 years back for repeats. Single blocks are ticked as done.",
+        ),
+        same > 0 &&
+          h("p", { class: "num" }, `${plural(same, "event")} ${same === 1 ? "is" : "are"} already here and unchanged.`),
+        !items.length && h("p", same ? "There is nothing new to add." : "There is nothing to add from this file."),
+        GROUPS.map(group),
+        skipped.length > 0 &&
+          h(
+            "details",
+            { key: "skip", open: !items.length || null },
+            h("summary", `Left out, ${sum(skipped, x => x.n)}`),
+            h(
+              "ul",
+              { class: "cal-l" },
+              skipped.map(x =>
+                h(
+                  "li",
+                  { key: x.why },
+                  h("b", { class: "num" }, `${x.why}: ${x.n}`),
+                  x.titles.length > 0 &&
+                    h(
+                      "p",
+                      { class: "muted small" },
+                      x.titles.join(", ") + (x.n > x.titles.length ? `, and ${x.n - x.titles.length} more` : ""),
+                    ),
+                ),
+              ),
+            ),
+          ),
+        h(
+          "div",
+          { class: "row" },
+          h("span", { class: "sp" }),
+          h("button", { class: "btn quiet", onclick: () => me.close() }, "Cancel"),
+          h(
+            "button",
+            { class: "btn primary num", disabled: !n, onclick: () => done(me) },
+            n ? `Import ${plural(n, "event")}` : "Import",
+          ),
+        ),
+      );
+    };
+    const s = sheet("Import from a calendar", body, { wide: true, closed: () => turn++ });
+    load();
+    return s;
+  }
+
+  let bad = "";
+  function pickFile(e) {
+    const el = e.currentTarget,
+      f = el.files[0];
+    if (!f) return;
+    const fail = text => {
+      bad = text;
+      render();
+      say(text);
+    };
+    bad = "";
+    if (f.size > Ics.LIMIT.bytes) fail("This file is too big to read safely, so nothing was changed.");
+    else {
+      const r = new FileReader();
+      r.onload = () => {
+        let text;
+        try {
+          text = Ics.decode(r.result);
+        } catch (x) {
+          fail("This file could not be read, so nothing was changed.");
+          return;
+        }
+        preview(text, f.name);
+        render();
+      };
+      r.onerror = () => fail("The browser could not read that file, so nothing was changed.");
+      r.readAsArrayBuffer(f);
+    }
+    el.value = "";
+  }
+
+  /* ---- writing a file ---- */
+  function exportSheet() {
+    const f = { what: "next", from: D.today(), to: D.add(D.today(), 30), theirs: false };
+    let last = "",
+      out = null;
+    const make = () => {
+      const o = {
+        from: f.what === "all" ? null : f.what === "next" ? D.today() : f.from,
+        to: f.what === "range" ? f.to : null,
+        theirs: f.theirs,
+        now: Clock.ms(),
+      };
+      const k = JSON.stringify([o.from, o.to, o.theirs, Store.gen]);
+      if (k !== last) out = Ics.write(S(), o);
+      last = k;
+      return out;
+    };
+    const date = (key, label) =>
+      h(
+        "label",
+        { class: "lab" },
+        label,
+        h("input", {
+          class: "field",
+          type: "date",
+          required: true,
+          value: f[key],
+          onchange: e => {
+            if (!D.valid(e.currentTarget.value)) return;
+            f[key] = e.currentTarget.value;
+            if (f.to < f.from) f[key === "from" ? "to" : "from"] = f[key];
+            s.draw();
+          },
+        }),
+      );
+    const s = sheet("Export to a calendar", me => {
+      const x = make(),
+        n = x.blocks + x.repeats;
+      return h(
+        "div",
+        { class: "stack", style: "gap:16px" },
+        seg(
+          "Which days",
+          f.what,
+          [
+            ["next", "From today on"],
+            ["all", "Everything"],
+            ["range", "Choose days"],
+          ],
+          v => {
+            f.what = v;
+            me.draw();
+          },
+        ),
+        f.what === "range" && h("div", { class: "grid2" }, date("from", "From"), date("to", "To")),
+        (x.theirs > 0 || f.theirs) &&
+          pref(
+            "Also what came from a calendar",
+            toggle("Also what came from a calendar", f.theirs, v => {
+              f.theirs = v;
+              me.draw();
+            }),
+            "If you add the file to the calendar it came from, those events will be there twice.",
+          ),
+        h(
+          "p",
+          { class: "num", role: "status" },
+          n
+            ? `${listText([x.blocks && plural(x.blocks, "single block"), x.repeats && plural(x.repeats, "repeat")].filter(Boolean))} will be in the file.`
+            : "There is nothing to write for these days.",
+        ),
+        h(
+          "p",
+          { class: "muted small", style: "text-wrap:pretty" },
+          "Only blocks are written. Habits, goals, workouts and your journal are not. The hours carry your time zone, so other calendars show them right.",
+        ),
+        h(
+          "div",
+          { class: "row" },
+          h("span", { class: "sp" }),
+          h("button", { class: "btn quiet", onclick: () => me.close() }, "Cancel"),
+          h(
+            "button",
+            {
+              class: "btn primary",
+              disabled: !n,
+              "data-focus": true,
+              onclick: () => {
+                download(`yearlight-calendar-${D.today()}.ics`, make().text, "text/calendar");
+                me.close();
+                saved("Saved the calendar file to your downloads");
+              },
+            },
+            "Save the file",
+          ),
+        ),
+      );
+    });
+    return s;
+  }
+
+  /* The part of Settings about calendar files */
+  const card = () =>
+    h(
+      "section",
+      { class: "card glass", key: "ics", "aria-label": "Calendar files" },
+      h("div", { class: "card-h" }, h("h2", "Calendar files")),
+      h(
+        "p",
+        { class: "muted", style: "margin-bottom:12px;text-wrap:pretty" },
+        "Bring in events from Google Calendar, Outlook or Apple Calendar, or take your blocks there, with an .ics file. You see everything before it is added, and importing the same file again updates it.",
+      ),
+      h(
+        "div",
+        { class: "row wrap" },
+        h(
+          "label",
+          { class: "btn filebtn" },
+          icon("up2"),
+          "Import .ics",
+          h("input", { type: "file", accept: ".ics,.ical,text/calendar", class: "sr", onchange: pickFile }),
+        ),
+        h("button", { class: "btn", onclick: exportSheet }, icon("down2"), "Export .ics"),
+      ),
+      bad && h("p", { class: "err", role: "alert" }, bad),
+    );
+  return { card, plan, bring, preview, exportSheet };
+})();
 /* ==================================================================
    UPDATES: what the app says about new versions. The page itself never
    touches the network: it only asks the app, and the app asks GitHub.
@@ -25277,8 +27186,967 @@ Tests.add(({ T, group, at, mem }) => {
     });
   });
 });
-/* CHECKS: calendar files */
-Tests.add(() => {});
+/* CHECKS: calendar files. The samples are written by hand the way Google, Outlook and Apple write theirs. */
+Tests.add(({ T, group, at, reset }) => {
+  const file = (lines, prodid = "-//Test//EN") =>
+    ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${prodid}`, ...lines, "END:VCALENDAR", ""].join("\r\n");
+  const event = (...l) => ["BEGIN:VEVENT", ...l, "END:VEVENT"];
+  const NY = "America/New_York",
+    IN = "Asia/Kolkata",
+    DE = "Europe/Berlin";
+  const read = (text, zone = IN, o = {}) => Ics.read(text, { zone, today: D.today(), allDay: 420, past: false, ...o });
+  const bring = (text, zone, o) => {
+    const r = read(text, zone, o);
+    CalendarFiles.bring(r.events, "Imported");
+    return r;
+  };
+  const line = b =>
+    `${b.day.slice(5)} ${D.hhmm(b.start)}-${b.end === 1440 ? "24:00" : D.hhmm(b.end)}${b.done ? " done" : ""}`;
+  const seen = (a, b, title) =>
+    D.range(a, b)
+      .flatMap(k => blocksOn(k))
+      .filter(x => !title || x.title === title)
+      .map(line);
+  const everything = (a, b) =>
+    D.range(a, b).flatMap(k => blocksOn(k).map(x => `${line(x)} ${x.title}${x.sent ? " sent" : ""}`));
+  const states = (text, zone, o) => read(text, zone, o).events.map(e => CalendarFiles.plan(e).state);
+  const size = () => [Object.keys(S().blocks).length, Object.keys(S().repeats).length];
+  const start = (day = "2027-01-04") => {
+    at(day, "08:00");
+    reset();
+  };
+  const one = (...l) => file(event("UID:u1", "SUMMARY:X", ...l));
+
+  /* ---- samples ---- */
+  const GOOGLE = [
+    "BEGIN:VCALENDAR",
+    "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+    "VERSION:2.0",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "X-WR-CALNAME:Work",
+    "X-WR-TIMEZONE:America/New_York",
+    "BEGIN:VTIMEZONE",
+    "TZID:America/New_York",
+    "X-LIC-LOCATION:America/New_York",
+    "BEGIN:DAYLIGHT",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETTO:-0400",
+    "TZNAME:EDT",
+    "DTSTART:19700308T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+    "END:DAYLIGHT",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:-0400",
+    "TZOFFSETTO:-0500",
+    "TZNAME:EST",
+    "DTSTART:19701101T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "DTSTART;TZID=America/New_York:20270104T090000",
+    "DTEND;TZID=America/New_York:20270104T091500",
+    "RRULE:FREQ=WEEKLY;BYDAY=FR,MO,TH,TU,WE",
+    "EXDATE;TZID=America/New_York:20270118T090000",
+    "DTSTAMP:20261230T120000Z",
+    "UID:standup123@google.com",
+    "SEQUENCE:0",
+    "STATUS:CONFIRMED",
+    "SUMMARY:Stand-up\\, team A\\; daily",
+    "DESCRIPTION:Join: https://meet.google.com/abc\\nBring notes, and this line is lo",
+    " ng enough to be folded",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "SUMMARY:Not this name",
+    "TRIGGER:-P0DT0H10M0S",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART;TZID=America/New_York:20270107T110000",
+    "DTEND;TZID=America/New_York:20270107T111500",
+    "DTSTAMP:20261230T120000Z",
+    "UID:standup123@google.com",
+    "RECURRENCE-ID;TZID=America/New_York:20270106T090000",
+    "SUMMARY:Stand-up moved",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART:20270105T150000Z",
+    "DTEND:20270105T160000Z",
+    "UID:single1@google.com",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:20270110",
+    "DTEND;VALUE=DATE:20270113",
+    "UID:trip@google.com",
+    "SUMMARY:Trip",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  const OUTLOOK = [
+    "BEGIN:VCALENDAR",
+    "PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN",
+    "VERSION:2.0",
+    "METHOD:PUBLISH",
+    "X-MS-OLK-FORCEINSPECTOROPEN:TRUE",
+    "BEGIN:VTIMEZONE",
+    "TZID:W. Europe Standard Time",
+    "BEGIN:STANDARD",
+    "DTSTART:16011028T030000",
+    "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10",
+    "TZOFFSETFROM:+0200",
+    "TZOFFSETTO:+0100",
+    "END:STANDARD",
+    "BEGIN:DAYLIGHT",
+    "DTSTART:16010325T020000",
+    "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3",
+    "TZOFFSETFROM:+0100",
+    "TZOFFSETTO:+0200",
+    "END:DAYLIGHT",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "CLASS:PUBLIC",
+    'DTEND;TZID="W. Europe Standard Time":20270202T113000',
+    'DTSTART;TZID="W. Europe Standard Time":20270202T100000',
+    'EXDATE;TZID="W. Europe Standard Time":20270216T000000',
+    "PRIORITY:5",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=5;BYDAY=TU;WKST=MO",
+    "SEQUENCE:0",
+    "SUMMARY;LANGUAGE=de:Jour fixe",
+    "UID:040000008200E00074C5B7101A82E00800000000",
+    "X-MICROSOFT-CDO-BUSYSTATUS:BUSY",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    'DTSTART;TZID="W. Europe Standard Time":20270301T000000',
+    'DTEND;TZID="W. Europe Standard Time":20270302T000000',
+    "SUMMARY:Holiday",
+    "UID:040000008200E00074C5B7101A82E00800000001",
+    "X-MICROSOFT-CDO-ALLDAYEVENT:TRUE",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  const APPLE = [
+    "BEGIN:VCALENDAR",
+    "CALSCALE:GREGORIAN",
+    "PRODID:-//Apple Inc.//macOS 15.2//EN",
+    "VERSION:2.0",
+    "X-APPLE-CALENDAR-COLOR:#FF2968",
+    "BEGIN:VEVENT",
+    "CREATED:20261229T101010Z",
+    "DTEND;TZID=Asia/Kolkata:20270106T013000",
+    "DTSTAMP:20261229T101011Z",
+    "DTSTART;TZID=Asia/Kolkata:20270105T230000",
+    "LAST-MODIFIED:20261229T101010Z",
+    "SEQUENCE:1",
+    "SUMMARY:Night train 🚆",
+    "TRANSP:OPAQUE",
+    "UID:9B1D3F5E-1111-4222-8333-ABCDEFABCDEF",
+    "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:16040229",
+    "DTEND;VALUE=DATE:16040301",
+    "RRULE:FREQ=YEARLY",
+    "SUMMARY:Leap birthday",
+    "UID:birthday-1",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:19950310",
+    "RRULE:FREQ=YEARLY",
+    "SUMMARY:Birthday",
+    "UID:birthday-2",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\n");
+
+  group("Calendar files: Google, Outlook and Apple", () => {
+    start();
+    const g = bring(GOOGLE);
+    T("Google: the name of the calendar and its three events", [g.name, g.events.length, g.skipped], ["Work", 3, []]);
+    T(
+      "9:00 in New York is 19:30 in India in winter. One day is left out and one has moved",
+      seen("2027-01-04", "2027-01-08", "Stand-up, team A; daily").concat(
+        seen("2027-01-18", "2027-01-19", "Stand-up, team A; daily"),
+        seen("2027-01-04", "2027-01-09", "Stand-up moved"),
+      ),
+      [
+        "01-04 19:30-19:45",
+        "01-05 19:30-19:45",
+        "01-07 19:30-19:45",
+        "01-08 19:30-19:45",
+        "01-19 19:30-19:45",
+        "01-07 21:30-21:45",
+      ],
+    );
+    T(
+      "It moves to 18:30 when New York changes its clocks on March 14, and back after November 7",
+      [
+        ["2027-03-12", "2027-03-15"],
+        ["2027-11-05", "2027-11-08"],
+      ].flatMap(x => seen(...x, "Stand-up, team A; daily")),
+      ["03-12 19:30-19:45", "03-15 18:30-18:45", "11-05 18:30-18:45", "11-08 19:30-19:45"],
+    );
+    T(
+      "Up to the end of next year that is five real repeats, not hundreds of blocks",
+      Object.values(S().repeats).map(r => `${r.type} ${r.from} ${r.until}`),
+      [
+        "weekdays 2027-01-04 2027-03-12",
+        "weekdays 2027-03-15 2027-11-05",
+        "weekdays 2027-11-08 2028-03-10",
+        "weekdays 2028-03-13 2028-11-03",
+        "weekdays 2028-11-06 2028-12-29",
+      ],
+    );
+    T("A time in UTC", seen("2027-01-05", "2027-01-05", "Call"), ["01-05 20:30-21:30"]);
+    T(
+      "An all-day event is 15 minutes at the wake up time, on its first day only",
+      [seen("2027-01-08", "2027-01-15", "Trip"), g.events[2].notes],
+      [["01-10 07:00-07:15"], ["allday", "first"]],
+    );
+    Store.undo();
+    T("One undo takes the whole import back", size(), [0, 0]);
+
+    start();
+    bring(GOOGLE, NY);
+    T(
+      "In New York itself the stand-up is one endless repeat at 9:00",
+      [Object.values(S().repeats).map(r => `${r.type} ${r.from} ${r.until}`), seen("2031-07-01", "2031-07-01")],
+      [["weekdays 2027-01-04 undefined"], ["07-01 09:00-09:15"]],
+    );
+
+    start();
+    const o = bring(OUTLOOK);
+    T(
+      "Outlook: every second Tuesday, five times, without the day left out by its midnight, across the change on March 28",
+      seen("2027-02-01", "2027-04-30", "Jour fixe"),
+      ["02-02 14:30-16:00", "03-02 14:30-16:00", "03-16 14:30-16:00", "03-30 13:30-15:00"],
+    );
+    T(
+      "Outlook's all-day event stays on its day, although midnight in Berlin is 4:30 here",
+      [seen("2027-02-27", "2027-03-02", "Holiday"), o.events[1].allDay],
+      [["03-01 07:00-07:15"], true],
+    );
+
+    start();
+    const a = bring(APPLE);
+    T(
+      "Apple: an event past midnight becomes two blocks, and says so",
+      [seen("2027-01-05", "2027-01-06", "Night train 🚆"), a.events[0].notes],
+      [["01-05 23:00-24:00", "01-06 00:00-01:30"], ["split"]],
+    );
+    T(
+      "Birthdays from 1604 and 1995 come once a year, and February 29 only in leap years",
+      [seen("2027-01-04", "2029-12-31", "Leap birthday"), seen("2027-01-04", "2029-12-31", "Birthday")],
+      [["02-29 07:00-07:15"], ["03-10 07:00-07:15", "03-10 07:00-07:15"]],
+    );
+  });
+
+  group("Calendar files: time zones", () => {
+    const starts = (text, zone, o) =>
+      read(text, zone, { past: true, ...o }).events.flatMap(e => e.blocks.map(b => line(b)));
+    start();
+    const zoned = (id, t, more = []) =>
+      file([...more, ...event("UID:z", "SUMMARY:Z", `DTSTART;TZID=${id}:${t}`, "DURATION:PT1H")]);
+    T(
+      "A floating time is the same reading of the clock everywhere",
+      [IN, NY].map(z => starts(one("DTSTART:20270105T090000", "DTEND:20270105T100000"), z)[0]),
+      ["01-05 09:00-10:00", "01-05 09:00-10:00"],
+    );
+    T(
+      "Windows names, and names with a path in front",
+      [
+        "Eastern Standard Time",
+        "India Standard Time",
+        "/freeassociation.sourceforge.net/America/New_York",
+        '"tzone://Microsoft/Utc"',
+      ].map(id => starts(zoned(id, "20270105T090000"), "UTC")[0]),
+      ["01-05 14:00-15:00", "01-05 03:30-04:30", "01-05 14:00-15:00", "01-05 09:00-10:00"],
+    );
+    const custom = [
+      "BEGIN:VTIMEZONE",
+      "TZID:Office clock",
+      "BEGIN:STANDARD",
+      "DTSTART:16011104T020000",
+      "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11",
+      "TZOFFSETFROM:-0400",
+      "TZOFFSETTO:-0500",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010311T020000",
+      "RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3",
+      "TZOFFSETFROM:-0500",
+      "TZOFFSETTO:-0400",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+    ];
+    const both = t => [starts(zoned("Office clock", t, custom), "UTC")[0], starts(zoned(NY, t), "UTC")[0]];
+    T(
+      "A zone only the file describes gives the same hours as New York, around both changes",
+      ["20270314T013000", "20270314T033000", "20271107T003000", "20271107T013000", "20271107T023000", "20270701T120000"]
+        .map(both)
+        .map(([x, y]) => (x === y ? x : `${x} is not ${y}`)),
+      [
+        "03-14 06:30-07:30",
+        "03-14 07:30-08:30",
+        "11-07 04:30-05:30",
+        "11-07 05:30-06:30",
+        "11-07 07:30-08:30",
+        "07-01 16:00-17:00",
+      ],
+    );
+    const lost = read(zoned("Moon Base", "20270105T090000"), IN);
+    T(
+      "An unknown zone keeps the hour as written and says so",
+      [line(lost.events[0].blocks[0]), lost.events[0].notes, lost.events[0].lost],
+      ["01-05 09:00-10:00", ["zone"], "Moon Base"],
+    );
+    T(
+      "2:30 on the night it is skipped is read with the clock from before, so it is 3:30",
+      starts(zoned(NY, "20270314T023000"), NY),
+      ["03-14 03:30-04:30"],
+    );
+    start("2027-03-01");
+    bring(
+      file(event("UID:g", "SUMMARY:Early", `DTSTART;TZID=${NY}:20270301T023000`, "DURATION:PT30M", "RRULE:FREQ=DAILY")),
+      NY,
+    );
+    T(
+      "Daily at 2:30 is one repeat, with only the skipped night of each year different",
+      [size(), seen("2027-03-13", "2027-03-15")],
+      [
+        [2, 1],
+        ["03-13 02:30-03:00", "03-14 03:30-04:00", "03-15 02:30-03:00"],
+      ],
+    );
+    start("2027-03-01");
+    bring(
+      file(
+        event(
+          "UID:w",
+          "SUMMARY:W",
+          `DTSTART;TZID=${NY}:20270301T200000`,
+          "DURATION:PT1H",
+          "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+        ),
+      ),
+    );
+    T(
+      "Monday and Wednesday evening in New York is Tuesday and Thursday morning in India",
+      seen("2027-03-01", "2027-03-18"),
+      [
+        "03-02 06:30-07:30",
+        "03-04 06:30-07:30",
+        "03-09 06:30-07:30",
+        "03-11 06:30-07:30",
+        "03-16 05:30-06:30",
+        "03-18 05:30-06:30",
+      ],
+    );
+    start("2027-03-01");
+    bring(
+      file(event("UID:e", "SUMMARY:E", `DTSTART;TZID=${NY}:20270301T090000`, "DURATION:PT1H", "RRULE:FREQ=WEEKLY")),
+      DE,
+    );
+    T(
+      "New York from Berlin: an hour earlier only in the two weeks between the two changes, each year",
+      [
+        seen("2027-03-08", "2027-03-31"),
+        seen("2028-03-06", "2028-03-31"),
+        read(
+          file(event("UID:e", "SUMMARY:E", `DTSTART;TZID=${NY}:20270301T090000`, "DURATION:PT1H", "RRULE:FREQ=WEEKLY")),
+          DE,
+        ).events[0].notes,
+      ],
+      [
+        ["03-08 15:00-16:00", "03-15 14:00-15:00", "03-22 14:00-15:00", "03-29 15:00-16:00"],
+        ["03-06 15:00-16:00", "03-13 14:00-15:00", "03-20 14:00-15:00", "03-27 15:00-16:00"],
+        ["shift", "window"],
+      ],
+    );
+  });
+
+  group("Calendar files: repeat rules", () => {
+    const days = (dt, rule, a, b, ...more) => {
+      const r = read(one(`DTSTART:${dt}`, "DURATION:PT1H", `RRULE:${rule}`, ...more), IN);
+      if (!r.events.length) return r.skipped.map(x => x.why);
+      act("clear", t => {
+        t.set("blocks", {});
+        t.set("repeats", {});
+      });
+      CalendarFiles.bring(r.events, "x");
+      return D.range(a, b)
+        .flatMap(k => blocksOn(k))
+        .map(x => x.day.slice(5))
+        .join(" ");
+    };
+    start();
+    const y = (dt, rule, ...more) => days(dt, rule, "2027-01-04", "2027-12-31", ...more);
+    T(
+      "Daily with an end that includes its own day",
+      y("20270105T090000", "FREQ=DAILY;UNTIL=20270107T090000"),
+      "01-05 01-06 01-07",
+    );
+    T(
+      "An end one second earlier leaves that day out",
+      y("20270105T090000", "FREQ=DAILY;UNTIL=20270107T085959"),
+      "01-05 01-06",
+    );
+    T("A series that ends before it begins has no days", y("20270105T090000", "FREQ=DAILY;UNTIL=20270104T090000"), [
+      "It was before today, or has no days left",
+    ]);
+    T("Daily, counted from before today", y("20270101T090000", "FREQ=DAILY;COUNT=6"), "01-04 01-05 01-06");
+    T("Every third day", y("20270105T090000", "FREQ=DAILY;INTERVAL=3;COUNT=3"), "01-05 01-08 01-11");
+    T(
+      "Every second week, where the week begins matters",
+      ["MO", "SU"].map(w => y("20270105T090000", `FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=${w}`)),
+      ["01-05 01-10 01-19 01-24", "01-05 01-17 01-19 01-31"],
+    );
+    T(
+      "The 31st exists in seven months",
+      y("20270131T090000", "FREQ=MONTHLY"),
+      "01-31 03-31 05-31 07-31 08-31 10-31 12-31",
+    );
+    T("The last day of the month", y("20270131T090000", "FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3"), "01-31 02-28 03-31");
+    T("The third Thursday", y("20270121T090000", "FREQ=MONTHLY;BYDAY=3TH;COUNT=3"), "01-21 02-18 03-18");
+    T("The last Friday", y("20270129T090000", "FREQ=MONTHLY;BYDAY=-1FR;COUNT=3"), "01-29 02-26 03-26");
+    T(
+      "The last working day, as Outlook writes it",
+      y("20270129T090000", "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=4"),
+      "01-29 02-26 03-31 04-30",
+    );
+    T("Friday the 13th", y("20270813T090000", "FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13;COUNT=1"), "08-13");
+    T("The fourth Thursday of November", y("20271125T090000", "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH"), "11-25");
+    T("The 20th Monday of the year", y("20270517T090000", "FREQ=YEARLY;BYDAY=20MO"), "05-17");
+    T(
+      "A start the rule does not name still counts as the first",
+      y("20270105T090000", "FREQ=WEEKLY;BYDAY=WE;COUNT=3"),
+      "01-05 01-06 01-13",
+    );
+    T(
+      "Extra days and left-out days",
+      y("20270105T090000", "FREQ=WEEKLY;COUNT=3", "RDATE:20270107T090000,20270105T090000", "EXDATE:20270112T090000"),
+      "01-05 01-07 01-19",
+    );
+    T(
+      "Rules it cannot follow are left out with the reason, never guessed",
+      [
+        "FREQ=HOURLY",
+        "FREQ=DAILY;BYHOUR=9,17",
+        "FREQ=YEARLY;BYWEEKNO=20",
+        "FREQ=YEARLY;BYYEARDAY=100",
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=WEEKLY;BYDAY=XX",
+        "D1 #0",
+        "FREQ=DAILY;NEWPART=1",
+      ].map(r => y("20270105T090000", r)[0]),
+      [
+        "It repeats several times a day",
+        "It repeats several times a day",
+        ...Array(6).fill("It repeats by a rule this planner cannot read"),
+      ],
+    );
+    T(
+      "An hour in the rule that is the hour of the event changes nothing",
+      y("20270105T090000", "FREQ=DAILY;BYHOUR=9;BYMINUTE=0;COUNT=2"),
+      "01-05 01-06",
+    );
+    const kind = rule => {
+      y("20250106T090000", rule);
+      return Object.values(S().repeats).map(r => [r.type, r.days, r.from, r.until]);
+    };
+    T(
+      "Rules the planner knows become real repeats, starting today and without an end",
+      ["FREQ=DAILY", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "FREQ=WEEKLY;BYDAY=SU,MO"].map(r => kind(r)[0]),
+      [
+        ["daily", null, "2027-01-04", null],
+        ["weekdays", null, "2027-01-04", null],
+        ["days", [1, 7], "2027-01-04", null],
+      ],
+    );
+    T("An end years away stays the real end", kind("FREQ=WEEKLY;UNTIL=20300304T090000")[0], [
+      "days",
+      [1],
+      "2027-01-04",
+      "2030-03-04",
+    ]);
+    /* Compared with the plainest way to work it out: ask of every day whether the rule names it */
+    const odd = [];
+    for (const [freq, int, by] of [
+      ["DAILY", 1, "MO,SA"],
+      ["WEEKLY", 1, "TU,FR,SU"],
+      ["WEEKLY", 3, "MO,SU"],
+      ["DAILY", 5, ""],
+    ])
+      for (const dt of ["2026-11-29", "2027-02-26"]) {
+        const names = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"],
+          want = D.range("2027-01-04", "2027-12-31").filter(k => {
+            const n = D.diff(dt, k),
+              wk = D.diff(D.monday(dt), D.monday(k)) / 7,
+              on = !by || by.includes(names[D.dow(k) - 1]);
+            return k === dt || (n > 0 && on && (freq === "DAILY" ? n % int === 0 : wk % int === 0));
+          });
+        const got = y(dt.replace(/-/g, "") + "T090000", `FREQ=${freq};INTERVAL=${int}${by ? ";BYDAY=" + by : ""}`);
+        if (got !== want.map(k => k.slice(5)).join(" ")) odd.push([freq, int, by, dt]);
+      }
+    T("Eight rules checked day by day over a year", odd, []);
+  });
+
+  group("Calendar files: changes, copies and odd events", () => {
+    start();
+    const series = (...more) =>
+      event(
+        "UID:s",
+        "SUMMARY:Class",
+        "DTSTART:20270104T100000",
+        "DTEND:20270104T110000",
+        "RRULE:FREQ=DAILY;COUNT=10",
+        ...more,
+      );
+    const change = (id, ...l) => event("UID:s", "SUMMARY:Class", `RECURRENCE-ID:${id}`, ...l);
+    const v1 = file([
+      ...series(),
+      ...change("20270105T100000", "DTSTART:20270105T150000", "DTEND:20270105T160000"),
+      ...change("20270106T100000", "DTSTART:20270106T100000", "DTEND:20270106T110000", "STATUS:CANCELLED"),
+      ...change("20270107T100000", "DTSTART:20270120T100000", "DTEND:20270120T110000"),
+    ]);
+    bring(v1);
+    const first = ["01-04 10:00-11:00", "01-05 15:00-16:00", "01-08 10:00-11:00", "01-09 10:00-11:00"];
+    T("One day changed, one cancelled, one moved out", seen("2027-01-04", "2027-01-09"), first);
+    T("The moved day is where it went", seen("2027-01-14", "2027-01-31"), ["01-20 10:00-11:00"]);
+    const before = JSON.stringify([S().blocks, S().repeats]);
+    T("The same file again finds everything unchanged", states(v1), ["same"]);
+    bring(v1);
+    T("And adds nothing", JSON.stringify([S().blocks, S().repeats]) === before, true);
+
+    at("2027-01-07", "08:00");
+    const rid = Object.keys(S().repeats)[0];
+    act("tick", t => putBlock(t, `${rid}@2027-01-08`, { done: true }));
+    T("Three days later it is still the same", states(v1), ["same"]);
+    const v2 = file([
+      ...series().map(l => l.replace("T100000", "T120000").replace("T110000", "T130000")),
+      ...change("20270109T120000", "DTSTART:20270109T180000", "DTEND:20270109T190000"),
+    ]);
+    T("A new hour is shown as a change", states(v2), ["change"]);
+    bring(v2);
+    T(
+      "The days so far and a ticked day keep their hour, later days get the new one",
+      seen("2027-01-04", "2027-01-31"),
+      [
+        "01-04 10:00-11:00",
+        "01-05 15:00-16:00",
+        "01-07 12:00-13:00",
+        "01-08 10:00-11:00 done",
+        "01-09 18:00-19:00",
+        "01-10 12:00-13:00",
+        "01-11 12:00-13:00",
+        "01-12 12:00-13:00",
+        "01-13 12:00-13:00",
+      ],
+    );
+    T("After that it is unchanged again", states(v2), ["same"]);
+    Store.undo();
+    T("One undo takes the change back", seen("2027-01-08", "2027-01-10"), [
+      "01-08 10:00-11:00 done",
+      "01-09 10:00-11:00",
+      "01-10 10:00-11:00",
+    ]);
+    const gone = file(series("STATUS:CANCELLED"));
+    T("A cancelled series is offered for removal", states(gone), ["remove"]);
+    bring(gone);
+    T("Only what is done or over stays", seen("2027-01-04", "2027-01-31"), [
+      "01-04 10:00-11:00",
+      "01-05 15:00-16:00",
+      "01-08 10:00-11:00 done",
+    ]);
+    T(
+      "Something cancelled that never was here is nothing",
+      states(file(event("UID:n", "DTSTART:20270108T100000", "STATUS:CANCELLED"))),
+      ["none"],
+    );
+
+    start();
+    bring(file(series()));
+    bring(file(change("20270106T100000", "DTSTART:20270106T170000", "DTEND:20270106T180000")));
+    T("A file with one changed day of a series changes only that day", seen("2027-01-05", "2027-01-07"), [
+      "01-05 10:00-11:00",
+      "01-06 17:00-18:00",
+      "01-07 10:00-11:00",
+    ]);
+    bring(file(change("20270106T100000", "DTSTART:20270106T170000", "STATUS:CANCELLED")));
+    T("And one that cancels it removes only that day", seen("2027-01-05", "2027-01-07"), [
+      "01-05 10:00-11:00",
+      "01-07 10:00-11:00",
+    ]);
+
+    start();
+    const biweekly = n => one("DTSTART:20270105T090000", "DURATION:PT1H", `RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=${n}`);
+    bring(biweekly(4));
+    act("tick", t => putBlock(t, blocksOn("2027-01-05")[0].id, { done: true }));
+    act("own", t => addBlock(t, { title: "Mine", day: "2027-02-16", start: 600, end: 660 }));
+    bring(biweekly(2));
+    T("Days that fall away in the file go, ticks and your own blocks stay", everything("2027-01-04", "2027-03-01"), [
+      "01-05 09:00-10:00 done X",
+      "01-19 09:00-10:00 X",
+      "02-16 10:00-11:00 Mine",
+    ]);
+    start();
+    bring(one("DTSTART:20270105T090000", "DURATION:PT1H"));
+    const id = blocksOn("2027-01-05")[0].id;
+    act("daily", t =>
+      startSeries(t, getBlock(id), { title: "X", day: "2027-01-05", start: 540, end: 600, repeat: { type: "daily" } }),
+    );
+    T(
+      "An event you made repeat here is not added a second time",
+      states(one("DTSTART:20270105T090000", "DURATION:PT1H")),
+      ["same"],
+    );
+
+    start();
+    bring(file(series()));
+    act("tick", t => putBlock(t, blocksOn("2027-01-05")[0].id, { done: true }));
+    act("later", t =>
+      changeSeries(t, getBlock(blocksOn("2027-01-06")[0].id), {
+        title: "Class",
+        day: "2027-01-06",
+        start: 900,
+        end: 960,
+        repeat: { type: "daily" },
+      }),
+    );
+    T("A series you changed here is offered back as the file has it", states(file(series())), ["change"]);
+    bring(file(series()));
+    T(
+      "And bringing it back doubles no day",
+      seen("2027-01-04", "2027-01-31").map(x => x.slice(0, 11)),
+      ["04", "05", "06", "07", "08", "09", "10", "11", "12", "13"].map(d => `01-${d} 10:00`),
+    );
+
+    start();
+    const copies = read(
+      file([
+        ...event("UID:d", "SUMMARY:New name", "DTSTART:20270105T090000", "SEQUENCE:2"),
+        ...event("UID:d", "SUMMARY:Old name", "DTSTART:20270106T090000", "SEQUENCE:1"),
+        ...event("UID:same", "SUMMARY:A", "DTSTART:20270105T090000"),
+        ...event("UID:same", "SUMMARY:B", "DTSTART:20270106T090000"),
+        ...event("SUMMARY:No id", "DTSTART:20270107T090000"),
+      ]),
+    );
+    T(
+      "The newest copy counts, and different events under one id are both kept",
+      copies.events.map(e => e.title),
+      ["New name", "A", "B", "No id"],
+    );
+    const misc = read(
+      file([
+        "BEGIN:VTODO",
+        "SUMMARY:Task",
+        "END:VTODO",
+        ...event("UID:1", "SUMMARY:No start"),
+        ...event("UID:2", "SUMMARY:Feb 30", "DTSTART:20270230T090000"),
+        ...event("UID:3", "SUMMARY:Old", "DTSTART:20260105T090000"),
+        ...event("UID:4", "SUMMARY:Long", "DTSTART:20270108T140000", "DTEND:20270111T160000"),
+        ...event("UID:5", "SUMMARY:Point", "DTSTART:20270108T140000"),
+        ...event("UID:6", "SUMMARY:Backwards", "DTSTART:20270108T140000", "DTEND:20270108T130000"),
+        ...event("UID:7", "DTSTART:20270108T230000", "DTEND:20270109T000000"),
+        ...event(
+          "UID:8",
+          "SUMMARY:Range",
+          "DTSTART:20270108T140000",
+          "RECURRENCE-ID;RANGE=THISANDFUTURE:20270108T130000",
+        ),
+        "BEGIN:VEVENT",
+        "SUMMARY:Cut off",
+        "DTSTART:20270108T140000",
+      ]).replace("END:VCALENDAR", ""),
+    );
+    T(
+      "What is left out, and why",
+      misc.skipped.map(x => [x.why, x.titles.join() || x.n]),
+      [
+        ["It has no start", "No start"],
+        ["Its date cannot be read", "Feb 30"],
+        ["It was before today, or has no days left", "Old"],
+        ["It changes all later days of a series at once, which this planner cannot read", "Range"],
+        ["The file breaks off in the middle of it", "Cut off"],
+        ["A to-do, not an event", 1],
+      ],
+    );
+    T(
+      "Longer than a day, without a length, and up to midnight",
+      misc.events.map(e => [e.title, line(e.blocks[0]), e.blocks.length, e.notes[0] || ""]),
+      [
+        ["Long", "01-08 14:00-14:15", 1, "long"],
+        ["Point", "01-08 14:00-14:15", 1, "zero"],
+        ["Backwards", "01-08 14:00-14:15", 1, "zero"],
+        ["Event without a name", "01-08 23:00-24:00", 1, ""],
+      ],
+    );
+    T(
+      "With what is over: ticked as done",
+      read(file(event("UID:3", "SUMMARY:Old", "DTSTART:20260105T090000", "DURATION:PT1H")), IN, {
+        past: true,
+      }).events[0].blocks.map(line),
+      ["01-05 09:00-10:00 done"],
+    );
+  });
+
+  group("Calendar files: writing", () => {
+    const now = Date.UTC(2027, 0, 4, 8);
+    const out = (o = {}) => Ics.write(S(), { from: null, to: null, zone: IN, now, ...o }).text;
+    const fill = () => {
+      start();
+      act("fill", t => {
+        addBlock(t, { title: "Plain", day: "2027-01-05", start: 540, end: 600 });
+        const d = addBlock(t, {
+          title: "Done; with, signs \\ and ünï 🎉".padEnd(90, "ö"),
+          day: "2026-12-30",
+          start: 0,
+          end: 1440,
+        });
+        putBlock(t, d, { done: true });
+        const s = addBlock(t, { title: "Sent", day: "2026-12-31", start: 1435, end: 1440 });
+        putBlock(t, s, { sent: true });
+        const r = addBlock(t, {
+          title: "Gym",
+          day: "2027-01-02",
+          start: 420,
+          end: 480,
+          repeat: { type: "weekdays" },
+        }).split("@")[0];
+        putBlock(t, `${r}@2027-01-04`, { done: true });
+        putBlock(t, `${r}@2027-01-05`, { start: 1080, end: 1140, title: "Gym late" });
+        putBlock(t, `${r}@2027-01-06`, { day: "2027-01-09", done: true });
+        dropBlock(t, `${r}@2027-01-07`);
+        addBlock(t, {
+          title: "Class",
+          day: "2027-01-05",
+          start: 600,
+          end: 660,
+          repeat: { type: "days", days: [2, 7], until: "2027-02-01" },
+        });
+        addBlock(t, { title: "Read", day: "2027-01-05", start: 1380, end: 1440, repeat: { type: "daily" } });
+        addBlock(t, {
+          title: "Once",
+          day: "2027-01-05",
+          start: 700,
+          end: 705,
+          repeat: { type: "daily", until: "2027-01-05" },
+        });
+      });
+    };
+    fill();
+    const text = out(),
+      was = everything("2026-12-01", "2028-12-31");
+    T("The test planner holds something to lose", was.length > 1000, true);
+    T(
+      "No line is over 75 bytes, every line ends in CRLF, and no letter is cut",
+      [
+        text.split("\r\n").filter(l => new TextEncoder().encode(l).length > 75).length,
+        text.replace(/\r\n/g, "").search(/[\r\n]/),
+        text.split("\r\n").some(l => /[\ud800-\udbff]$|^ ?[\udc00-\udfff]/.test(l)),
+      ],
+      [0, -1, false],
+    );
+    T("Reading it here changes nothing", [...new Set(states(text, IN, { past: true }))], ["same"]);
+    T("Its ids stay the same", out() === text, true);
+    start();
+    bring(text, IN, { past: true });
+    T(
+      "Read into an empty planner it gives the same blocks, ticks included",
+      everything("2026-12-01", "2028-12-31"),
+      was,
+    );
+    T(
+      "And written again from there, and read again, still the same",
+      [...new Set(states(out(), IN, { past: true }))],
+      ["same"],
+    );
+    const uids = t => [...new Set(t.match(/^UID:.*$/gm))].sort();
+    T("With the ids it had before", uids(out()), uids(text));
+
+    fill();
+    T(
+      "Other calendars get the right hour: 9:00 in India is 3:30 UTC",
+      read(out().replace(/yearlight/gi, "Other"), "UTC", { past: true })
+        .events.filter(e => e.title === "Plain")
+        .map(e => line(e.blocks[0])),
+      ["01-05 03:30-04:30"],
+    );
+    /* A program that has never heard of the zone's name must reach the same hours from its description alone */
+    const blind = [NY, DE, IN, "Australia/Lord_Howe", "Africa/Casablanca", "America/Sao_Paulo"].filter(z => {
+      start();
+      act("x", t =>
+        addBlock(t, { title: "Daily", day: "2027-01-04", start: 540, end: 600, repeat: { type: "daily" } }),
+      );
+      const f = out({ zone: z }).replace(/yearlight/gi, "Other"),
+        a = read(f, "UTC").events[0],
+        b = read(f.split(z).join("Unknown clock"), "UTC").events[0];
+      const plain = e => JSON.stringify([e.repeats, e.blocks]);
+      return plain(a) !== plain(b) || b.notes.includes("zone");
+    });
+    T("The written time zone is right by itself, in six places", blind, []);
+
+    fill();
+    const week = out({ from: "2027-01-04", to: "2027-01-10" });
+    T("A chosen week written and read here changes nothing", [...new Set(states(week, IN, { past: true }))], ["same"]);
+    const inWeek = everything("2027-01-04", "2027-01-10");
+    start();
+    bring(week, IN, { past: true });
+    T("Into an empty planner it gives that week", everything("2026-12-01", "2027-03-01"), inWeek);
+    start();
+    bring(GOOGLE);
+    act("own", t => addBlock(t, { title: "Mine", day: "2027-01-05", start: 600, end: 660 }));
+    const some = o => {
+      const x = Ics.write(S(), { from: null, to: null, zone: IN, now, ...o });
+      return [x.blocks, x.repeats, x.theirs];
+    };
+    T(
+      "What came from another calendar is left out unless asked for",
+      [some({}), some({ theirs: true })],
+      [
+        [1, 0, 7],
+        [3, 5, 0],
+      ],
+    );
+    start();
+    act("gap", t => addBlock(t, { title: "Night", day: "2027-03-14", start: 150, end: 180 }));
+    T("A block in the hour New York skips comes back as it was", states(out({ zone: NY }), NY), ["same"]);
+  });
+
+  group("Calendar files: big, broken and hostile files", async () => {
+    start();
+    T("Not a calendar", [read("hello").error, read("").error, read('{"v":3}').error].filter(Boolean).length, 3);
+    T(
+      "Old Mac line ends, a mark at the front, lower case names and wide folds",
+      read(
+        "\ufeff" +
+          [
+            "begin:vcalendar",
+            "begin:vevent",
+            "uid:q",
+            "summary:Lo",
+            "\tng",
+            "dtstart:20270105t090000z",
+            "duration:pt1h",
+            "end:vevent",
+            "end:vcalendar",
+          ].join("\r"),
+        "UTC",
+      ).events.map(e => `${e.title} ${line(e.blocks[0])}`),
+      ["Long 01-05 09:00-10:00"],
+    );
+    const bytes = new TextEncoder().encode(
+        one("DTSTART:20270105T090000", "DESCRIPTION:-").replace("SUMMARY:X", "SUMMARY:Müsli"),
+      ),
+      i = bytes.indexOf(0xc3),
+      cut = new Uint8Array([...bytes.slice(0, i + 1), 13, 10, 32, ...bytes.slice(i + 1)]);
+    T("A letter cut in two by a fold is whole again", read(Ics.decode(cut)).events[0].title, "Müsli");
+    const old = Uint8Array.from(one("DTSTART:20270105T090000").replace("SUMMARY:X", "SUMMARY:Café"), c =>
+      c.charCodeAt(0),
+    );
+    T("Old Windows letters are read", read(Ics.decode(old)).events[0].title, "Café");
+    const nasty = read(
+      file([
+        ...event("UID:__proto__", "SUMMARY:<img src=x onerror=alert(1)>" + "y".repeat(5000), "DTSTART:20270105T090000"),
+        ...event(
+          "UID:c",
+          "SUMMARY:Endless",
+          "DTSTART:16000101T090000",
+          "RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=31;COUNT=999999999",
+        ),
+        ...event("UID:n", "SUMMARY:Never", "DTSTART:20270105T090000", "RRULE:FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=31"),
+      ]),
+    );
+    CalendarFiles.bring(nasty.events, "x");
+    T(
+      "Strange names are only text, cut to size, and rules without an end are stopped",
+      [
+        nasty.events.map(e => e.title.length),
+        nasty.skipped.map(x => x.why),
+        Object.values(S().blocks).length,
+        {}.title === undefined,
+      ],
+      [[400, 5], ["It was before today, or has no days left"], 2, true],
+    );
+    const many = [];
+    for (let n = 0; n < 6000; n++)
+      many.push(
+        ...event(
+          `UID:m${n}`,
+          `SUMMARY:Event ${n}`,
+          `DTSTART;TZID=${NY}:20270${1 + (n % 9)}10T0${n % 10}0000`,
+          "DURATION:PT1H",
+          n % 50 ? "X:1" : "RRULE:FREQ=DAILY;UNTIL=99991231T000000Z",
+        ),
+      );
+    let turns = 0,
+      longest = 0,
+      mark = performance.now();
+    const big = await Ics.readSlowly(file(many), { zone: IN, today: D.today(), allDay: 420 }, () => {
+      turns++;
+      longest = Math.max(longest, performance.now() - mark);
+      mark = performance.now();
+      return true;
+    });
+    const added = sum(big.events, e => e.blocks.length + e.repeats.length);
+    T(
+      "Six thousand events are read in short turns, and stop at a limit that is said",
+      [turns > 3, longest < 500, added <= 5000, big.skipped.some(x => /more than can be added/.test(x.why))],
+      [true, true, true, true],
+    );
+    let asked = 0;
+    T(
+      "Reading can be stopped half-way",
+      await Ics.readSlowly(file(many), { zone: IN, today: D.today(), allDay: 420 }, () => ++asked < 2),
+      null,
+    );
+
+    /* The preview, as someone uses it. The check also runs without a browser, where dialogs cannot open by themselves. */
+    if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = () => {};
+    start();
+    const wait = async f => {
+      for (let n = 0; n < 200 && !f(); n++) await new Promise(r => setTimeout(r, 10));
+    };
+    const s = CalendarFiles.preview(
+      file([
+        ...event("UID:a", "SUMMARY:Keep me", "DTSTART:20270105T090000", "DURATION:PT1H"),
+        ...event("UID:b", "SUMMARY:Not me", "DTSTART:20270106T090000", "DURATION:PT1H"),
+        ...event("UID:c", "SUMMARY:Hourly", "DTSTART:20270106T090000", "RRULE:FREQ=HOURLY"),
+      ]),
+      "my.ics",
+    );
+    const button = () => s.el.querySelector(".btn.primary"),
+      box = name => [...s.el.querySelectorAll("input")].find(x => x.getAttribute("aria-label") === name);
+    await wait(button);
+    T(
+      "The preview names what comes in, what is left out and why, and has added nothing yet",
+      [button().textContent, /Hourly/.test(s.el.textContent), /several times a day: 1/.test(s.el.textContent), size()],
+      ["Import 2 events", true, true, [0, 0]],
+    );
+    box("Not me").click();
+    await new Promise(r => setTimeout(r, 0));
+    T("Without a tick it is not counted", button().textContent, "Import 1 event");
+    button().click();
+    T(
+      "Only what is ticked is added, in one step",
+      [everything("2027-01-04", "2027-01-08"), size(), Sheets.includes(s)],
+      [["01-05 09:00-10:00 Keep me"], [1, 0], false],
+    );
+    Store.undo();
+    T("And one undo takes it back", size(), [0, 0]);
+    const e = CalendarFiles.exportSheet();
+    T(
+      "With nothing to write, the export says so",
+      [e.el.querySelector(".btn.primary").disabled, /nothing to write/.test(e.el.textContent)],
+      [true, true],
+    );
+    e.close();
+  });
+});
 /* CHECKS: one year beside another, bests, on this day, and the picture of a year */
 Tests.add(({ T, group, at, reset, lift, habit }) => {
   const run = km => ({ split: "run", items: [], runs: [{ km, sec: km * 300, at: 1 }] }),

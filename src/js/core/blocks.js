@@ -73,6 +73,7 @@ const endRepeat = (t, rid, k) => {
 };
 /* Rewrites a series from one of its days on, or from the start date that was typed. Days already ticked or deleted stay so. */
 const changeSeries = (t, b, x) => {
+  const r = S().repeats[b.rid];
   const moved = x.day !== b.day,
     from = moved ? x.day : b.orig || b.day,
     kept = Object.values(S().blocks)
@@ -85,6 +86,7 @@ const changeSeries = (t, b, x) => {
     return;
   }
   const id = addBlock(t, x).split("@")[0];
+  if (r && r.ics) t.set("repeats", id, "ics", r.ics); /* so importing its calendar file again finds the newest piece */
   for (const k of kept) dropBlock(t, `${id}@${k}`);
 };
 const dropSeries = (t, b) => {
@@ -94,6 +96,7 @@ const dropSeries = (t, b) => {
 /* Turns one block into a series. A tick stays with its day. */
 const startSeries = (t, b, x) => {
   const id = addBlock(t, x);
+  if (b.ics) t.set("repeats", id.split("@")[0], "ics", b.ics);
   if (b.done && !getBlock(id)) return;
   t.del("blocks", b.id);
   if (b.done) putBlock(t, id, { done: true, doneAt: b.doneAt });
