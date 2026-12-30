@@ -724,49 +724,52 @@ Pages.today = {
     if (ui.plan) return planPage(ui.day);
     const k = ui.day,
       today = k === D.today();
-    return [
-      h(
-        "header",
-        { class: "t-top", key: "top" },
-        h(
-          "div",
-          { class: "t-date over num" },
-          today
-            ? D.long(k)
-            : [
-                k < D.today() ? "Looking back" : "Coming up",
-                h(
-                  "button",
-                  {
-                    class: "btn sm",
-                    onclick: () => {
-                      ui.strip = null;
-                      go("today");
-                    },
-                  },
-                  "Back to today",
-                ),
-              ],
-        ),
-        h("h1", { class: "title", tabindex: -1 }, today ? greeting() : D.long(k)),
-        sayBar(
-          k,
-          today ? {} : { label: k < D.today() ? "Add what you did that day" : `Plan ${D.rel(k)} in one sentence` },
-        ),
-        today && !draft && (bringOver() || ritual()),
-      ),
-      h("div", { class: "t-sky", key: "sky" }),
+    const top = h(
+      "header",
+      { class: "t-top", key: "top" },
       h(
         "div",
-        { class: "t-cards", key: "cards" },
-        planCard(k),
-        workoutCard(k),
-        waterCard(k),
-        habitsCard(k),
-        focusCard(),
-        scoreCard(k),
+        { class: "t-date over num" },
+        today
+          ? D.long(k)
+          : [
+              k < D.today() ? "Looking back" : "Coming up",
+              h(
+                "button",
+                {
+                  class: "btn sm",
+                  onclick: () => {
+                    ui.strip = null;
+                    go("today");
+                  },
+                },
+                "Back to today",
+              ),
+            ],
       ),
-      h("div", { key: "strip" }, dayStrip()),
+      h("h1", { class: "title", tabindex: -1 }, today ? greeting() : D.long(k)),
+      sayBar(
+        k,
+        today ? {} : { label: k < D.today() ? "Add what you did that day" : `Plan ${D.rel(k)} in one sentence` },
+      ),
+      today && !draft && (bringOver() || ritual()),
+    );
+    const sky = h("div", { class: "t-sky", key: "sky" }),
+      strip = h("div", { key: "strip" }, dayStrip());
+    if (phone())
+      return [
+        top,
+        sky,
+        leadCard(k),
+        dials(k),
+        h("div", { class: "t-deck", key: "cards" }, workoutCard(k), waterCard(k), habitsCard(k)),
+        strip,
+      ];
+    return [
+      h("div", { class: "t-head", key: "head" }, top, dials(k)),
+      sky,
+      h("div", { class: "t-deck", key: "cards" }, leadCard(k), workoutCard(k), waterCard(k), habitsCard(k)),
+      strip,
     ];
   },
   enter(was) {

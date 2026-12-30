@@ -1,0 +1,561 @@
+/* ==================================================================
+   LOOK: glass in the light of the hour, the open day, and the year on the horizon
+   ================================================================== */
+body {
+  font-size: 15px;
+}
+#sky {
+  background: #07101f;
+}
+#sky::before {
+  display: none;
+}
+#sky canvas.scene {
+  will-change: opacity;
+}
+/* A soft shade where words stand on the open sky */
+#sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      78% 50% at 10% 0%,
+      rgba(4, 10, 20, 0.58),
+      rgba(4, 10, 20, 0.52) 20%,
+      rgba(4, 10, 20, 0.4) 40%,
+      rgba(4, 10, 20, 0.24) 60%,
+      rgba(4, 10, 20, 0.09) 80%,
+      rgba(4, 10, 20, 0.02) 92%,
+      transparent
+    ),
+    linear-gradient(180deg, transparent 62%, rgba(3, 7, 14, 0.42));
+}
+body:not([data-page="today"]) #sky::after {
+  background: linear-gradient(180deg, rgba(4, 10, 20, 0.42), rgba(4, 10, 20, 0.62) 40%, rgba(3, 7, 14, 0.8));
+}
+.glass {
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(0.62);
+  backdrop-filter: blur(22px) saturate(1.5) brightness(0.62);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.36),
+    0 0 34px var(--air),
+    inset 0 0 40px rgb(var(--w) / 0.018);
+}
+.glass::before {
+  background:
+    radial-gradient(75% 46px at 34% 0, var(--edge), var(--edge-2) 55%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgb(var(--w) / 0.34),
+      rgb(var(--w) / 0.14) 22px,
+      rgb(var(--w) / 0.09) 60%,
+      rgb(var(--w) / 0.13)
+    );
+}
+.title {
+  font-weight: 300;
+  font-size: 54px;
+  letter-spacing: -0.028em;
+  line-height: 1.06;
+}
+.over {
+  font-size: 16px;
+}
+.card-h h2,
+.card-h h3 {
+  font-size: 16px;
+}
+.card-h .r,
+.small {
+  font-size: 13.5px;
+}
+.big {
+  font-weight: 350;
+  font-size: 27px;
+  letter-spacing: -0.02em;
+}
+.btn {
+  font-size: 14.5px;
+  min-height: 40px;
+}
+.btn.sm {
+  font-size: 13.5px;
+  min-height: 34px;
+}
+.side .nav {
+  font-size: 12.5px;
+}
+.t-row .when,
+.strip .d small,
+.t-ring .ring .s {
+  font-size: 13px;
+}
+
+/* ---- today ---- */
+.t-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.t-head .t-top {
+  flex: 0 1 700px;
+  min-width: 0;
+}
+.say .field {
+  font-size: 16.5px;
+}
+.say .field::placeholder {
+  color: var(--ink-2);
+}
+.dials {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  width: 306px;
+  padding: 6px;
+}
+.dials .card.glass {
+  flex: 1;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px 10px !important;
+}
+.dials .card.glass::before {
+  display: none;
+}
+.dials .dv {
+  width: 1px;
+  margin: 14px 0;
+  background: rgb(var(--w) / 0.12);
+}
+.dials .ring {
+  width: 112px;
+  height: 112px;
+  margin: 0;
+}
+.dials .ring .n {
+  font-weight: 300;
+  font-size: 34px;
+  letter-spacing: -0.03em;
+}
+.t-deck {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 2.26fr) minmax(0, 1.12fr) minmax(0, 0.96fr) minmax(0, 0.96fr);
+}
+.t-deck > .card {
+  height: 276px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+}
+.t-deck .t-row {
+  min-height: 36px;
+}
+.t-deck .t-work {
+  grid-template-columns: 116px 1fr;
+  gap: 20px;
+}
+.t-deck .t-work .fig svg {
+  height: 296px;
+  bottom: -8px;
+}
+.t-deck .t-water {
+  padding-left: 102px;
+}
+.t-deck .t-water canvas {
+  height: 252px;
+  width: 104px;
+  left: -10px;
+  bottom: -4px;
+}
+.t-deck .btn.water {
+  min-height: 40px;
+}
+
+.t-deck > .lead {
+  flex-direction: row;
+  padding: 0;
+}
+.l-now {
+  flex: 1 1 50%;
+  min-width: 0;
+  padding: 20px 20px 18px 22px;
+  display: flex;
+  flex-direction: column;
+}
+.l-k {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.l-k.on {
+  color: var(--mint);
+}
+.l-k i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 12px var(--mint);
+}
+.l-t {
+  font: 300 39px/1.08 var(--font-d);
+  letter-spacing: -0.03em;
+  margin-top: 8px;
+  padding-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+.l-t button {
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  border-radius: 8px;
+}
+.l-t button:hover {
+  color: var(--mint);
+}
+.l-m {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.l-m b {
+  color: var(--ink);
+  font-weight: 600;
+  margin-right: 6px;
+}
+.l-p {
+  height: 6px;
+  margin-top: 14px;
+  border-radius: 3px;
+  background: rgb(var(--w) / 0.16);
+}
+.l-p i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--mint);
+  box-shadow: 0 0 14px rgb(var(--m) / 0.6);
+}
+.l-b {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.l-b .btn {
+  min-height: 44px;
+  border-radius: 14px;
+  padding: 0 18px;
+}
+.l-b .btn.quiet {
+  padding: 0 14px;
+}
+.l-next {
+  flex: 1 1 50%;
+  min-width: 0;
+  padding: 18px 18px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid rgb(var(--w) / 0.1);
+  background: rgb(var(--w) / 0.022);
+  border-radius: 0 24px 24px 0;
+}
+.l-next .card-h {
+  margin-bottom: 4px;
+}
+.l-list {
+  flex: 1;
+  min-height: 0;
+}
+.l-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 36px;
+}
+.l-row .name {
+  flex: 1 1 0;
+  width: 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  text-align: left;
+  min-height: 34px;
+}
+.l-row .when {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.l-row.late .when {
+  color: var(--late);
+}
+.l-none {
+  flex: 1;
+  padding-top: 8px;
+}
+.l-f {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  font-size: 13.5px;
+}
+.l-all {
+  margin-left: auto;
+  margin-right: -8px;
+}
+.lead.bare .l-now {
+  max-width: 460px;
+}
+.strip .d b {
+  font-size: 19px;
+  font-weight: 500;
+}
+.strip .d {
+  min-height: 74px;
+}
+#toasts.sky {
+  bottom: 412px;
+}
+
+/* ---- year ---- */
+.horizon {
+  padding: 0;
+  overflow: hidden;
+}
+.horizon canvas {
+  display: block;
+  width: 100%;
+  height: clamp(420px, calc(100vh - 250px), 700px);
+  touch-action: manipulation;
+}
+.horizon canvas:focus-visible {
+  outline-offset: -3px;
+  border-radius: 24px 24px 0 0;
+}
+.hz-f {
+  display: flex;
+  align-items: center;
+  gap: 12px 18px;
+  min-height: 66px;
+  padding: 10px 14px 10px 22px;
+  border-top: 1px solid rgb(var(--w) / 0.09);
+}
+.hz-k {
+  min-width: 0;
+  color: var(--ink-2);
+}
+.hz-d {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.hz-d b {
+  color: var(--ink);
+  font-weight: 600;
+}
+body[data-page="year"] #sky canvas.scene {
+  filter: blur(18px);
+  transform: scale(1.04);
+}
+
+@media (max-width: 1380px) and (min-width: 821px) {
+  .title {
+    font-size: 46px;
+  }
+  .t-deck > .card {
+    height: 262px;
+  }
+  .t-deck .t-work {
+    grid-template-columns: 88px 1fr;
+    gap: 12px;
+  }
+  .t-deck .t-work .fig svg {
+    height: 272px;
+  }
+  .t-deck .t-water {
+    padding-left: 86px;
+  }
+  .t-deck .t-water canvas {
+    width: 88px;
+    height: 214px;
+  }
+  .l-t {
+    font-size: 32px;
+  }
+}
+@media (max-width: 1240px) and (min-width: 821px) {
+  .t-deck {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .t-deck > .lead {
+    grid-column: 1 / -1;
+  }
+  .hz-f {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 790px) and (min-width: 821px) {
+  .main {
+    padding-top: 24px;
+    padding-bottom: 18px;
+  }
+  .p-today {
+    min-height: calc(100vh - 42px);
+  }
+  .p-today .t-sky {
+    min-height: 26px;
+  }
+}
+@media (max-width: 1040px) and (min-width: 821px) {
+  .dials {
+    width: 260px;
+  }
+}
+@media (max-width: 820px) {
+  .title {
+    font-size: 37px;
+  }
+  #sky::after {
+    background: linear-gradient(180deg, rgba(4, 10, 20, 0.45), rgba(4, 10, 20, 0.16) 34%, rgba(3, 7, 14, 0.5));
+  }
+  .t-sky {
+    height: 20vh;
+  }
+  .dials {
+    width: 100%;
+  }
+  .t-deck {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .t-deck > .card {
+    flex: none;
+    width: calc(50% - 6px);
+    height: 252px;
+    padding: 14px;
+  }
+  .t-deck > .card:last-child {
+    width: 100%;
+    height: auto;
+  }
+  .p-today > .lead {
+    display: block;
+    padding: 0;
+  }
+  /* half a screen each: the figure and the glass stand beside their words */
+  .t-deck .t-work,
+  .t-deck .t-water {
+    height: 224px;
+  }
+  .t-deck .t-work {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .t-deck .t-work .fig svg {
+    height: 172px;
+    bottom: 26px;
+  }
+  .t-deck .t-work .big {
+    font-size: 21px;
+  }
+  .t-deck .t-water {
+    padding-left: 64px;
+  }
+  .t-deck .t-water canvas {
+    width: 66px;
+    height: 161px;
+    left: -8px;
+    bottom: 48px;
+  }
+  .t-deck .t-water .big {
+    font-size: 24px;
+  }
+  .t-deck .t-water .row {
+    margin-left: -64px;
+  }
+  .t-deck .t-work .btn,
+  .t-deck .btn.water {
+    min-height: 44px;
+  }
+  .l-list,
+  .t-deck .t-rows {
+    flex: none;
+  }
+  .l-now {
+    padding: 18px 18px 16px;
+  }
+  .l-t {
+    font-size: 36px;
+  }
+  .l-b {
+    margin-top: 6px;
+  }
+  .l-next {
+    border-left: 0;
+    border-top: 1px solid rgb(var(--w) / 0.1);
+    border-radius: 0 0 24px 24px;
+    padding: 14px 18px 8px;
+  }
+  .l-row,
+  .t-deck .t-row {
+    min-height: 48px;
+  }
+  .l-row .name {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .l-f {
+    min-height: 48px;
+  }
+  .minis button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hz-f {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .horizon {
+    padding: 14px 12px 0;
+  }
+  .horizon canvas {
+    height: 780px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sky canvas.scene {
+    transition: none !important;
+  }
+}
+/* titles and steppers never break or get cut */
+#main h1 {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.step b,
+.step output,
+.stepper b,
+.stepper output {
+  white-space: nowrap;
+}

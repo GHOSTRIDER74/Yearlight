@@ -513,14 +513,27 @@ Pages.settings = {
           Updates.card(),
           h(
             "section",
-            { class: "card glass", key: "sky", "aria-label": "Sky, sound and keys" },
-            h("div", { class: "card-h" }, h("h2", "Sky, sound and keys")),
+            { class: "card glass", key: "sky", "aria-label": "Look, sound and keys" },
+            h("div", { class: "card-h" }, h("h2", "Look, sound and keys")),
+            pref(
+              "Look",
+              seg(
+                "Look",
+                s.theme,
+                [
+                  ["dark", "Dark"],
+                  ["light", "Light"],
+                  ["auto", "Match device"],
+                ],
+                v => setMany("Changed the look", { theme: v }),
+              ),
+            ),
             pref(
               "Still sky",
               toggle("Still sky", s.still, v => setMany(v ? "Still sky" : "Moving sky", { still: v })),
               calm()
-                ? "Your system asks for less motion, so the sky is still anyway."
-                : "Stops the aurora from moving. Also easier on the battery.",
+                ? "Your system asks for less motion, so nothing fades anyway."
+                : "The light still follows the hour, but changes without a fade, and the water stands still.",
             ),
             pref(
               "Chime",

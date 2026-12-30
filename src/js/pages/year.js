@@ -1,527 +1,333 @@
 /* ==================================================================
-   YEAR: one star a day, twelve constellations, and patterns
+   YEAR: every day a sliver of light on the horizon, last year in the water
    ================================================================== */
-/* The figure of each month in a box of 100 by 70: a list of strokes. A stroke that starts or ends on
-   an earlier point shares that star. The days run along the strokes in order. */
-const FIGURES = [
-  [
-    [
-      [6, 20],
-      [20, 27],
-      [38, 40],
-      [54, 57],
-      [66, 62],
-    ],
-    [
-      [66, 62],
-      [72, 48],
-      [94, 16],
-      [76, 21],
-      [56, 24],
-      [38, 24],
-      [20, 27],
-    ],
-  ],
-  [
-    [
-      [4, 46],
-      [17, 34],
-      [33, 25],
-      [47, 19],
-      [56, 25],
-      [65, 18],
-      [71, 28],
-    ],
-    [
-      [56, 25],
-      [66, 40],
-      [78, 50],
-      [95, 55],
-    ],
-    [
-      [33, 25],
-      [31, 41],
-      [22, 55],
-      [27, 66],
-    ],
-  ],
-  [
-    [
-      [26, 24],
-      [18, 13],
-      [7, 14],
-      [5, 26],
-      [14, 32],
-      [26, 24],
-      [42, 38],
-      [58, 52],
-      [72, 63],
-    ],
-    [
-      [72, 63],
-      [78, 45],
-      [83, 28],
-    ],
-    [
-      [83, 28],
-      [76, 17],
-      [84, 6],
-      [94, 14],
-      [83, 28],
-    ],
-  ],
-  [
-    [
-      [4, 52],
-      [11, 37],
-      [27, 22],
-      [46, 18],
-      [68, 24],
-      [84, 34],
-      [95, 50],
-    ],
-    [
-      [46, 18],
-      [52, 34],
-      [48, 50],
-    ],
-    [
-      [68, 24],
-      [74, 40],
-      [70, 56],
-    ],
-  ],
-  [
-    [
-      [5, 5],
-      [21, 22],
-      [36, 35],
-      [46, 45],
-      [53, 36],
-      [66, 21],
-      [84, 4],
-    ],
-    [
-      [46, 45],
-      [62, 52],
-      [78, 55],
-      [96, 65],
-    ],
-    [
-      [62, 52],
-      [58, 66],
-    ],
-  ],
-  [
-    [
-      [26, 5],
-      [28, 21],
-      [25, 38],
-      [15, 64],
-    ],
-    [
-      [25, 38],
-      [35, 51],
-      [38, 66],
-    ],
-    [
-      [28, 21],
-      [47, 25],
-      [66, 20],
-    ],
-    [
-      [70, 4],
-      [66, 20],
-      [69, 38],
-      [62, 64],
-    ],
-    [
-      [69, 38],
-      [80, 50],
-      [86, 65],
-    ],
-    [
-      [66, 20],
-      [82, 26],
-      [92, 22],
-    ],
-    [
-      [28, 21],
-      [14, 27],
-      [6, 22],
-    ],
-  ],
-  [
-    [
-      [50, 3],
-      [48, 20],
-      [51, 33],
-      [36, 46],
-      [20, 57],
-      [6, 64],
-    ],
-    [
-      [51, 33],
-      [66, 43],
-      [79, 53],
-      [95, 58],
-    ],
-    [
-      [48, 20],
-      [34, 12],
-      [20, 15],
-    ],
-  ],
-  [
-    [
-      [30, 9],
-      [20, 5],
-      [11, 13],
-      [14, 25],
-      [25, 32],
-      [28, 50],
-    ],
-    [
-      [28, 50],
-      [48, 52],
-      [66, 54],
-      [95, 60],
-      [76, 35],
-      [52, 31],
-      [25, 32],
-    ],
-  ],
-  [
-    [
-      [4, 14],
-      [20, 21],
-      [35, 28],
-      [51, 26],
-      [66, 14],
-      [82, 5],
-    ],
-    [
-      [35, 28],
-      [38, 43],
-      [54, 47],
-      [51, 26],
-    ],
-    [
-      [38, 43],
-      [24, 54],
-      [9, 63],
-    ],
-    [
-      [54, 47],
-      [70, 54],
-      [84, 50],
-      [96, 60],
-    ],
-  ],
-  [
-    [
-      [50, 5],
-      [26, 24],
-      [76, 26],
-      [50, 5],
-    ],
-    [
-      [26, 24],
-      [19, 42],
-      [15, 63],
-    ],
-    [
-      [76, 26],
-      [82, 44],
-      [87, 63],
-    ],
-  ],
-  [
-    [
-      [12, 4],
-      [7, 17],
-      [12, 30],
-    ],
-    [
-      [7, 17],
-      [24, 21],
-      [34, 28],
-      [41, 40],
-      [46, 53],
-      [58, 63],
-      [74, 65],
-      [88, 58],
-      [92, 45],
-      [84, 38],
-      [76, 42],
-    ],
-  ],
-  [
-    [
-      [52, 11],
-      [36, 23],
-      [40, 43],
-      [62, 42],
-      [66, 22],
-      [52, 11],
-    ],
-    [
-      [36, 23],
-      [22, 33],
-      [7, 26],
-    ],
-    [
-      [22, 33],
-      [20, 48],
-      [40, 43],
-    ],
-    [
-      [66, 22],
-      [80, 19],
-      [93, 30],
-      [84, 44],
-      [62, 42],
-    ],
-    [
-      [84, 44],
-      [88, 60],
-    ],
-  ],
-];
-/* A steady pseudo-random number for a whole number, so the sky looks the same every time */
-const dice = n => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
+const SEASON = [
+  "#8fb8ff",
+  "#93c9f7",
+  "#84dcd6",
+  "#74e6b2",
+  "#b6f08e",
+  "#ffe27a",
+  "#ffd062",
+  "#ffbd62",
+  "#ff9f5c",
+  "#f58763",
+  "#d79a9e",
+  "#a3a9ee",
+].map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
+const seasonOf = (m, d) => {
+  const t = m - 1 + (d - 15) / 30,
+    a = Math.floor(t),
+    f = t - a,
+    A = SEASON[(a + 12) % 12],
+    B = SEASON[(a + 13) % 12];
+  return A.map((v, i) => Math.round(v + (B[i] - v) * f));
 };
-/* Where the days of a month sit in its box, and which pairs are joined by a line */
-const monthStars = (() => {
-  const seen = {};
-  return (m, n) => {
-    const key = m * 100 + n;
-    if (seen[key]) return seen[key];
-    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5,
-      known = [],
-      runs = FIGURES[m - 1].map(pts => {
-        const len = [0];
-        for (let i = 1; i < pts.length; i++)
-          len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const a = known.some(p => near(p, pts[0])),
-          last = pts[pts.length - 1],
-          z = known.concat(pts.slice(0, -1)).some(p => near(p, last));
-        for (const p of pts) known.push(p);
-        return { pts, len, all: len[len.length - 1], a, z, least: pts.length - (a ? 1 : 0) - (z ? 1 : 0) };
-      });
-    /* share the days out by length, but at least one per corner */
-    const total = sum(runs, r => r.all);
-    for (const r of runs) r.n = Math.max(r.least, Math.round((n * r.all) / total));
-    let off = n - sum(runs, r => r.n);
-    while (off) {
-      const s = Math.sign(off),
-        r = runs.filter(x => s > 0 || x.n > x.least).sort((x, y) => s * (y.all / (y.n + 1) - x.all / (x.n + 1)))[0];
-      r.n += s;
-      off -= s;
-    }
-    const stars = [],
-      lines = [],
-      find = p => stars.findIndex(q => near(q.at, p));
-    for (const r of runs) {
-      const gaps = r.n - 1 + (r.a ? 1 : 0) + (r.z ? 1 : 0),
-        spots = Array.from({ length: gaps + 1 }, (_, i) => (r.all * i) / Math.max(1, gaps)),
-        held = new Set([0, gaps]);
-      for (const s of r.len.slice(1, -1)) {
-        let b = -1;
-        for (let i = 1; i < gaps; i++)
-          if (!held.has(i) && (b < 0 || Math.abs(spots[i] - s) < Math.abs(spots[b] - s))) b = i;
-        if (b > 0) {
-          spots[b] = s;
-          held.add(b);
-        }
-      }
-      spots.sort((x, y) => x - y);
-      let prev = -1;
-      spots.forEach((s, i) => {
-        let j = 1;
-        while (j < r.len.length - 1 && r.len[j] < s - 1e-9) j++;
-        const t = (s - r.len[j - 1]) / (r.len[j] - r.len[j - 1] || 1),
-          A = r.pts[j - 1],
-          B = r.pts[j],
-          at = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
-        let me;
-        if ((i === 0 && r.a) || (i === gaps && r.z)) me = find(at);
-        else {
-          me = stars.length;
-          const w = held.has(i) ? 0.9 : 1.7;
-          stars.push({
-            at,
-            x: at[0] + (dice(key * 40 + me) - 0.5) * w * 2,
-            y: at[1] + (dice(key * 41 + me + 7) - 0.5) * w * 2,
-          });
-        }
-        if (prev >= 0 && me >= 0) lines.push([prev, me]);
-        prev = me;
-      });
-    }
-    return (seen[key] = { stars, lines });
-  };
-})();
+const yearBefore = k => {
+  const y = +k.slice(0, 4) - 1,
+    p = y + k.slice(4);
+  if (!D.valid(p)) return null;
+  if (hasLog(p)) return scoreOn(p);
+  return null;
+};
+const beforeKnown = memo(y =>
+  Array.from({ length: 12 }, (_, m) =>
+    D.range(`${y}-${String(m + 1).padStart(2, "0")}-01`, D.monthEnd(y, m + 1)).map(yearBefore),
+  ),
+);
 
-/* Real days mostly score between 40 and 100, so that range gets most of the brightness */
-const shine = n => Math.pow(clamp((n - 15) / 85, 0, 1), 1.9);
-/* Draws a whole year. The page and the saved picture both use this. Returns where each day is. */
-function paintSky(g, W, H, year, o = {}) {
-  const cols = o.cols || 4,
-    rows = 12 / cols,
-    cw = W / cols,
-    ch = H / rows,
-    s = Math.min((cw * 0.84) / 100, ((ch - (o.label || 26)) * 0.82) / 70),
-    u = o.unit || 1,
+/* g: context; W, H: size. One wide horizon, or twelve rows on a phone. Returns where each day stands. */
+function paintYear(g, W, H, year, o = {}) {
+  const out = [],
     today = D.today(),
-    out = [];
-  g.lineCap = "round";
-  g.textAlign = "center";
-  for (let m = 1; m <= 12; m++) {
-    const n = D.dayNum(D.monthEnd(year, m)),
-      { stars, lines } = monthStars(m, n),
-      x0 = ((m - 1) % cols) * cw + (cw - 100 * s) / 2,
-      y0 = Math.floor((m - 1) / cols) * ch + (ch - 70 * s - (o.label || 26)) / 2,
-      pre = `${year}-${String(m).padStart(2, "0")}-`;
-    const day = stars.map((p, i) => {
-      const k = pre + String(i + 1).padStart(2, "0");
-      return { k, x: x0 + p.x * s, y: y0 + p.y * s, n: k > today ? null : scoreOn(k), ahead: k > today };
-    });
-    for (const [a, b] of lines) {
-      const lit = day[a].n !== null && day[b].n !== null ? (day[a].n + day[b].n) / 200 : -1;
-      g.strokeStyle = lit < 0 ? "rgba(168, 200, 222, .17)" : `rgba(176, 232, 226, ${0.22 + lit * 0.34})`;
-      g.lineWidth = (lit < 0 ? 0.8 : 1) * u;
-      g.beginPath();
-      g.moveTo(day[a].x, day[a].y);
-      g.lineTo(day[b].x, day[b].y);
-      g.stroke();
+    u = o.unit || 1,
+    now = +today.slice(5, 7),
+    dayOf = (m, d) => `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+    ink = a => `rgba(236,244,247,${a})`,
+    face = o.face || "sans-serif",
+    before = beforeKnown(year);
+  const beam = (x, w, y, up, tall, n, c, a, at) => {
+    const s = Math.pow(clamp((n - 8) / 92, 0, 1), 1.25),
+      L = Math.max(4 * u, tall * (0.06 + 0.94 * s)),
+      rgb = c.join(","),
+      hot = c.map(v => Math.round(v + (255 - v) * (0.1 + 0.55 * s))).join(",");
+    const G = g.createLinearGradient(0, y, 0, y - up * L);
+    G.addColorStop(0, `rgba(${rgb},${0.2 * a})`);
+    G.addColorStop(0.5, `rgba(${rgb},${(0.52 + 0.28 * s) * a})`);
+    G.addColorStop(1, `rgba(${hot},${(0.75 + 0.25 * s) * a})`);
+    if (a > 0.6 && s > 0.3) {
+      /* a good day throws a little light around it */
+      const R = (6 + 15 * s) * u + w * 0.9,
+        ty = y - up * L,
+        q = g.createRadialGradient(x, ty + R * 0.25, 0, x, ty + R * 0.25, R);
+      q.addColorStop(0, `rgba(${hot},${0.34 * s})`);
+      q.addColorStop(0.35, `rgba(${rgb},${0.13 * s})`);
+      q.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = q;
+      g.fillRect(x - R, ty - R, R * 2, R * 2.5);
     }
-    for (const d of day) {
-      if (d.n === null) {
-        g.fillStyle = d.ahead ? "rgba(176, 198, 216, .42)" : "rgba(176, 198, 216, .30)";
-        g.beginPath();
-        g.arc(d.x, d.y, (d.ahead ? 1.5 : 1.3) * u, 0, 7);
-        g.fill();
-      } else {
-        const t = shine(d.n),
-          r = (1.15 + 2.05 * t) * u,
-          R = r * (2.4 + 3.2 * t),
-          halo = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, R);
-        halo.addColorStop(0, `rgba(170, 255, 226, ${0.06 + 0.6 * t * t})`);
-        halo.addColorStop(0.4, `rgba(94, 242, 192, ${0.02 + 0.2 * t * t})`);
-        halo.addColorStop(1, "rgba(94, 242, 192, 0)");
-        g.fillStyle = halo;
-        g.beginPath();
-        g.arc(d.x, d.y, R, 0, 7);
-        g.fill();
-        if (d.n >= 90)
-          for (const [dx, dy] of [
-            [1, 0],
-            [0, 1],
-          ]) {
-            const L = r * (2.8 + (d.n - 90) * 0.14),
-              f = g.createLinearGradient(d.x - dx * L, d.y - dy * L, d.x + dx * L, d.y + dy * L);
-            f.addColorStop(0, "rgba(220, 255, 245, 0)");
-            f.addColorStop(0.5, "rgba(235, 255, 250, .85)");
-            f.addColorStop(1, "rgba(220, 255, 245, 0)");
-            g.strokeStyle = f;
-            g.lineWidth = 0.9 * u;
-            g.beginPath();
-            g.moveTo(d.x - dx * L, d.y - dy * L);
-            g.lineTo(d.x + dx * L, d.y + dy * L);
-            g.stroke();
-          }
-        const mix = (a, b) => Math.round(a + (b - a) * t);
-        g.fillStyle = `rgba(${mix(132, 252)}, ${mix(158, 255)}, ${mix(182, 253)}, ${0.6 + 0.4 * t})`;
-        g.beginPath();
-        g.arc(d.x, d.y, r, 0, 7);
-        g.fill();
-      }
-      if (d.k === today && !o.picture) {
-        g.strokeStyle = "#fff";
-        g.lineWidth = 1.4 * u;
-        g.beginPath();
-        g.arc(d.x, d.y, 7 * u, 0, 7);
-        g.stroke();
-      }
-      if (d.k === o.at) {
-        g.strokeStyle = "#5ef2c0";
-        g.lineWidth = 2 * u;
-        g.beginPath();
-        g.arc(d.x, d.y, 10 * u, 0, 7);
-        g.stroke();
+    if (w > 5 * u) {
+      /* seen closely a light has a thin core and a soft body */
+      const q = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+      q.addColorStop(0, `rgba(${rgb},0)`);
+      q.addColorStop(0.5, `rgba(${rgb},${0.34 * a})`);
+      q.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = q;
+      g.fillRect(x - w / 2, Math.min(y, y - up * L), w, L);
+      w = 3.4 * u;
+    }
+    g.fillStyle = G;
+    g.fillRect(x - w / 2, Math.min(y, y - up * L), w, L);
+    return y - up * L;
+  };
+  g.textBaseline = "alphabetic";
+  g.globalCompositeOperation = "source-over";
+  if (o.rows) {
+    /* phone: a line for each month */
+    const rh = H / 12,
+      x0 = 42 * u,
+      pitch = (W - x0 - 2) / 31;
+    for (let m = 1; m <= 12; m++) {
+      const y = (m - 1) * rh + rh * 0.7,
+        last = D.dayNum(D.monthEnd(year, m)),
+        up = rh * 0.6,
+        dn = rh * 0.2,
+        cur = dayOf(m, 1).slice(0, 7) === today.slice(0, 7);
+      g.textAlign = "left";
+      g.font = `${cur ? 650 : 500} ${13.5 * u}px ${face}`;
+      g.fillStyle = cur ? "#fff" : ink(0.86);
+      g.fillText(D.MON[m - 1].slice(0, 3), 0, y);
+      g.fillStyle = ink(0.16);
+      g.fillRect(x0, y, W - x0, 1);
+      for (let d = 1; d <= last; d++) {
+        const k = dayOf(m, d),
+          x = x0 + pitch * (d - 0.5),
+          n = k > today ? null : scoreOn(k),
+          c = seasonOf(m, d),
+          b = before[m - 1][d - 1];
+        if (b !== null && b !== undefined) beam(x, pitch * 0.62, y + 2, -1, dn, b, c, 0.42);
+        if (n !== null) beam(x, pitch * 0.8, y, 1, up, n, c, 1);
+        else {
+          g.fillStyle = ink(k > today ? 0.3 : 0.4);
+          g.fillRect(x - 1, y - 3, 2, 3);
+        }
+        if (k === today) {
+          g.fillStyle = "#fff";
+          g.beginPath();
+          g.arc(x, y + 7, 2.6, 0, 7);
+          g.fill();
+        }
+        if (k === o.at) {
+          g.strokeStyle = "#5ef2c0";
+          g.lineWidth = 1.5;
+          g.strokeRect(x - pitch / 2, y - up - 2, pitch, up + 4);
+        }
+        out.push({ k, x, y: y - up / 2, l: x - pitch / 2, r: x + pitch / 2, t: y - rh * 0.7, b: y + rh * 0.3 });
       }
     }
-    const now = today.startsWith(pre) && !o.picture;
-    g.fillStyle = now ? "#fff" : "rgba(236, 244, 247, .80)";
-    g.font = `${now ? 600 : 400} ${(o.font || 13) * u}px ${o.face}`;
-    g.fillText(D.MON[m - 1], Math.floor((m - 1) % cols) * cw + cw / 2, y0 + 70 * s + (o.label || 26) * 0.82);
-    out.push(...day);
+    return out;
   }
+  const L = o.left || 0,
+    wide = W - L * 2,
+    y = Math.round(H * (o.line || 0.62)),
+    up = y - (o.head || 34) * u,
+    dn = (H - y) * 0.62,
+    open = o.month || 0,
+    total = D.num(`${year}-12-31`) - D.num(`${year}-01-01`) + 1,
+    gap = 5 * u,
+    room = wide - gap * 11,
+    on = open ? D.dayNum(D.monthEnd(year, open)) : 0,
+    pOn = open ? Math.min(17.5 * u, (room * 0.44) / on) : 0,
+    p = open ? (room - pOn * on) / (total - on) : room / total;
+  for (const v of [50, 100]) {
+    const s = Math.pow((v - 8) / 92, 1.25),
+      yy = Math.round(y - up * (0.06 + 0.94 * s));
+    g.fillStyle = ink(0.1);
+    g.fillRect(L, yy, wide, 1);
+    if (!o.picture) {
+      g.fillStyle = ink(0.8);
+      g.font = `500 ${12 * u}px ${face}`;
+      g.textAlign = "left";
+      g.fillText(String(v), 6, yy + 4);
+    }
+  }
+  let x = L;
+  for (let m = 1; m <= 12; m++) {
+    const last = D.dayNum(D.monthEnd(year, m)),
+      big = m === open,
+      w = big ? pOn : p,
+      x0 = x,
+      cur = year === +today.slice(0, 4) && m === now;
+    if (big) {
+      const q = g.createLinearGradient(0, y - up, 0, y);
+      q.addColorStop(0, "rgba(255,255,255,0)");
+      q.addColorStop(1, "rgba(255,255,255,.055)");
+      g.fillStyle = q;
+      g.fillRect(x0 - gap / 2, y - up, w * last + gap, up);
+    }
+    for (let d = 1; d <= last; d++) {
+      const k = dayOf(m, d),
+        xx = x + w / 2,
+        n = k > today ? null : scoreOn(k),
+        c = seasonOf(m, d),
+        b = before[m - 1][d - 1],
+        bw = Math.max(1.1 * u, w * (big ? 0.86 : 0.66));
+      if (b !== null && b !== undefined) beam(xx, bw, y + 2 * u, -1, dn, b, c, 0.4);
+      if (n !== null) beam(xx, bw, y, 1, up, n, c, 1);
+      else {
+        g.fillStyle = ink(k > today ? 0.34 : 0.45);
+        g.fillRect(xx - bw / 2, y - 4 * u, bw, 4 * u);
+      }
+      if (big && !o.picture) {
+        const td = k === today;
+        g.textAlign = "center";
+        g.font = `${td ? 700 : 500} ${11.5 * u}px ${face}`;
+        if (w >= 17 || td || (d % 2 && k !== D.add(today, 1) && k !== D.add(today, -1))) {
+          g.fillStyle = "rgba(4,9,18,.55)";
+          g.fillRect(xx - w / 2, y + 5, w, 17);
+          g.fillStyle = td ? "#5ef2c0" : ink(0.92);
+          g.fillText(String(d), xx, y + 18);
+        }
+      }
+      if (k === today && !o.picture) {
+        g.fillStyle = "#fff";
+        const ty = n === null ? y - 14 : y - up * (0.06 + 0.94 * Math.pow(clamp((n - 8) / 92, 0, 1), 1.25)) - 12;
+        g.beginPath();
+        g.moveTo(xx - 4.5, ty - 5);
+        g.lineTo(xx + 4.5, ty - 5);
+        g.lineTo(xx, ty + 2);
+        g.fill();
+        g.font = `650 12.5px ${face}`;
+        g.textAlign = "center";
+        g.fillText("Today", xx, ty - 11);
+      }
+      if (k === o.at) {
+        g.strokeStyle = "#fff";
+        g.lineWidth = 1.5;
+        g.strokeRect(xx - Math.max(4, w / 2 + 1), y - up, Math.max(8, w + 2), up + 2);
+      }
+      out.push({ k, x: xx, y: y - up * 0.5, l: x, r: x + w, t: 0, b: H });
+      x += w;
+    }
+    const mid = (x0 + x) / 2,
+      name = big ? D.MON[m - 1] : D.MON[m - 1].slice(0, 3),
+      a = o.avg && o.avg[m - 1];
+    g.textAlign = "center";
+    g.font = `${big || cur ? 650 : 500} ${(big ? 15 : 13.5) * u}px ${face}`;
+    g.fillStyle = big || cur ? "#fff" : ink(0.88);
+    g.fillText(name, mid, H - (o.foot || 14) * u - (a && !o.picture ? 0 : 0));
+    x += gap;
+  }
+  const lineG = g.createLinearGradient(L, 0, W - L, 0);
+  lineG.addColorStop(0, ink(0));
+  lineG.addColorStop(0.05, ink(0.5));
+  lineG.addColorStop(0.95, ink(0.5));
+  lineG.addColorStop(1, ink(0));
+  g.fillStyle = lineG;
+  g.fillRect(L, y, wide, 1.2 * u);
   return out;
 }
 const fontFace = () => getComputedStyle(document.body).fontFamily;
 
-/* The star map on the page */
-const StarMap = (() => {
+/* what a day was, in a few short lines */
+const dayLines = k => {
+  const n = scoreOn(k),
+    w = dayWords(k),
+    j = entry(k);
+  return [
+    D.long(k),
+    k > D.today()
+      ? blocksOn(k).length
+        ? `${plural(blocksOn(k).length, "block")} planned`
+        : "Still ahead"
+      : n === null
+        ? "Nothing logged"
+        : `Score ${n}`,
+    k <= D.today() && n !== null && w.length ? cap(listText(w)) : "",
+    j && j.highlight ? `“${j.highlight.length > 90 ? j.highlight.slice(0, 88) + "…" : j.highlight}”` : "",
+  ].filter(Boolean);
+};
+
+const LightYear = (() => {
   let el = null,
     year = 0,
     at = null,
     days = [],
     key = "",
+    kind = "mouse",
     watch = null,
-    kind = "mouse";
+    gen = 0;
+  const rows = () => innerWidth <= 820,
+    size = () => {
+      const r = rows();
+      return [
+        el.clientWidth || (r ? innerWidth - 28 - 24 : Math.min(innerWidth, 1720) - 96 - 60),
+        el.clientHeight || (r ? 780 : clamp(innerHeight - 250, 420, 700)),
+      ];
+    };
   const paint = force => {
-    if (!el || !el.isConnected) return;
-    const W = el.clientWidth,
-      H = el.clientHeight,
-      r = Math.min(3, devicePixelRatio || 1),
-      now = [W, H, r, year, at, Store.gen, D.today()].join();
-    if (!W || (now === key && !force)) return;
+    if (!el) return;
+    const [W, H] = size(),
+      r = Math.min(2, devicePixelRatio || 1),
+      now = [W, H, r, year, at, ui.month, Store.gen, D.today(), gen].join();
+    if (now === key && !force) return;
     key = now;
-    if (el.width !== Math.round(W * r) || el.height !== Math.round(H * r)) {
-      el.width = Math.round(W * r);
-      el.height = Math.round(H * r);
-    }
+    el.width = Math.round(W * r);
+    el.height = Math.round(H * r);
     const g = el.getContext("2d");
+    if (!g) return;
     g.setTransform(r, 0, 0, r, 0, 0);
-    g.clearRect(0, 0, W, H);
-    days = paintSky(g, W, H, year, { cols: W < 620 ? 2 : W < 900 ? 3 : 4, at, face: fontFace() });
+    const line = 0.62;
+    if (!rows()) backdrop(g, W, H, line);
+    days = paintYear(g, W, H, year, { rows: rows(), at, month: ui.month, face: fontFace(), left: 34, line, head: 58 });
   };
-  const near = (e, far) => {
+  function backdrop(g, W, H, line) {
+    /* the scene outside, brought down in light, its shore on the line */
+    const c = Sky.canvas;
+    if (!c || c.width < 2) return;
+    const s = Math.max(W / c.width, (H * line) / (c.height * 0.5), (H * (1 - line)) / (c.height * 0.48)),
+      hy = c.height * 0.517 * s;
+    g.save();
+    g.globalAlpha = 1;
+    g.drawImage(c, (W - c.width * s) / 2, H * line - hy, c.width * s, c.height * s);
+    g.fillStyle = "rgba(4,9,18,.62)";
+    g.fillRect(0, 0, W, H);
+    const su = Sky.sun; /* the disc keeps a little of its fire */
+    if (su) {
+      const X = (W - c.width * s) / 2 + su.x * c.width * s,
+        Y = H * line - hy + su.y * c.height * s,
+        R = c.height * s * 0.26,
+        f = g.createRadialGradient(X, Y, 0, X, Y, R);
+      f.addColorStop(0, "rgba(255,176,96,.62)");
+      f.addColorStop(0.07, "rgba(255,164,88,.5)");
+      f.addColorStop(0.12, "rgba(255,150,80,.24)");
+      f.addColorStop(1, "rgba(255,140,70,0)");
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = su.k;
+      g.fillStyle = f;
+      g.fillRect(X - R, Y - R, R * 2, Math.min(R * 2, H * line - Y + R));
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+    const q = g.createLinearGradient(0, 0, 0, H);
+    q.addColorStop(0, "rgba(4,9,18,.35)");
+    q.addColorStop(0.4, "rgba(4,9,18,0)");
+    q.addColorStop(0.7, "rgba(4,9,18,.1)");
+    q.addColorStop(1, "rgba(4,9,18,.72)");
+    g.fillStyle = q;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+  }
+  const near = e => {
     const b = el.getBoundingClientRect(),
       x = e.clientX - b.left,
       y = e.clientY - b.top;
-    let best = null,
-      bd = far;
-    for (const d of days) {
-      const q = Math.hypot(d.x - x, d.y - y);
-      if (q < bd) {
-        bd = q;
-        best = d;
-      }
-    }
-    return best;
+    return days.find(d => x >= d.l && x < d.r && y >= d.t && y < d.b) || null;
   };
-  const words = k => {
-    const n = scoreOn(k),
-      w = dayWords(k),
-      j = entry(k);
-    return [
-      D.long(k),
-      k > D.today()
-        ? blocksOn(k).length
-          ? `${plural(blocksOn(k).length, "block")} planned`
-          : "Still ahead"
-        : n === null
-          ? "Nothing logged"
-          : `Day score ${n}`,
-      k <= D.today() && n !== null && w.length ? cap(listText(w)) : "",
-      j && j.highlight ? `“${j.highlight.length > 90 ? j.highlight.slice(0, 88) + "…" : j.highlight}”` : "",
-    ].filter(Boolean);
-  };
+  const words = k =>
+    dayLines(k).concat(
+      yearBefore(k) !== null && yearBefore(k) !== undefined ? `Same date last year: ${yearBefore(k)}` : [],
+    );
   const pick = (k, tip) => {
     at = k;
     paint();
@@ -532,11 +338,17 @@ const StarMap = (() => {
     }
     const b = el.getBoundingClientRect(),
       x = b.left + d.x,
-      y = b.top + d.y;
+      y = b.top + (rows() ? d.y : 74);
     Tip.show(
       { getBoundingClientRect: () => ({ left: x, right: x, width: 0, height: 0, top: y - 10, bottom: y + 10 }) },
       words(k).join("\n"),
     );
+  };
+  const chosen = k => {
+    ui.star = k;
+    ui.month = +k.slice(5, 7);
+    at = k;
+    render();
   };
   return {
     mount(c, y) {
@@ -556,32 +368,33 @@ const StarMap = (() => {
       }
       paint();
     },
+    scene() {
+      gen++;
+      if (el && el.isConnected) paint();
+    },
+    backdrop,
     words,
     down(e) {
       kind = e.pointerType;
     },
     move(e) {
       if (e.pointerType === "touch") return;
-      const d = near(e, 16);
+      const d = near(e);
       if ((d && d.k) !== at) pick(d ? d.k : null, true);
       el.style.cursor = d ? "pointer" : "";
     },
     leave() {
-      if (document.activeElement !== el) pick(null);
+      if (document.activeElement !== el || !at) pick(ui.star || null);
     },
-    /* a mouse click opens the day; a tap shows it first, because a star is smaller than a finger */
+    /* first click opens the month and shows the day, a second one goes there */
     click(e) {
-      const touch = kind === "touch",
-        d = near(e, touch ? 26 : 16);
+      const d = near(e);
       if (!d) return;
-      if (touch) {
-        pick(d.k);
-        ui.star = d.k;
-        render();
+      Tip.hide();
+      if (ui.star === d.k && kind !== "touch") go("today", d.k);
+      else {
+        chosen(d.k);
         say(words(d.k).join(". "));
-      } else {
-        Tip.hide();
-        go("today", d.k);
       }
     },
     keys(e) {
@@ -597,91 +410,46 @@ const StarMap = (() => {
       e.preventDefault();
       const to = e.key === "Home" ? `${year}-01-01` : e.key === "End" ? `${year}-12-31` : at ? D.add(k, step) : k;
       if (to.slice(0, 4) !== String(year)) return;
-      pick(to, true);
+      chosen(to);
       say(words(to).join(". "));
-    },
-    focus() {
-      if (el.matches(":focus-visible") && !at)
-        pick(D.today().startsWith(String(year)) ? D.today() : `${year}-01-01`, true);
-    },
-    blur() {
-      pick(null);
     },
   };
 })();
-
-/* The picture to keep: the same stars over a drawn night */
+/* the picture to keep: the same horizon in the light of this hour */
 function skyPicture(year) {
   const c = document.createElement("canvas"),
     W = (c.width = 3000),
-    H = (c.height = 2100),
+    H = (c.height = 1800),
     g = c.getContext("2d"),
-    face = fontFace(),
-    y = yearNumbers(year);
-  let f = g.createLinearGradient(0, 0, 0, H);
-  [
-    [0, "#050917"],
-    [0.45, "#0a1730"],
-    [0.78, "#0c3038"],
-    [1, "#07161c"],
-  ].forEach(([a, b]) => f.addColorStop(a, b));
-  g.fillStyle = f;
+    y = yearNumbers(year),
+    face = fontFace();
+  g.fillStyle = "#07101f";
   g.fillRect(0, 0, W, H);
-  for (const [x, yy, r, a] of [
-    [W * 0.2, H * 0.98, W * 0.42, 0.3],
-    [W * 0.62, H * 1.04, W * 0.5, 0.26],
-    [W * 0.9, H * 0.95, W * 0.3, 0.16],
-  ]) {
-    f = g.createRadialGradient(x, yy, 0, x, yy, r);
-    f.addColorStop(0, `rgba(60, 230, 140, ${a})`);
-    f.addColorStop(0.5, `rgba(40, 190, 150, ${a * 0.35})`);
-    f.addColorStop(1, "rgba(40, 160, 150, 0)");
-    g.fillStyle = f;
-    g.fillRect(0, 0, W, H);
-  }
-  f = g.createRadialGradient(W * 0.8, H * 0.1, 0, W * 0.8, H * 0.1, W * 0.5);
-  f.addColorStop(0, "rgba(110, 90, 190, .20)");
-  f.addColorStop(1, "rgba(90, 80, 170, 0)");
-  g.fillStyle = f;
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 1500; i++) {
-    g.fillStyle = `rgba(214, 228, 244, ${0.05 + dice(i * 3 + 2) * 0.22})`;
-    g.beginPath();
-    g.arc(dice(i * 3) * W, dice(i * 3 + 1) * H * 0.95, 0.7 + dice(i + 9000) * 1.5, 0, 7);
-    g.fill();
-  }
-  [
-    [0.915, 70, "#0a2228"],
-    [0.95, 60, "#061419"],
-  ].forEach(([base, tall, ink], l) => {
-    g.fillStyle = ink;
-    g.beginPath();
-    g.moveTo(0, H);
-    for (let x = 0; x <= W; x += 6) {
-      let v = 0;
-      for (let k = 1; k < 7; k++) {
-        const p = (x / W) * 5 * 2 ** (k - 1) + l * 37,
-          a = Math.floor(p),
-          t = p - a;
-        v += ((dice(a + k * 100) * (1 - t) + dice(a + 1 + k * 100) * t - 0.5) * 2.4) / 1.9 ** k;
-      }
-      g.lineTo(x, H * base - v * tall * 1.7);
-    }
-    g.lineTo(W, H);
-    g.fill();
-  });
-  g.textAlign = "left";
-  g.fillStyle = "#f5f9fa";
-  g.font = `300 124px ${face}`;
-  g.fillText(`My ${year} sky`, 120, 210);
+  LightYear.backdrop(g, W, H, 0.66);
   g.save();
-  g.translate(60, 270);
-  paintSky(g, W - 120, 1520, year, { cols: 4, unit: 2.3, label: 64, font: 15.5, face, picture: true });
+  g.translate(120, 330);
+  paintYear(g, W - 240, H - 330 - 70, year, {
+    unit: 2.4,
+    line: (0.66 * H - 330) / (H - 400),
+    head: 10,
+    foot: 8,
+    face,
+    picture: true,
+  });
   g.restore();
+  g.textBaseline = "alphabetic";
+  g.fillStyle = "#f5f9fa";
+  g.textAlign = "left";
+  g.font = `300 132px ${face}`;
+  g.fillText(`My ${year}`, 120, 220);
   g.textAlign = "right";
-  g.fillStyle = "rgba(236, 244, 247, .86)";
-  g.font = `400 42px ${face}`;
-  g.fillText(y.lit ? `${plural(y.lit, "day")} logged, average score ${y.avg}` : "One star for every day", W - 120, 200);
+  g.font = `400 44px ${face}`;
+  g.fillStyle = "rgba(236,244,247,.9)";
+  g.fillText(
+    y.lit ? `${plural(y.lit, "day")} logged, average score ${y.avg}` : "One light for every day",
+    W - 120,
+    212,
+  );
   return c;
 }
 function savePicture(year) {
@@ -690,7 +458,7 @@ function savePicture(year) {
       toast("The browser could not make the picture. Close some tabs and try again.");
       return;
     }
-    download(`my-${year}-sky.png`, b);
+    download(`my-${year}.png`, b);
     saved("Saved the picture to your downloads");
   }, "image/png");
 }
@@ -893,11 +661,11 @@ const yearsKept = memo(() =>
     ),
   ].sort(),
 );
-const LEGEND = [20, 45, 65, 82, 100];
 Pages.year = {
   enter() {
     ui.star = null;
     if (!ui.year) ui.year = D.parts(D.today())[0];
+    ui.month = innerWidth > 820 && ui.year === +D.today().slice(0, 4) ? +D.today().slice(5, 7) : 0;
   },
   view() {
     const y = ui.year,
@@ -905,88 +673,87 @@ Pages.year = {
       [now, month] = D.parts(D.today()),
       kept = yearsKept(),
       lo = Math.min(y, now, ...kept),
-      hi = Math.max(y, now + (month === 12 ? 1 : 0)) /* in December the next one is worth a look */,
-      rows = n.by.map((m, i) => ({
-        label: D.MON[i].slice(0, 3),
-        value: m ? m.avg : 0,
-        text: m ? String(m.avg) : "",
-        tip: m ? `${D.MON[i]}\nAverage score ${m.avg}, ${plural(m.n, "day")}` : D.MON[i] + "\nNothing logged",
-        now: y === now && i + 1 === D.parts(D.today())[1],
-      })),
+      hi = Math.max(y, now + (month === 12 ? 1 : 0)),
       to = v => {
         ui.year = v;
         ui.star = null;
+        ui.month = 0;
         render();
-      };
+      },
+      had = beforeKnown(y).some(m => m.some(v => v !== null)),
+      at = ui.star;
     const line =
       y > now
-        ? `The first star lights up on January 1. ${kept.includes(now) ? `What you log until then is in your ${now} sky.` : ""}`
+        ? "The first light appears on January 1."
         : !n.lit
           ? y < now
             ? `Nothing was logged in ${y}.`
-            : "Nothing logged yet. Tick something today and its star lights up."
-          : `${plural(n.lit, "star")} lit, average score ${n.avg}`;
+            : "Nothing logged yet. Tick something today and its light appears."
+          : `${plural(n.lit, "day")} logged, average score ${n.avg}`;
     return [
       h(
         "div",
         { class: "head", key: "head" },
-        h("h1", { class: "title", tabindex: -1 }, `Your ${y} sky`),
+        h("h1", { class: "title", tabindex: -1 }, `Your ${y}`),
         h("span", { class: "aside num" }, line),
         h(
           "div",
           { class: "right" },
           lo < hi && [
-            ib("left", `Your ${y - 1} sky`, () => to(y - 1), "solid", { disabled: y <= lo }),
-            ib("right", `Your ${y + 1} sky`, () => to(y + 1), "solid", { disabled: y >= hi }),
+            ib("left", `Your ${y - 1}`, () => to(y - 1), "solid", { disabled: y <= lo }),
+            ib("right", `Your ${y + 1}`, () => to(y + 1), "solid", { disabled: y >= hi }),
           ],
-          h("button", { class: "btn sm", onclick: () => savePicture(y) }, icon("image"), "Save as a picture"),
+          h("button", { class: "btn", onclick: () => savePicture(y) }, icon("image"), "Save as a picture"),
         ),
       ),
       h(
         "section",
-        { class: "glass starry", key: "sky", "aria-label": `Stars of ${y}` },
+        { class: "glass horizon", key: "sky", "aria-label": `Days of ${y}` },
         h("canvas", {
           opaque: true,
           tabindex: 0,
           role: "group",
-          "aria-roledescription": "star map",
-          "aria-label": `${y}, one star for each day, brighter for better days. Arrow keys move between days, Enter opens one.`,
-          ref: el => StarMap.mount(el, y),
-          upd: () => StarMap.update(y),
-          onpointerdown: e => StarMap.down(e),
-          onpointermove: e => StarMap.move(e),
-          onpointerleave: () => StarMap.leave(),
-          onclick: e => StarMap.click(e),
-          onkeydown: e => StarMap.keys(e),
-          onfocus: () => StarMap.focus(),
-          onblur: () => StarMap.blur(),
+          "aria-roledescription": "year chart",
+          "aria-label": `${y}, one light for each day, taller for better days. Arrow keys move between days, Enter opens one.`,
+          ref: el => LightYear.mount(el, y),
+          upd: () => LightYear.update(y),
+          onpointerdown: e => LightYear.down(e),
+          onpointermove: e => LightYear.move(e),
+          onpointerleave: () => LightYear.leave(),
+          onclick: e => LightYear.click(e),
+          onkeydown: e => LightYear.keys(e),
         }),
-        ui.star &&
-          h(
-            "div",
-            { class: "star-at", key: "at" },
-            h(
-              "p",
-              { class: "num" },
-              StarMap.words(ui.star).map((t, i) => h(i ? "span" : "b", t)),
-            ),
-            h("button", { class: "btn sm", onclick: () => go("today", ui.star) }, "Open this day"),
-          ),
         h(
           "div",
-          { class: "star-key small", "aria-hidden": "true" },
-          "Quiet day",
-          LEGEND.map(v => {
-            const t = shine(v),
-              r = 1.15 + 2.05 * t;
-            return h(
-              "svg",
-              { viewBox: "0 0 24 24" },
-              h("circle", { cx: 12, cy: 12, r: r * 2.8, fill: "#5ef2c0", "fill-opacity": 0.03 + 0.22 * t * t }),
-              h("circle", { cx: 12, cy: 12, r, fill: "#fff", "fill-opacity": 0.6 + 0.4 * t }),
-            );
-          }),
-          "Great day",
+          { class: "hz-f" },
+          at
+            ? h(
+                "p",
+                { class: "num hz-d" },
+                LightYear.words(at).map((t, i) => h(i ? "span" : "b", { key: i }, t)),
+              )
+            : h(
+                "p",
+                { class: "hz-k" },
+                h("span", "Taller and brighter is a better day."),
+                had && h("span", ` In the water: ${y - 1}.`),
+              ),
+          h("span", { class: "sp" }),
+          ui.month > 0 &&
+            !phone() &&
+            h(
+              "button",
+              {
+                class: "btn quiet",
+                onclick: () => {
+                  ui.month = 0;
+                  ui.star = null;
+                  render();
+                },
+              },
+              "Whole year",
+            ),
+          at && h("button", { class: "btn", onclick: () => go("today", at) }, "Open this day"),
         ),
       ),
       h(
@@ -996,7 +763,17 @@ Pages.year = {
           "section",
           { class: "card glass", "aria-label": "Average score by month" },
           h("div", { class: "card-h" }, h("h2", "Average score by month")),
-          barChart(`Average day score by month, ${y}`, rows, "Each month gets a bar once it has a day with a score."),
+          barChart(
+            `Average day score by month, ${y}`,
+            n.by.map((m, i) => ({
+              label: D.MON[i].slice(0, 3),
+              value: m ? m.avg : 0,
+              text: m ? String(m.avg) : "",
+              tip: m ? `${D.MON[i]}\nAverage score ${m.avg}, ${plural(m.n, "day")}` : D.MON[i] + "\nNothing logged",
+              now: y === now && i + 1 === month,
+            })),
+            "Each month gets a bar once it has a day with a score.",
+          ),
         ),
         patternCard(),
       ),

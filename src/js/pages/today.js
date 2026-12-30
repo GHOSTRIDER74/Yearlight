@@ -1,5 +1,5 @@
 /* ==================================================================
-   TODAY: greeting, sentence input, cards, day strip
+   TODAY: greeting, sentence input, what is now and next, cards, day strip
    ================================================================== */
 const greeting = () => {
   const m = Clock.min(),
@@ -225,70 +225,181 @@ function bringOver() {
 }
 
 /* ---- cards ---- */
-function planCard(k) {
-  const b = blocksOn(k),
-    today = k === D.today(),
-    now = Clock.min(),
-    [d, n] = doneOf(k),
-    later = Object.keys(S().later).length;
-  const open = () => openPlan(k),
-    rows = b.map(x => ({ at: x.start, b: x }));
-  if (today && n) {
-    let i = rows.findIndex(r => r.b.end > now);
-    if (i < 0) i = rows.length;
-    rows.splice(i, 0, { now: true });
-  }
-  const at = Math.max(
-      0,
-      rows.findIndex(r => r.now),
-    ),
-    from = clamp(at - 2, 0, Math.max(0, rows.length - 5));
+const reopenDay = k => act("Opened the day again", t => t.set("days", k, "closed", false));
+function leadRow(b, now, today) {
+  const late = today && !b.done && b.end <= now;
   return h(
-    "section",
-    { class: "card glass", "aria-label": "Timeline" },
+    "li",
+    { class: "l-row" + (b.done ? " did" : late ? " late" : ""), key: b.id },
+    tick(b.done, b.title, () => tickBlock(b.id)),
     h(
-      "div",
-      { class: "card-h" },
-      h("h2", today ? "Today" : D.rel(k)),
-      h("span", { class: "r num" }, n > 0 && `${d} of ${n} done`, ib("expand", "Open the full timeline", open, "sm")),
+      "button",
+      { class: "name clip" + (b.done ? " struck" : ""), title: b.title, onclick: () => editBlock(b.id) },
+      b.title,
     ),
-    n
-      ? h(
-          "div",
-          { class: "t-rows" },
-          rows.slice(from, from + 5).map(r =>
-            r.now
-              ? h("div", { class: "nowline num", key: "now" }, "Now", h("i"), D.time(now))
-              : h(
-                  "div",
-                  { class: "t-row", key: r.b.id },
-                  tick(r.b.done, r.b.title, () => tickBlock(r.b.id)),
-                  h(
-                    "button",
-                    {
-                      class: "name clip" + (r.b.done ? " struck" : ""),
-                      title: r.b.title,
-                      onclick: () => editBlock(r.b.id),
-                    },
-                    r.b.title,
-                  ),
-                  h("span", { class: "when num" }, D.time(r.b.start)),
-                ),
-          ),
-        )
-      : h(
-          "div",
-          { class: "t-none" },
-          h(
-            "p",
-            k < D.today()
-              ? "Nothing was planned on this day."
-              : "Nothing planned yet. Type your day in the bar above, like gym at 7, deep work 9 to 12.",
-          ),
-          later > 0 && h("button", { class: "btn sm", onclick: open }, icon("tray"), `${later} in Later`),
-        ),
+    h("span", { class: "when num" }, late ? "from " + D.time(b.start) : D.time(b.start)),
   );
 }
+const lenWords = m => (m < 60 ? `${m} min` : D.len(m));
+function leadCard(k) {
+  const today = k === D.today(),
+    now = Clock.min(),
+    all = blocksOn(k),
+    [d, n] = doneOf(k),
+    later = Object.keys(S().later).length,
+    shut = !!dayRec(k).closed,
+    evening = now >= 960 && !closeDue(),
+    open = all.filter(b => !b.done),
+    cur = today ? open.filter(b => b.start <= now && b.end > now).sort((a, b) => b.start - a.start)[0] : null,
+    next = today ? open.filter(b => b.start > now).sort((a, b) => a.start - b.start)[0] : null,
+    room = phone() ? 5 : 5;
+  let list;
+  if (today) {
+    const rest = open.filter(b => b !== cur),
+      late = rest.filter(b => b.end <= now),
+      ahead = rest.filter(b => b.end > now);
+    const keep = late.slice(-Math.min(late.length, ahead.length ? 2 : room)),
+      a = ahead.slice(0, room - keep.length),
+      did = all
+        .filter(b => b.done)
+        .slice(-(Math.max(0, Math.min(2, room - keep.length - a.length)) || 99999))
+        .slice(0, Math.max(0, Math.min(2, room - keep.length - a.length)));
+    list = keep.concat(a, did);
+  } else list = all.slice(0, room);
+  const more = n - list.length - (cur ? 1 : 0),
+    full = h(
+      "button",
+      { class: "btn sm quiet l-all", onclick: () => openPlan(k) },
+      icon("expand"),
+      more > 0 && !phone() ? `All ${n}` : "Full plan",
+    );
+  let big;
+  if (!n)
+    big = [
+      h("p", { class: "l-k" }, today ? "Now" : D.rel(k)),
+      h("h2", { class: "l-t" }, k < D.today() ? "Nothing was planned" : today && shut ? "Day closed" : "A free day"),
+      h(
+        "p",
+        { class: "l-m" },
+        k < D.today()
+          ? "You can still add what you did."
+          : "Type your day in the bar above, like gym at 7, deep work 9 to 12.",
+      ),
+      h(
+        "div",
+        { class: "l-b" },
+        later > 0 && h("button", { class: "btn", onclick: () => openPlan(k) }, icon("tray"), `${later} in Later`),
+        full,
+      ),
+    ];
+  else if (!today)
+    big = [
+      h("p", { class: "l-k" }, D.rel(k)),
+      h("h2", { class: "l-t num" }, k < D.today() ? `${d} of ${n} done` : plural(n, "block")),
+      h("p", { class: "l-m num" }, `From ${D.time(all[0].start)} to ${D.time(Math.max(...all.map(b => b.end)))}`),
+      h("div", { class: "l-b" }, full),
+    ];
+  else if (shut)
+    big = [
+      h("p", { class: "l-k on" }, "Day closed"),
+      h("h2", { class: "l-t num" }, d === n ? "Everything done" : `${d} of ${n} done`),
+      h("p", { class: "l-m" }, "Rest well. Tomorrow is ready when you are."),
+      h(
+        "div",
+        { class: "l-b" },
+        h("button", { class: "btn", onclick: () => reopenDay(k) }, "Open it again"),
+        h("button", { class: "btn quiet", onclick: () => go("today", D.add(k, 1)) }, "See tomorrow"),
+      ),
+    ];
+  else if (cur) {
+    const p = (now - cur.start) / (cur.end - cur.start);
+    big = [
+      h("p", { class: "l-k on num" }, h("i"), "Now"),
+      h(
+        "h2",
+        { class: "l-t clip2" },
+        h("button", { onclick: () => editBlock(cur.id), title: "Edit " + cur.title }, cur.title),
+      ),
+      h("p", { class: "l-m num" }, h("b", `${lenWords(cur.end - now)} left`), ` ${D.span(cur.start, cur.end)}`),
+      h(
+        "div",
+        { class: "l-p", "aria-hidden": "true" },
+        h("i", { style: { width: Math.max(2, p * 100).toFixed(1) + "%" } }),
+      ),
+      h(
+        "div",
+        { class: "l-b" },
+        h("button", { class: "btn primary", onclick: () => tickBlock(cur.id) }, icon("check"), "Done"),
+        evening && h("button", { class: "btn quiet", onclick: () => closeDay(k) }, "Close the day"),
+      ),
+    ];
+  } else
+    big = [
+      h("p", { class: "l-k" + (d === n ? " on" : "") }, "Now"),
+      h(
+        "h2",
+        { class: "l-t num" },
+        d === n ? "All done" : next ? `Free until ${D.time(next.start).replace(" ", "\u00a0")}` : "Plan is over",
+      ),
+      h(
+        "p",
+        { class: "l-m num" },
+        next
+          ? [h("b", `${lenWords(next.start - now)}`), ` until ${next.title}`]
+          : d === n
+            ? `${plural(n, "block")} finished today.`
+            : `${plural(n - d, "block")} still open.`,
+      ),
+      h(
+        "div",
+        { class: "l-b" },
+        next &&
+          !Focus.cur() &&
+          h("button", { class: "btn", onclick: once(() => startFocus()) }, icon("play"), "Start focus"),
+        (!next || evening) &&
+          h("button", { class: "btn" + (next ? " quiet" : " primary"), onclick: () => closeDay(k) }, "Close the day"),
+      ),
+    ];
+  return h(
+    "section",
+    { key: "lead", class: "card glass lead" + (n ? "" : " bare"), "aria-label": today ? "Now and next" : "Plan" },
+    h("div", { class: "l-now" }, big),
+    n > 0 &&
+      h(
+        "div",
+        { class: "l-next" },
+        h(
+          "div",
+          { class: "card-h" },
+          h("h3", today && !shut ? "Next" : "Plan"),
+          h("span", { class: "r num" }, `${d} of ${n} done`),
+        ),
+        list.length
+          ? h(
+              "ol",
+              { class: "l-list" },
+              list.map(b => leadRow(b, now, today)),
+            )
+          : h("p", { class: "muted l-none" }, "Nothing else today."),
+        h(
+          "div",
+          { class: "l-f" },
+          more > 0 && h("span", { class: "muted num" }, `${more} more`),
+          later > 0 && h("span", { class: "muted num" }, `${later} in Later`),
+          !(!today && n) && !shut && full,
+          shut && full,
+        ),
+      ),
+  );
+}
+const dials = k =>
+  h(
+    "div",
+    { class: "dials glass", key: "dials" },
+    focusCard(),
+    h("i", { class: "dv", "aria-hidden": "true" }),
+    scoreCard(k),
+  );
 function workoutCard(k) {
   const w = workoutOn(k),
     split = w.split,

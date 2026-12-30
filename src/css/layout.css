@@ -70,13 +70,13 @@ button {
   font-variant-numeric: tabular-nums;
 }
 ::selection {
-  background: rgba(94, 242, 192, 0.32);
+  background: rgb(var(--m) / 0.32);
 }
 :focus {
   outline: none;
 }
 :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--hi);
   outline-offset: 2px;
 }
 
@@ -152,15 +152,15 @@ button {
 }
 .side .nav:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--w) / 0.05);
 }
 .side .nav[aria-current] {
-  color: #fff;
+  color: var(--hi);
   font-weight: 600;
   background: linear-gradient(180deg, rgba(70, 220, 165, 0.34), rgba(40, 150, 112, 0.2));
   box-shadow:
-    inset 0 0 0 1px rgba(120, 250, 208, 0.42),
-    0 0 22px rgba(94, 242, 192, 0.24);
+    inset 0 0 0 1px rgb(var(--rim) / 0.42),
+    0 0 22px rgb(var(--m) / 0.24);
 }
 .side .grow {
   flex: 1;

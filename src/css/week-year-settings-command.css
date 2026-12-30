@@ -32,7 +32,7 @@
   transition: background-color var(--fast);
 }
 .wk-h:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--w) / 0.08);
 }
 .wk-h b {
   font-size: 19px;
@@ -48,11 +48,11 @@
 }
 .wk.now .wk-h {
   background: linear-gradient(180deg, rgba(70, 220, 165, 0.36), rgba(40, 150, 112, 0.2));
-  box-shadow: inset 0 0 0 1px rgba(120, 250, 208, 0.42);
-  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(var(--rim) / 0.42);
+  color: var(--hi);
 }
 .wk.now .wk-h i {
-  color: #fff;
+  color: var(--hi);
 }
 .wk-w {
   display: flex;
@@ -69,7 +69,7 @@
     color var(--fast);
 }
 .wk-w:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--w) / 0.08);
   color: var(--ink);
 }
 .wk-w svg {
@@ -99,8 +99,8 @@
   gap: 8px;
   padding: 8px 8px 8px 9px;
   border-radius: 11px;
-  background: rgba(255, 255, 255, 0.085);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  background: rgb(var(--w) / 0.085);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.07);
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -109,7 +109,7 @@
     opacity var(--fast);
 }
 .wk-b:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgb(var(--w) / 0.14);
 }
 .wk-b .tick {
   width: 18px;
@@ -147,7 +147,7 @@
 }
 .wk-b.done {
   background: rgba(60, 190, 145, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(94, 242, 192, 0.22);
+  box-shadow: inset 0 0 0 1px rgb(var(--m) / 0.22);
 }
 .wk-b.done b {
   font-weight: 500;
@@ -190,7 +190,7 @@
   height: 17px;
 }
 .wk-add:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--w) / 0.1);
   color: var(--ink);
 }
 .wish {
@@ -240,7 +240,7 @@ h3 {
   padding-top: 0;
 }
 .rv tbody tr {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgb(var(--w) / 0.08);
 }
 .rv tbody th {
   color: var(--ink-2);
@@ -276,7 +276,7 @@ h3 {
 .close .chip {
   min-height: 30px;
   background: rgba(60, 190, 145, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(94, 242, 192, 0.22);
+  box-shadow: inset 0 0 0 1px rgb(var(--m) / 0.22);
   animation: none;
 }
 .cl {
@@ -286,49 +286,6 @@ h3 {
   padding: 8px 8px 8px 12px;
 }
 
-.starry {
-  background: linear-gradient(180deg, rgba(5, 9, 19, 0.86), rgba(4, 12, 20, 0.9));
-  padding: 10px 10px 34px;
-}
-.starry canvas {
-  display: block;
-  width: 100%;
-  height: clamp(560px, calc(100vh - 190px), 800px);
-  border-radius: 14px;
-}
-.starry canvas:focus-visible {
-  outline-offset: -3px;
-}
-.star-key {
-  position: absolute;
-  right: 18px;
-  bottom: 9px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--ink-2);
-}
-.star-key svg {
-  width: 24px;
-  height: 24px;
-}
-.star-at {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 8px 12px;
-}
-.star-at p {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-.star-at b {
-  color: var(--ink);
-}
 .y-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -340,7 +297,7 @@ h3 {
   text-wrap: pretty;
 }
 .pats li + li {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgb(var(--w) / 0.08);
 }
 .pats li:first-child {
   padding-top: 2px;
@@ -360,7 +317,7 @@ h3 {
   padding: 6px 0;
 }
 .pref + .pref {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgb(var(--w) / 0.07);
 }
 .pref > div:first-child {
   flex: 1;
@@ -393,7 +350,7 @@ h3 {
   cursor: pointer;
 }
 .filebtn:focus-within {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--hi);
   outline-offset: 2px;
 }
 .filebtn {
@@ -409,7 +366,7 @@ h3 {
   padding: 9px 0;
 }
 .snaps li + li {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgb(var(--w) / 0.07);
 }
 .snaps b {
   font-weight: 600;
@@ -429,7 +386,7 @@ h3 {
   color: var(--ink-2);
 }
 .cmp tbody tr {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgb(var(--w) / 0.08);
 }
 .cmp b {
   font-weight: 600;
@@ -459,9 +416,9 @@ kbd {
   padding: 3px 7px;
   margin-right: 4px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--w) / 0.12);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgb(var(--w) / 0.16),
     0 1px 0 rgba(0, 0, 0, 0.4);
   font: 600 12.5px/1.35 var(--font);
   text-align: center;
@@ -500,7 +457,7 @@ dialog.bare .sheet-in {
 }
 .cmd-l {
   padding: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgb(var(--w) / 0.1);
   max-height: 56vh;
   overflow-y: auto;
 }
@@ -521,7 +478,7 @@ dialog.bare .sheet-in {
   flex: none;
 }
 .cmd-l li.on {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgb(var(--w) / 0.11);
 }
 .cmd-l li.on svg {
   color: var(--mint);
@@ -578,7 +535,7 @@ dialog.bare .sheet-in {
   display: flex;
   gap: 12px;
   padding: 8px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgb(var(--w) / 0.07);
   overflow-wrap: anywhere;
 }
 .t-g li > div {
@@ -593,7 +550,7 @@ dialog.bare .sheet-in {
   stroke-width: 2.2;
 }
 .t-g li.no > svg {
-  color: #ffd27a;
+  color: var(--gold);
 }
 .t-dot {
   display: grid;
@@ -605,7 +562,7 @@ dialog.bare .sheet-in {
   color: var(--mint-ink);
 }
 .t-dot.no {
-  background: #ffd27a;
+  background: var(--gold);
 }
 .t-dot svg {
   width: 14px;
@@ -697,9 +654,6 @@ dialog.bare .sheet-in {
     .rv td {
       white-space: normal;
     }
-  }
-  .starry canvas {
-    height: 940px;
   }
   .pref {
     flex-wrap: wrap;

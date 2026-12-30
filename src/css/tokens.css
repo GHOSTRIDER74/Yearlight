@@ -3,9 +3,15 @@
    ================================================================== */
 :root {
   --night: #060a13;
+  --w: 255 255 255; /* veils and hairlines over glass, used as rgb(var(--w) / 0.1) */
+  --m: 94 242 192; /* the same for mint */
+  --rim: 180 255 230; /* the thin edge of cards that float */
+  --deep: 3 14 18; /* what lies under fields and chosen rows */
+  --hi: #fff; /* the strongest words */
+  --sky-ink: #f5f9fa; /* words straight on the sky, light in both looks */
   --ink: #f5f9fa;
-  --ink-2: rgba(236, 244, 247, 0.8);
-  --ink-3: rgba(228, 238, 242, 0.66);
+  --ink-2: rgba(238, 245, 248, 0.86);
+  --ink-3: rgba(232, 241, 245, 0.74);
   --mint: #5ef2c0; /* done, active */
   --mint-ink: #04261b;
   --mint-soft: rgba(94, 242, 192, 0.16);
@@ -15,15 +21,27 @@
   --white: #f4f6f6;
   --on-white: #12171c;
 
-  --glass-a: rgba(13, 22, 28, 0.5);
-  --glass-b: rgba(6, 11, 17, 0.66);
+  --glass-a: rgba(18, 34, 52, 0.6);
+  --glass-b: rgba(7, 14, 24, 0.76);
   --tile: rgba(255, 255, 255, 0.062);
   --tile-2: rgba(255, 255, 255, 0.1);
   --tile-line: rgba(255, 255, 255, 0.085);
   --field: rgba(3, 6, 11, 0.46);
   --solid: #111722; /* menus and dialogs, no blur */
 
-  --r1: 20px;
+  --pop: linear-gradient(180deg, #17222e, #0d141d);
+  --pop-2: linear-gradient(180deg, rgba(17, 30, 40, 0.86), rgba(8, 14, 21, 0.94));
+  --page: #0b131d;
+  --block: rgba(38, 50, 62, 0.93);
+  --block-2: rgba(48, 62, 76, 0.95);
+  --block-on: rgba(20, 62, 52, 0.93);
+  --gold: #ffd27a;
+  --late: #ffc98f;
+
+  --edge: rgba(255, 236, 214, 0.8);
+  --edge-2: rgba(255, 236, 214, 0.26);
+  --air: rgba(255, 190, 130, 0.1);
+  --r1: 24px;
   --r2: 13px;
   --r3: 9px;
   --r4: 6px;
@@ -33,11 +51,7 @@
   --fast: 150ms;
   --mid: 200ms;
   --slow: 250ms;
-  --font:
-    "Segoe UI Variable Text", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui,
-    -apple-system, "SF Pro Text", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-d:
-    "Segoe UI Variable Display", "Segoe UI", "Ubuntu Sans", Ubuntu, "Adwaita Sans", Cantarell, "Noto Sans", system-ui,
-    -apple-system, "SF Pro Display", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Hanken Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, sans-serif;
+  --font-d: "Hanken Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, Roboto, sans-serif;
   color-scheme: dark;
 }

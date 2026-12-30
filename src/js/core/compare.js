@@ -312,7 +312,7 @@ const Compare = (() => {
   const whole = (id, year, today) => tally(id, year, "01-01", "12-31", today);
   /* What can go on the picture: [id, the words beside its switch, on from the start]. What says most about a person is off. */
   const PARTS = [
-    ["stars", "A star for every day", true],
+    ["stars", "A light for every day", true],
     ["days", "Days logged", true],
     ["score", "Average day score", true],
     ["workouts", "Workouts", true],

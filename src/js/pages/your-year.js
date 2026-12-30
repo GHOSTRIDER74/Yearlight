@@ -454,8 +454,8 @@ const YourYear = (() => {
     let y = 190;
     if (has.stars) {
       g.save();
-      g.translate(40, 175);
-      paintSky(g, W - 80, 580, year, { cols: 4, unit: 1.15, label: 30, font: 14, face, picture: true });
+      g.translate(60, 190);
+      paintYear(g, W - 120, 560, year, { unit: 1.7, line: 0.64, head: 6, foot: 6, face, picture: true });
       g.restore();
       y = 790;
     }
@@ -490,7 +490,7 @@ const YourYear = (() => {
       .filter(x => x && x.num)
       .map(x => `${x.num} ${x.under}`);
     return [
-      has.stars && "a star for every day",
+      has.stars && "a light for every day",
       ...l,
       has.names && `goals: ${has.names.join(", ")}`,
       has.lifts && `best lifts: ${has.lifts.join(", ")}`,

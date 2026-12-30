@@ -23,12 +23,12 @@
   overscroll-behavior: contain;
   border-radius: 15px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgb(var(--w) / 0.25) transparent;
 }
 .tl-grid {
   position: relative;
   margin: 10px 8px 14px 0;
-  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0 1px, transparent 1px 72px);
+  background: repeating-linear-gradient(180deg, rgb(var(--w) / 0.1) 0 1px, transparent 1px 72px);
   background-position: 62px 0;
   background-repeat: no-repeat;
   height: 1728px;
@@ -58,10 +58,10 @@
   gap: 9px;
   padding: 7px 10px;
   border-radius: 11px;
-  background: rgba(38, 50, 62, 0.93);
+  background: var(--block);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
-    inset 3px 0 0 rgba(255, 255, 255, 0.72);
+    inset 0 0 0 1px rgb(var(--w) / 0.15),
+    inset 3px 0 0 rgb(var(--w) / 0.72);
   cursor: grab;
   overflow: hidden;
   user-select: none;
@@ -71,25 +71,25 @@
     box-shadow var(--fast);
 }
 .blk:hover {
-  background: rgba(48, 62, 76, 0.95);
+  background: var(--block-2);
 }
 .blk.done {
-  background: rgba(20, 62, 52, 0.93);
+  background: var(--block-on);
   box-shadow:
-    inset 0 0 0 1px rgba(94, 242, 192, 0.3),
+    inset 0 0 0 1px rgb(var(--m) / 0.3),
     inset 3px 0 0 var(--mint);
 }
 .blk.live {
   box-shadow:
     inset 0 0 0 1.5px var(--mint-line),
-    inset 3px 0 0 #fff,
-    0 0 20px rgba(94, 242, 192, 0.22);
+    inset 3px 0 0 var(--hi),
+    0 0 20px rgb(var(--m) / 0.22);
 }
 .blk.drag {
   cursor: grabbing;
   z-index: 5;
   box-shadow:
-    inset 0 0 0 1.5px #fff,
+    inset 0 0 0 1.5px var(--hi),
     0 14px 34px rgba(0, 0, 0, 0.5);
 }
 .blk:focus-visible {
@@ -153,7 +153,7 @@
   height: 3px;
   margin-left: -13px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.5);
+  background: rgb(var(--w) / 0.5);
   opacity: 0;
   transition: opacity var(--fast);
 }
@@ -213,9 +213,9 @@
   pointer-events: none;
   padding: 9px 14px;
   border-radius: 11px;
-  background: #223040;
+  background: var(--block-2);
   box-shadow:
-    inset 0 0 0 1.5px #fff,
+    inset 0 0 0 1.5px var(--hi),
     0 14px 34px rgba(0, 0, 0, 0.5);
   font-weight: 600;
   max-width: 260px;
@@ -227,7 +227,7 @@ body.dragging * {
   -webkit-user-select: none !important;
 }
 .err {
-  color: #fff;
+  color: var(--hi);
   font-weight: 500;
 }
 @media (max-width: 1100px) {

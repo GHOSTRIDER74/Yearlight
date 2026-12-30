@@ -265,7 +265,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     at("2028-05-01");
     reset();
     fresh();
-    T("Only the real year is named", [open("goals"), open("year")], ["What you want from 2028", "Your 2028 sky"]);
+    T("Only the real year is named", [open("goals"), open("year")], ["What you want from 2028", "Your 2028"]);
     T(
       "No heading says 2027 in 2028",
       PAGES.map(p => open(p[0])).filter(x => x.includes("2027")),
@@ -545,9 +545,9 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
         yearsKept(),
         open("year"),
         ((ui.year = 2027), head()),
-        document.querySelector('[aria-label="Your 2026 sky"]').disabled,
+        document.querySelector('[aria-label="Your 2026"]').disabled,
       ],
-      [[2027, 2028], "Your 2028 sky", "Your 2027 sky", true],
+      [[2027, 2028], "Your 2028", "Your 2027", true],
     );
     fresh();
     reset();

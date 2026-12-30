@@ -65,36 +65,36 @@
   cursor: pointer;
 }
 .h0 {
-  fill: rgba(255, 255, 255, 0.13);
+  fill: rgb(var(--w) / 0.13);
 }
 .hx {
-  fill: rgba(255, 255, 255, 0.045);
+  fill: rgb(var(--w) / 0.045);
 }
 .h1 {
-  fill: rgba(94, 242, 192, 0.3);
+  fill: rgb(var(--m) / 0.3);
 }
 .h2 {
-  fill: rgba(94, 242, 192, 0.46);
+  fill: rgb(var(--m) / 0.46);
 }
 .h3 {
-  fill: rgba(94, 242, 192, 0.64);
+  fill: rgb(var(--m) / 0.64);
 }
 .h4 {
   fill: var(--mint);
 }
 .hs {
-  fill: rgba(94, 242, 192, 0.05);
-  stroke: rgba(255, 255, 255, 0.62);
+  fill: rgb(var(--m) / 0.05);
+  stroke: rgb(var(--w) / 0.62);
   stroke-width: 1;
   stroke-dasharray: 2 1.6;
 }
 .heat .now {
-  stroke: #fff;
+  stroke: var(--hi);
   stroke-width: 1.4;
 }
 .heat rect:hover,
 .heat .cur {
-  stroke: #fff;
+  stroke: var(--hi);
   stroke-width: 2;
   stroke-dasharray: none;
 }
@@ -173,7 +173,7 @@
   background: var(--tile-2);
 }
 .goal.open {
-  background: rgba(255, 255, 255, 0.082);
+  background: rgb(var(--w) / 0.082);
 }
 .goal-h {
   display: flex;
@@ -245,11 +245,11 @@
   text-overflow: ellipsis;
 }
 .plain:hover {
-  background: rgba(0, 0, 0, 0.16);
+  background: rgb(var(--deep) / 0.16);
 }
 .plain:focus {
-  outline: 2px solid #fff;
-  background: rgba(0, 0, 0, 0.3);
+  outline: 2px solid var(--hi);
+  background: rgb(var(--deep) / 0.3);
 }
 .step.wide {
   justify-content: flex-start;
@@ -295,7 +295,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.34);
+  background: rgb(var(--w) / 0.34);
   z-index: 1;
 }
 .months li::before {
@@ -305,7 +305,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(255, 255, 255, 0.15);
+  background: rgb(var(--w) / 0.15);
 }
 .months li:first-child::before {
   top: 50%;
@@ -314,7 +314,7 @@
   bottom: 50%;
 }
 .months .past i {
-  background: rgba(94, 242, 192, 0.5);
+  background: rgb(var(--m) / 0.5);
 }
 .months .now {
   color: var(--ink);
@@ -340,7 +340,7 @@
   font-weight: 500;
 }
 .months button:hover {
-  background: rgba(255, 255, 255, 0.17);
+  background: rgb(var(--w) / 0.17);
 }
 .months button svg {
   width: 14px;
@@ -357,7 +357,7 @@
 .paces li + li {
   margin-top: 11px;
   padding-top: 11px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgb(var(--w) / 0.08);
 }
 .paces b {
   font-weight: 600;
@@ -393,7 +393,7 @@
   position: absolute;
   inset: 7%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(94, 242, 192, 0.13), rgba(94, 242, 192, 0.05) 58%, transparent 72%);
+  background: radial-gradient(circle, rgb(var(--m) / 0.13), rgb(var(--m) / 0.05) 58%, transparent 72%);
   transition: opacity var(--slow);
   opacity: 0.5;
 }
@@ -401,10 +401,10 @@
   opacity: 1;
 }
 .dial .rail {
-  stroke: rgba(255, 255, 255, 0.13);
+  stroke: rgb(var(--w) / 0.13);
 }
 .dial .fill {
-  filter: drop-shadow(0 0 3px rgba(94, 242, 192, 0.9)) drop-shadow(0 0 9px rgba(94, 242, 192, 0.55));
+  filter: drop-shadow(0 0 3px rgb(var(--m) / 0.9)) drop-shadow(0 0 9px rgb(var(--m) / 0.55));
 }
 .dial .in {
   position: relative;
@@ -474,7 +474,7 @@ input[type="range"] {
   min-height: 40px;
 }
 .flist li + li {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgb(var(--w) / 0.07);
 }
 
 .j-grid {
@@ -531,7 +531,7 @@ input[type="range"] {
   border-radius: 12px;
   font-size: 12.5px;
   color: var(--ink-2);
-  background: rgba(255, 255, 255, 0.045);
+  background: rgb(var(--w) / 0.045);
   transition:
     background-color var(--fast),
     color var(--fast);
@@ -541,13 +541,13 @@ input[type="range"] {
   height: 25px;
 }
 .pick5 button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--w) / 0.1);
   color: var(--ink);
 }
 .pick5 button[aria-pressed="true"] {
   background: var(--mint-soft);
   box-shadow: inset 0 0 0 1.5px var(--mint-line);
-  color: #fff;
+  color: var(--hi);
   font-weight: 600;
 }
 .pick5 button[aria-pressed="true"] svg {
@@ -567,7 +567,7 @@ input[type="range"] {
   max-height: 560px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgb(var(--w) / 0.25) transparent;
   margin: 0 -6px;
   padding: 0 6px;
 }
@@ -590,7 +590,7 @@ input[type="range"] {
   background: var(--tile-2);
 }
 .entries button[aria-current] {
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--w) / 0.5);
 }
 .entries b,
 .ago b {

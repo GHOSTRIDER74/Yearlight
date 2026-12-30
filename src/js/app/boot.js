@@ -26,6 +26,16 @@ function beat() {
   }
   for (const f of Tickers) f(Clock.ms());
 }
+const wantsLight = matchMedia("(prefers-color-scheme: light)");
+/* dark, light, or as the computer is set */
+function applyLook() {
+  const t = S().settings.theme,
+    look = t === "light" || (t === "auto" && wantsLight.matches) ? "light" : "dark",
+    root = document.documentElement;
+  if (root.dataset.look === look) return;
+  root.dataset.look = look;
+  if (typeof Sky !== "undefined") Sky.retint();
+}
 function applySky() {
   if (typeof Sky === "undefined" || !Sky.ok) return;
   Sky.setStill(S().settings.still || calm());
@@ -46,8 +56,7 @@ function applySky() {
   if (DESK) slimScrollbar();
   const after = Desk && Desk.before();
   if (typeof Sky !== "undefined")
-    $("sky").style.cssText +=
-      Sky.fallbackCSS; /* the same scene as a still drawing: shown until the live sky is ready, and for good without WebGL */
+    $("sky").style.cssText += Sky.fallbackCSS; /* plain colours of the evening, until the first picture is painted */
   if (MODE === "clock" && safeLS.getItem(KEY) === null) {
     const raw = makeStore("planner2027", safeLS).raw("planner2027");
     if (raw !== null) Store.adopt(raw, 0); /* or start empty, if there is no room for a second one */
@@ -68,6 +77,7 @@ function applySky() {
     });
   Store.sub(why => {
     if (why !== "notice") {
+      applyLook();
       applySky();
       Sound.sync();
     }
@@ -94,6 +104,14 @@ function applySky() {
     const t = document.querySelector("#main h1");
     if (t) t.focus();
   });
+  wantsLight.addEventListener("change", applyLook);
+  let small = phone();
+  addEventListener("resize", () => {
+    if (phone() === small) return;
+    small = phone();
+    render();
+  });
+  applyLook();
   route(false);
   if (typeof Sky !== "undefined")
     requestAnimationFrame(() =>
@@ -101,7 +119,7 @@ function applySky() {
         Wave.rest(!Sky.init($("sky")));
         applySky();
       }, 0),
-    ); /* after the first paint: building the sky takes a moment */
+    ); /* after the first paint: painting the land takes a moment */
   if (after) after();
   if (MODE !== "test") {
     NewYear.check();

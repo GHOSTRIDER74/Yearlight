@@ -5,13 +5,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const CSS = [
-  "tokens", "layout", "components", "today", "timeline", "workout",
-  "habits-goals-focus-journal", "week-year-settings-command", "phone", "desktop",
+  "fonts", "tokens", "layout", "components", "today", "timeline", "workout",
+  "habits-goals-focus-journal", "week-year-settings-command", "phone", "desktop", "look", "light",
 ];
 const JS = [
   "core/util", "ui/vdom", "ui/icons", "core/dates", "core/state", "core/zip", "core/store", "core/units", "core/parser",
   "core/blocks", "core/habits", "core/training", "core/quicklog", "core/goals", "core/score", "core/compare", "core/ics",
-  "ui/base", "ui/lists", "ui/sheet", "ui/pieces", "ui/frame", "ui/sky", "ui/figure",
+  "ui/base", "ui/lists", "ui/sheet", "ui/pieces", "ui/frame", "ui/scene", "ui/sky", "ui/figure",
   "pages/focus", "pages/today", "pages/timeline", "pages/workout", "pages/workout-sheets", "pages/workout-days", "pages/workout-cards",
   "pages/habits", "pages/goals", "pages/journal", "pages/week", "pages/rituals", "pages/year", "pages/your-year", "pages/newyear", "pages/calendar-files", "app/updates", "pages/settings",
   "ui/command", "app/demo",

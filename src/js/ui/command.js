@@ -225,7 +225,7 @@ const Cmd = (() => {
         () => templateSheet(D.monday(ui.page === "week" ? ui.day : k)),
       ],
       [
-        "Save my sky as a picture",
+        "Save my year as a picture",
         "save sky picture png image export year",
         "image",
         "",
@@ -240,7 +240,7 @@ const Cmd = (() => {
       ],
       [
         S().settings.still ? "Let the sky move" : "Keep the sky still",
-        "still sky aurora motion",
+        "still sky aurora motion light",
         "spark",
         "",
         () => setMany("Changed the sky", { still: !S().settings.still }),

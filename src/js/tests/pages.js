@@ -2,9 +2,22 @@
 Tests.add(({ T, group, at, reset }) => {
   group("Year, reviews and command bar", () => {
     T(
-      "One star for every day: 2027 and 2028",
-      [2027, 2028].map(y => sum(D.MON.map((_, i) => monthStars(i + 1, D.dayNum(D.monthEnd(y, i + 1))).stars.length))),
-      [365, 366],
+      "One light for every day, wide and on a phone: 2027 and 2028",
+      [2027, 2028].flatMap(y =>
+        [false, true].map(rows => {
+          const g = document.createElement("canvas").getContext("2d"),
+            days = g
+              ? paintYear(g, 1000, 600, y, { rows, month: rows ? 0 : 2 }).map(d => d.k)
+              : D.range(`${y}-01-01`, `${y}-12-31`);
+          return [new Set(days).size, days[0], days[days.length - 1]].join(" ");
+        }),
+      ),
+      [
+        "365 2027-01-01 2027-12-31",
+        "365 2027-01-01 2027-12-31",
+        "366 2028-01-01 2028-12-31",
+        "366 2028-01-01 2028-12-31",
+      ],
     );
     T(
       "This week against the last",

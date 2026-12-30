@@ -11,7 +11,7 @@
   box-shadow:
     0 0 30px rgba(70, 235, 180, 0.13),
     0 16px 40px rgba(0, 0, 0, 0.34),
-    inset 0 0 36px rgba(94, 242, 192, 0.045);
+    inset 0 0 36px rgb(var(--m) / 0.045);
 }
 .glass::before {
   content: "";
@@ -113,8 +113,8 @@
   font-weight: 600;
   font-size: 14px;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  background: rgb(var(--w) / 0.11);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.13);
   transition:
     background-color var(--fast),
     transform var(--fast) var(--ease),
@@ -126,7 +126,7 @@ a.btn {
   text-decoration: none;
 }
 .btn:hover {
-  background: rgba(255, 255, 255, 0.17);
+  background: rgb(var(--w) / 0.17);
 }
 .btn:active {
   transform: scale(0.96);
@@ -142,7 +142,7 @@ a.btn {
   box-shadow: 0 1px 14px rgba(0, 0, 0, 0.3);
 }
 .btn.primary:hover {
-  background: #fff;
+  background: var(--hi);
 }
 .btn.sm {
   min-height: 30px;
@@ -157,7 +157,7 @@ a.btn {
   font-weight: 500;
 }
 .btn.quiet:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--w) / 0.08);
 }
 .btn.danger {
   background: transparent;
@@ -180,13 +180,13 @@ a.btn {
 .link {
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: rgba(255, 255, 255, 0.5);
+  text-decoration-color: rgb(var(--w) / 0.5);
   font-size: 13.5px;
   font-weight: 500;
   padding: 4px 0;
 }
 .link:hover {
-  text-decoration-color: #fff;
+  text-decoration-color: var(--hi);
 }
 .link.danger {
   color: var(--red);
@@ -211,7 +211,7 @@ a.btn {
   height: 18px;
 }
 .ib:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--w) / 0.1);
   color: var(--ink);
 }
 .ib:active {
@@ -231,7 +231,7 @@ a.btn {
   background: rgba(255, 140, 140, 0.12);
 }
 .ib.solid {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgb(var(--w) / 0.11);
   color: var(--ink);
 }
 
@@ -245,7 +245,7 @@ a.btn {
   display: inline-grid;
   place-items: center;
   color: var(--mint-ink);
-  box-shadow: inset 0 0 0 1.7px rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 0 0 1.7px rgb(var(--w) / 0.82);
   transition:
     background-color var(--mid) var(--ease),
     box-shadow var(--mid) var(--ease),
@@ -279,7 +279,7 @@ a.btn {
 .tick[aria-checked="true"],
 .tick.done {
   background: var(--mint);
-  box-shadow: 0 0 14px rgba(94, 242, 192, 0.45);
+  box-shadow: 0 0 14px rgb(var(--m) / 0.45);
 }
 .tick[aria-checked="true"] svg,
 .tick.done svg {
@@ -287,7 +287,7 @@ a.btn {
   transform: none;
 }
 .tick.skip {
-  box-shadow: inset 0 0 0 1.7px rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 0 0 1.7px rgb(var(--w) / 0.45);
   color: var(--ink-2);
 }
 .tick.skip svg {
@@ -307,7 +307,7 @@ a.btn {
   border: 0;
   border-radius: var(--r2);
   background: var(--field);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.075);
   font-weight: 500;
   transition:
     box-shadow var(--fast),
@@ -319,12 +319,12 @@ a.btn {
   opacity: 1;
 }
 .field:hover {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.17);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.17);
 }
 .field:focus {
   outline: none;
-  background: rgba(3, 6, 11, 0.62);
-  box-shadow: inset 0 0 0 2px #fff;
+  background: rgb(var(--deep) / 0.62);
+  box-shadow: inset 0 0 0 2px var(--hi);
 }
 textarea.field {
   resize: vertical;
@@ -350,17 +350,17 @@ textarea.field {
 .choice[aria-expanded="true"] {
   box-shadow:
     inset 0 0 0 1.5px var(--mint-line),
-    0 0 18px rgba(94, 242, 192, 0.16);
+    0 0 18px rgb(var(--m) / 0.16);
 }
 .choice[aria-expanded="true"] .chev {
   transform: rotate(180deg);
 }
 .choice:focus {
   background: var(--field);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.075);
 }
 .choice:focus-visible {
-  box-shadow: inset 0 0 0 2px #fff;
+  box-shadow: inset 0 0 0 2px var(--hi);
 }
 input[type="time"].field,
 input[type="date"].field {
@@ -394,8 +394,8 @@ input[type="date"].field {
   padding: 3px;
   gap: 2px;
   border-radius: 13px;
-  background: rgba(3, 6, 11, 0.42);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgb(var(--deep) / 0.42);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.08);
 }
 .seg button {
   text-align: center;
@@ -416,8 +416,8 @@ input[type="date"].field {
 .seg button[aria-pressed="true"],
 .seg button[aria-selected="true"],
 .seg button[aria-checked="true"] {
-  background: rgba(255, 255, 255, 0.17);
-  color: #fff;
+  background: rgb(var(--w) / 0.17);
+  color: var(--hi);
   font-weight: 600;
 }
 
@@ -426,8 +426,8 @@ input[type="date"].field {
   width: 44px;
   height: 26px;
   border-radius: 13px;
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: rgb(var(--w) / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.14);
   flex: none;
   transition: background-color var(--mid);
 }
@@ -453,7 +453,7 @@ input[type="date"].field {
 .bar {
   height: 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.17);
+  background: rgb(var(--w) / 0.17);
   overflow: hidden;
 }
 .bar > i {
@@ -483,7 +483,7 @@ input[type="date"].field {
   place-items: center;
   font-size: 13px;
   font-weight: 500;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.2);
   color: var(--ink-2);
   transition:
     background-color var(--fast),
@@ -532,12 +532,12 @@ dialog.sheet {
   width: min(520px, calc(100vw - 24px));
   max-height: min(860px, calc(100dvh - 24px));
   border-radius: var(--r1);
-  background: linear-gradient(180deg, #17202c, #0d121b);
+  background: var(--pop);
   box-shadow:
     0 30px 90px rgba(0, 0, 0, 0.6),
-    0 0 60px rgba(94, 242, 192, 0.1),
-    inset 0 0 0 1px rgba(180, 255, 230, 0.14),
-    inset 0 1px 0 rgba(235, 255, 249, 0.6);
+    0 0 60px rgb(var(--m) / 0.1),
+    inset 0 0 0 1px rgb(var(--rim) / 0.14),
+    inset 0 1px 0 rgb(var(--rim) / 0.6);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -604,11 +604,11 @@ dialog[open]::backdrop {
   overflow: auto;
   padding: 6px;
   border-radius: 14px;
-  background: #161d29;
+  background: var(--pop);
   box-shadow:
     0 18px 50px rgba(0, 0, 0, 0.55),
-    inset 0 0 0 1px rgba(180, 255, 230, 0.13),
-    inset 0 1px 0 rgba(235, 255, 249, 0.35);
+    inset 0 0 0 1px rgb(var(--rim) / 0.13),
+    inset 0 1px 0 rgb(var(--rim) / 0.35);
   animation: rise var(--fast) var(--ease);
 }
 .menu button {
@@ -630,7 +630,7 @@ dialog[open]::backdrop {
 }
 .menu button:hover,
 .menu button:focus-visible {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--w) / 0.1);
   outline: none;
 }
 .menu button.danger,
@@ -653,14 +653,14 @@ dialog[open]::backdrop {
   overscroll-behavior: contain;
   padding: 6px;
   border-radius: 17px;
-  background: linear-gradient(180deg, rgba(17, 30, 36, 0.84), rgba(8, 14, 21, 0.93));
+  background: var(--pop-2);
   -webkit-backdrop-filter: blur(24px) saturate(1.7);
   backdrop-filter: blur(24px) saturate(1.7);
   box-shadow:
     0 22px 60px rgba(0, 0, 0, 0.6),
     0 0 34px rgba(70, 235, 180, 0.16),
-    inset 0 0 0 1px rgba(180, 255, 230, 0.18),
-    inset 0 1px 0 rgba(235, 255, 249, 0.62);
+    inset 0 0 0 1px rgb(var(--rim) / 0.18),
+    inset 0 1px 0 rgb(var(--rim) / 0.62);
   scrollbar-width: thin;
   scrollbar-color: rgba(200, 255, 236, 0.3) transparent;
   animation: rise var(--fast) var(--ease);
@@ -670,8 +670,8 @@ dialog[open]::backdrop {
   box-shadow:
     0 -12px 50px rgba(0, 0, 0, 0.5),
     0 0 34px rgba(70, 235, 180, 0.16),
-    inset 0 0 0 1px rgba(180, 255, 230, 0.18),
-    inset 0 1px 0 rgba(235, 255, 249, 0.62);
+    inset 0 0 0 1px rgb(var(--rim) / 0.18),
+    inset 0 1px 0 rgb(var(--rim) / 0.62);
 }
 .pop [role="listbox"]:focus-visible {
   outline: none;
@@ -685,7 +685,7 @@ dialog[open]::backdrop {
 .pop [role="group"],
 .pop .sep {
   margin-top: 5px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid rgb(var(--w) / 0.09);
 }
 .pop .sep {
   padding-top: 5px;
@@ -728,7 +728,7 @@ dialog[open]::backdrop {
   visibility: visible;
 }
 .opt.on {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--w) / 0.12);
 }
 .opt[aria-selected="true"] {
   font-weight: 600;
@@ -736,7 +736,7 @@ dialog[open]::backdrop {
 }
 .opt.on[aria-selected="true"] {
   background: linear-gradient(180deg, rgba(70, 220, 165, 0.42), rgba(40, 150, 112, 0.3));
-  box-shadow: inset 0 0 0 1px rgba(120, 250, 208, 0.42);
+  box-shadow: inset 0 0 0 1px rgb(var(--rim) / 0.42);
 }
 .opt.do svg {
   color: var(--mint);
@@ -774,12 +774,12 @@ dialog[open]::backdrop {
   min-height: 46px;
   padding: 7px 8px 7px 16px;
   border-radius: 15px;
-  background: #18202c;
+  background: var(--pop);
   box-shadow:
     0 14px 44px rgba(0, 0, 0, 0.5),
-    0 0 26px rgba(94, 242, 192, 0.12),
-    inset 0 0 0 1px rgba(180, 255, 230, 0.16),
-    inset 0 1px 0 rgba(235, 255, 249, 0.5);
+    0 0 26px rgb(var(--m) / 0.12),
+    inset 0 0 0 1px rgb(var(--rim) / 0.16),
+    inset 0 1px 0 rgb(var(--rim) / 0.5);
   font-weight: 500;
   animation: rise var(--mid) var(--ease);
   transition:
@@ -797,7 +797,7 @@ dialog[open]::backdrop {
 .toast.pb {
   box-shadow:
     0 14px 44px rgba(0, 0, 0, 0.5),
-    0 0 44px rgba(94, 242, 192, 0.42),
+    0 0 44px rgb(var(--m) / 0.42),
     inset 0 0 0 1px var(--mint-line);
 }
 
@@ -826,7 +826,7 @@ dialog[open]::backdrop {
   padding: 3px 4px 3px 12px;
   border-radius: 11px;
   background: rgba(9, 14, 21, 0.82);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.16);
   font-size: 12.5px;
   color: var(--ink-2);
 }
@@ -870,6 +870,6 @@ dialog[open]::backdrop {
   background: transparent;
 }
 .first .bar-in:focus-within {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--hi);
   outline-offset: -1px;
 }

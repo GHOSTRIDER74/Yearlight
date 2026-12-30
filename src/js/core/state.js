@@ -40,7 +40,7 @@ const blankState = () => ({
     sound: "none",
     volumeLevel: 0.5,
     keys: true,
-    theme: "auto",
+    theme: "dark",
   },
   blocks: {},
   later: {},

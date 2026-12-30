@@ -79,7 +79,7 @@ html.desk {
   position: absolute;
   inset: 0 4px 0 5px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.26);
+  background: rgb(var(--w) / 0.26);
   transition:
     background-color var(--fast),
     inset var(--fast);
@@ -87,7 +87,7 @@ html.desk {
 #thumb:hover::before,
 #thumb.on::before {
   inset: 0 3px;
-  background: rgba(255, 255, 255, 0.5);
+  background: rgb(var(--w) / 0.5);
 }
 .desk dialog.sheet,
 .desk .pop,
@@ -111,7 +111,7 @@ html.desk {
 }
 .qbox,
 .qbox body {
-  background: #0b131d;
+  background: var(--page);
   min-height: 0;
   overflow: hidden;
 }
@@ -120,10 +120,10 @@ html.desk {
   display: none;
 }
 .q {
-  background: linear-gradient(180deg, #17222e, #0c141d);
+  background: var(--pop);
   box-shadow:
-    inset 0 0 0 1px rgba(170, 255, 226, 0.16),
-    inset 0 1px 0 rgba(235, 255, 249, 0.4);
+    inset 0 0 0 1px rgb(var(--rim) / 0.16),
+    inset 0 1px 0 rgb(var(--rim) / 0.4);
 }
 .q .cmd-in {
   padding: 7px 10px 7px 18px;
@@ -135,7 +135,7 @@ html.desk {
 .q .cmd-l {
   max-height: 440px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgb(var(--w) / 0.25) transparent;
 }
 .q .cmd-l li {
   min-height: 42px;
@@ -145,7 +145,7 @@ html.desk {
   align-items: center;
   gap: 10px;
   padding: 12px 18px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgb(var(--w) / 0.1);
   font-weight: 500;
 }
 .q-note svg {
