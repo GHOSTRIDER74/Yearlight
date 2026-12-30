@@ -60,7 +60,84 @@ function joinLists(cur, from, to, mine) {
   return out;
 }
 
-function makeStore(key, ls) {
+/* Where the copies live once they are safe there: IndexedDB, which has far more room than localStorage. The planner itself is
+   never only in here. Every step may fail or hang (private windows, blocked storage, a damaged profile), so each has a time
+   limit, and a copy counts as stored only after it was read back and found the same. */
+function makeVault(name, idb, wait = 8000) {
+  const STORES = ["heads", "texts"];
+  let db = null;
+  const soon = p => {
+    let t;
+    return Promise.race([
+      p,
+      new Promise((_, no) => {
+        t = setTimeout(() => no(new Error("too slow")), wait);
+      }),
+    ]).finally(() => clearTimeout(t));
+  };
+  const open = () =>
+    db ||
+    (db = soon(
+      new Promise((ok, no) => {
+        const r = idb().open(name, 1);
+        r.onupgradeneeded = () => STORES.forEach(s => r.result.createObjectStore(s));
+        r.onsuccess = () => {
+          const d = r.result;
+          d.onversionchange = () => {
+            d.close();
+            db = null;
+          };
+          d.onclose = () => {
+            db = null;
+          };
+          ok(d);
+        };
+        r.onerror = () => no(r.error);
+        r.onblocked = () => no(new Error("blocked"));
+      }),
+    ).catch(e => {
+      db = null; /* the next try starts afresh */
+      throw e;
+    }));
+  const run = async (mode, fn) => {
+    const d = await open();
+    return soon(
+      new Promise((ok, no) => {
+        const t = d.transaction(STORES, mode, { durability: "strict" }),
+          got = fn(t.objectStore("heads"), t.objectStore("texts"));
+        t.oncomplete = () => ok(got.map(r => r.result));
+        t.onabort = t.onerror = () => no(t.error || new Error("not stored"));
+      }),
+    );
+  };
+  const get = async k => (await run("readonly", (_, texts) => [texts.get(k)]))[0];
+  return {
+    get,
+    /* [[key, head]] without reading the copies themselves */
+    async list() {
+      const [ks, vs] = await run("readonly", heads => [heads.getAllKeys(), heads.getAll()]);
+      return ks.map((k, i) => [k, vs[i]]);
+    },
+    async put(k, head, text) {
+      await run("readwrite", (heads, texts) => [heads.put(head, k), texts.put(text, k)]);
+      if ((await get(k)) !== text) throw new Error("not stored");
+    },
+    del: ks => run("readwrite", (heads, texts) => ks.flatMap(k => [heads.delete(k), texts.delete(k)])),
+  };
+}
+
+/* What is where. Five years of heavy use are about 11 million characters, and localStorage holds about 5 million.
+     key              this month, the last one, everything ahead and all that has no date, as plain JSON. `parts` in it names
+                      the older months
+     key.part.NAME    one older month, packed. A changed month gets a new name, so key always points at whole months, and
+                      writing key is the one moment a save counts
+     key.rev          the number of the last save, for the other tabs
+     key.copy.DAY, key.saved.TIME   copies to go back to: a head, the packed key, and the names of the months they share with it
+     key.snap.DAY, key.extra.TIME   the same, made by version 1.0.0. An old tab may still write, replace or drop these, so
+                      it must never meet the new ones under its own names
+   All of this is written at once, also while the tab closes. The vault only holds copies, with their months inside.
+   Version 1.0.0 of this page sees data of a newer version under key, says so and writes nothing over it. */
+function makeStore(key, ls, vault = null) {
   let S = blankState(),
     base = 0,
     dirty = false,
@@ -75,6 +152,19 @@ function makeStore(key, ls) {
     whole = false,
     carried = false,
     after = null;
+  /* The older months as they are stored: { "2027-03": name }, the same one save earlier, and the months changed since */
+  let parts = {},
+    before = {},
+    stale = new Set(),
+    making = [];
+  /* Months that could not be read, whether the whole planner was missing, and copies that wait for the vault */
+  let gaps = {},
+    absent = "",
+    shelf = new Map(),
+    busy = null,
+    again = false;
+  const held = new Map(),
+    ours = new Set();
   const TAB = uid();
   const undoStack = [],
     redoStack = [],
@@ -105,17 +195,148 @@ function makeStore(key, ls) {
   };
   const revOf = () => +(get(key + ".rev") || 0);
 
-  function parse(raw, live) {
-    /* live: another tab wrote it just now */
-    const x = JSON.parse(raw);
-    if (!looksLikeState(x)) throw new Error("not a planner state");
-    if (x.v > VERSION) {
-      const e = new Error("made by a newer version of this planner");
-      e.newer = true;
-      throw e;
+  /* ---- older months ---- */
+  const partKey = name => `${key}.part.${name}`;
+  const fail = (text, newer) => Object.assign(new Error(text), { newer });
+  /* Deals the days and blocks out by month. The last month stays open, because yesterday is still being written. */
+  function deal(x) {
+    const edge = D.add(D.today().slice(0, 8) + "01", -1).slice(0, 7),
+      open = { days: {}, blocks: {} },
+      old = {},
+      home = day => {
+        const m = day.slice(0, 7);
+        return m < edge ? old[m] || (old[m] = { days: {}, blocks: {} }) : open;
+      };
+    for (const k of Object.keys(x.days)) home(k).days[k] = x.days[k];
+    for (const id of Object.keys(x.blocks)) home(String(x.blocks[id].day)).blocks[id] = x.blocks[id];
+    return { open, old };
+  }
+  /* The text for key, the names of its months, and the months that have to be written first */
+  function cut(x, known) {
+    const { open, old } = deal(x),
+      index = {},
+      made = {};
+    for (const m of Object.keys(old).sort()) {
+      if (known[m] && !stale.has(m) && get(partKey(known[m])) !== null) {
+        index[m] = known[m];
+        continue;
+      }
+      const text = JSON.stringify(old[m]),
+        z = Zip.pack(text),
+        twin = [known[m], before[m]].find(n => n && get(partKey(n)) === z);
+      if (twin) index[m] = twin; /* a restored copy or an undo: it is stored already */
+      else if (Zip.unpack(z) === text) made[(index[m] = `${m}.${uid()}`)] = z;
+      else for (const k of ["days", "blocks"]) Object.assign(open[k], old[m][k]); /* never trust a bad copy: leave it open */
     }
-    const next = sanitize(upgrade(x));
-    return live && x.v < VERSION ? carry(next) : next;
+    for (const m of Object.keys(gaps)) if (!old[m]) index[m] = gaps[m]; /* still looking for it */
+    const more = Object.keys(index).length ? { parts: index } : {};
+    return { text: JSON.stringify({ ...x, ...open, ...more, by: TAB }), index, made };
+  }
+  const unmake = made => Object.keys(made).forEach(n => ls.removeItem(partKey(n)));
+  function lay(made) {
+    making = Object.keys(made);
+    const ok = making.every(n => ours.add(n) && put(partKey(n), made[n]) && get(partKey(n)) === made[n]);
+    if (!ok) unmake(made);
+    return ok;
+  }
+  /* Months first, then key. If anything fails on the way, key still points at the months it had. Returns the new names. */
+  function commit(x, known) {
+    const { text, index, made } = cut(x, known),
+      ok = lay(made) && (put(key, text) || (unmake(made), false));
+    making = [];
+    return ok ? index : null;
+  }
+  /* Removes months nothing points at. Another tab may be between writing its months and writing key, so young ones stay. */
+  function sweep() {
+    const needed = new Set([...Object.values(parts), ...Object.values(before), ...making]),
+      need = index => Object.values(index || {}).forEach(name => needed.add(name));
+    let n = 0;
+    try {
+      const x = JSON.parse(get(key));
+      if (x && x.v > VERSION) return 0;
+      need(x && x.parts);
+    } catch (e) {
+      return 0; /* damaged: whatever is there may still be needed */
+    }
+    for (const k of copies())
+      try {
+        need(headOf(get(k)).parts);
+      } catch (e) {
+        /* a copy without a readable head cannot be opened anyway */
+      }
+    for (const k of keys(partKey(""))) {
+      const name = k.slice(partKey("").length),
+        age = Date.now() - parseInt(name.slice(8, 16), 36); /* uid() begins with the time */
+      if (needed.has(name) || !(ours.has(name) || age > 1e4)) continue;
+      ls.removeItem(k);
+      ours.delete(name);
+      n++;
+    }
+    return n;
+  }
+  /* Puts a text of key and its months together again. find: where to look for a month; lost: takes the ones that are damaged */
+  function whole1(raw, find = n => get(partKey(n)), lost = null) {
+    const x = JSON.parse(raw);
+    if (!looksLikeState(x)) throw fail("not a planner state");
+    if (x.v > VERSION) throw fail("made by a newer version of this planner", true);
+    const index = isObj(x.parts) ? x.parts : {},
+      out = { days: {}, blocks: {} };
+    for (const m of Object.keys(index).sort())
+      try {
+        const p = find(index[m], m),
+          o = isObj(p) ? p : JSON.parse(Zip.unpack(p));
+        for (const k of ["days", "blocks"]) Object.assign(out[k], o[k]);
+      } catch (e) {
+        if (!lost || !lost(m, index[m])) throw fail("a month is damaged");
+      }
+    for (const k of ["days", "blocks"]) x[k] = Object.assign(out[k], x[k]);
+    delete x.parts;
+    return [x, index];
+  }
+  /* The whole planner as one JSON text, the way the app keeps it in its file. If a month is damaged it is no JSON, so nobody
+     takes it for the whole, but everything there is stands in it. */
+  function rawAll() {
+    const raw = get(key);
+    let x;
+    try {
+      x = JSON.parse(raw);
+    } catch (e) {
+      return raw;
+    }
+    if (!isObj(x) || !isObj(x.parts) || x.v > VERSION) return raw;
+    try {
+      return JSON.stringify(whole1(raw)[0]);
+    } catch (e) {
+      return withParts(raw, x.parts);
+    }
+  }
+  const withParts = (text, index) =>
+    [text, ...Object.values(index || {}).map(n => `${n} ${get(partKey(n)) ?? ""}`)].join("\n");
+
+  function read1(raw, find, lost) {
+    const [x, index] = whole1(raw, find, lost);
+    return [sanitize(upgrade(x)), index, x.v];
+  }
+  /* Takes what is stored under key as the state. live: another tab wrote it just now, so months it did not touch are the ones here */
+  function take(raw, live) {
+    let next, index, v;
+    const mine = live && deal(S).old;
+    if (live)
+      [next, index, v] = read1(
+        raw,
+        (n, m) => (parts[m] === n && !stale.has(m) && mine[m]) || get(partKey(n)),
+        (m, n) => gaps[m] === n,
+      );
+    else
+      [next, index, v] = read1(raw, undefined, (m, n) => {
+        gaps[m] = n;
+        return true;
+      });
+    if (live && v < VERSION) next = carry(next);
+    before = parts;
+    parts = index;
+    stale.clear();
+    return next;
   }
   /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back. */
   function carry(next) {
@@ -154,8 +375,16 @@ function makeStore(key, ls) {
         ls.setItem(k, v);
         return true;
       } catch (e) {
-        const spare = keys(key + ".extra.").concat(keys(key + ".snap.").slice(0, -1));
-        if (!spare.length || tries > 12) return false;
+        if (sweep()) continue;
+        const spare = extras().concat(dailies().slice(0, -1));
+        if (!spare.length || tries > 40) return false;
+        if (vault)
+          try {
+            held.set(spare[0], bundle(spare[0])); /* it goes to the vault from here */
+            if (held.size > 10) held.delete(held.keys().next().value);
+          } catch (e2) {
+            /* its months are gone, so there is nothing to hold on to */
+          }
         ls.removeItem(spare[0]);
       }
     }
@@ -172,9 +401,16 @@ function makeStore(key, ls) {
       }
     S.rev = Math.max(S.rev, revOf()) + 1;
     S.savedAt = Clock.ms();
-    const text = JSON.stringify({ ...S, by: TAB }),
-      ok = put(key, text) && put(key + ".rev", String(S.rev));
-    if (after) after(text);
+    const index = commit(S, parts),
+      ok = !!index && put(key + ".rev", String(S.rev));
+    if (after) after(JSON.stringify({ ...S, by: TAB }));
+    if (index) {
+      const moved = !same(index, parts);
+      before = parts;
+      parts = index;
+      stale.clear();
+      if (moved) sweep();
+    }
     if (ok) {
       dirty = whole = false;
       base = S.rev;
@@ -227,45 +463,203 @@ function makeStore(key, ls) {
     workouts: Object.values(s.days).filter(d => didTrain(d.workout)).length,
     journal: Object.values(s.days).filter(d => d.journal).length,
   });
+  const headOf = raw => JSON.parse(raw.slice(0, raw.indexOf("\n")));
+  /* Oldest first. What follows the name is the day or the time. */
+  const tail = k => k.slice(key.length).split(".")[2],
+    oldFirst = ks => ks.sort((a, b) => (tail(a) < tail(b) ? -1 : tail(a) > tail(b) ? 1 : 0)),
+    kinds = (a, b) => (all = keys(key + ".")) => oldFirst([a, b].flatMap(x => all.filter(k => k.startsWith(key + x)))),
+    dailies = kinds(".snap.", ".copy."),
+    extras = kinds(".extra.", ".saved.");
+  const copies = () => dailies().concat(extras());
   function snapshot(label) {
-    if (!used(S)) return false;
-    const day = D.today(),
-      head = JSON.stringify({ at: Clock.ms(), day, label: label || "", about: about(S) });
-    const ok = put(
-      label ? `${key}.extra.${Clock.ms()}` : `${key}.snap.${day}`,
-      head + "\n" + Zip.pack(JSON.stringify(S)),
-    );
+    if (!used(S) || frozen) return false;
+    save();
+    const { text, index, made } = cut(S, parts),
+      day = D.today(),
+      head = JSON.stringify({ at: Clock.ms(), day, label: label || "", about: about(S), parts: index }),
+      ok =
+        lay(made) && put(label ? `${key}.saved.${Clock.ms()}` : `${key}.copy.${day}`, head + "\n" + Zip.pack(text));
+    making = [];
     lastSnap = Date.now();
-    const snaps = keys(key + ".snap.");
-    while (snaps.length > 7) ls.removeItem(snaps.shift());
-    const extra = keys(key + ".extra.");
-    while (extra.length > 3) ls.removeItem(extra.shift());
+    const old = dailies().slice(0, -7).concat(extras().slice(0, -3));
+    for (const k of old) ls.removeItem(k);
+    if (old.length) sweep();
+    tidy();
     return ok;
   }
   function snapshots() {
-    return keys(key + ".snap.")
-      .concat(keys(key + ".extra."))
-      .map(k => {
-        try {
-          const raw = get(k);
-          return Object.assign(JSON.parse(raw.slice(0, raw.indexOf("\n"))), { key: k, size: raw.length });
-        } catch (e) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.at - a.at);
+    const all = new Map([...shelf].filter(([k]) => !k.startsWith(key + ".corrupt.")));
+    const add = (k, raw) => {
+      try {
+        all.set(k, { ...headOf(raw), size: raw.length });
+      } catch (e) {
+        /* damaged: leave it out */
+      }
+    };
+    for (const [k, raw] of held) add(k, raw);
+    for (const k of copies()) add(k, get(k));
+    return [...all].map(([k, h]) => Object.assign({}, h, { key: k })).sort((a, b) => b.at - a.at);
   }
-  const readSnap = k => {
+  /* A copy with its months inside, so it needs nothing else to be opened */
+  function bundle(k) {
     const raw = get(k);
-    return parse(Zip.unpack(raw.slice(raw.indexOf("\n") + 1)));
+    if (k.startsWith(key + ".corrupt.") || raw.split("\n").length > 2) return raw;
+    const index = headOf(raw).parts;
+    for (const n of Object.values(index || {}))
+      if (get(partKey(n)) === null || Object.values(gaps).includes(n)) throw fail("a month is missing or damaged");
+    return withParts(raw, index);
+  }
+  function openBundle(raw) {
+    const [, z, ...rest] = raw.split("\n"),
+      inside = new Map(rest.map(l => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)]));
+    return read1(Zip.unpack(z), n => inside.get(n) ?? get(partKey(n)))[0];
+  }
+  /* readSnap: a copy that is still at hand. openCopy: any copy, also from the vault. */
+  const readSnap = k => openBundle(get(k) ?? held.get(k));
+  async function openCopy(k) {
+    try {
+      return readSnap(k);
+    } catch (e) {
+      return openBundle(await vault.get(k));
+    }
+  }
+
+  /* ---- the vault: moves the copies out of localStorage, and brings back what went missing there ---- */
+  function tidy() {
+    if (!vault || frozen) return Promise.resolve(false);
+    if (busy) {
+      again = true;
+      return busy;
+    }
+    const go = async () => {
+      let ok;
+      do {
+        again = false;
+        ok = await move().catch(() => false);
+      } while (again && ok);
+      busy = null;
+      emit("notice"); /* the list of copies in Settings */
+      return ok;
+    };
+    return (busy = go());
+  }
+  async function move() {
+    shelf = new Map(await vault.list());
+    if (absent) await comeBack();
+    if (Object.keys(gaps).length) await fill();
+    const todo = new Set([...held.keys(), ...copies(), ...keys(key + ".corrupt.")]);
+    for (const k of todo) {
+      const src = get(k);
+      let text, head;
+      try {
+        text = src === null ? held.get(k) : bundle(k);
+        head = k.startsWith(key + ".corrupt.") ? { at: 0 } : headOf(text);
+      } catch (e) {
+        continue; /* cannot be packed whole, so it stays where it is */
+      }
+      if (!text) continue;
+      const there = shelf.get(k);
+      if (!there || there.at !== head.at) {
+        /* never twice: a month may have been damaged here since */
+        head.size = text.length;
+        await vault.put(k, head, text);
+        shelf.set(k, head);
+      }
+      if (held.get(k) === text || src !== null) held.delete(k);
+      /* The newest copy also stays here: it can be read at once when the planner turns out to be damaged */
+      const stay = dailies().pop() === k || notices.some(n => n.key === k);
+      if (src !== null && !stay && get(k) === src) ls.removeItem(k);
+    }
+    const all = [...shelf.keys()],
+      old = dailies(all).slice(0, -7).concat(extras(all).slice(0, -3));
+    if (old.length) await vault.del(old);
+    for (const k of old) shelf.delete(k);
+    sweep();
+    return true;
+  }
+  /* The best copy to go back to is the newest, but an old tab may have made a later copy of older data */
+  const best = list => list.sort((a, b) => !!b.parts - !!a.parts || b.at - a.at);
+  const onShelf = () => best(snapshots().filter(s => shelf.has(s.key))).map(s => s.key);
+  /* localStorage was emptied or damaged beyond repair, but the vault still has copies */
+  async function comeBack() {
+    for (const k of onShelf()) {
+      let x;
+      try {
+        x = openBundle(await vault.get(k));
+      } catch (e) {
+        continue;
+      }
+      if (!absent || used(S)) break; /* they have begun again: the copies wait in Settings */
+      const rev = Math.max(S.rev, revOf());
+      S = x;
+      S.rev = rev;
+      parts = {};
+      pending = [];
+      dirty = whole = true;
+      save();
+      const h = shelf.get(k);
+      addNotice({
+        ...(notices.find(n => n.id === "corrupt") || { act: "export" }),
+        id: "corrupt",
+        text: `Your saved data was ${absent === "new" ? "missing" : "damaged"}, so the planner went back to the copy from ${D.long(h.day)}, ${D.time(D.at(h.at).min)}.`,
+      });
+      emit("load");
+      break;
+    }
+    absent = "";
+  }
+  const monthText = m => `${D.MON[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+  const gapNotice = (ms, text) => {
+    const kept = keys(key + ".corrupt.").find(k => ms.some(m => get(k).startsWith(m + ".")));
+    addNotice({
+      id: "gap",
+      text: `${listText(ms.map(monthText))} could not be read, because the saved data was damaged. ${text}`,
+      ...(kept ? { act: "raw", key: kept } : { act: "export" }),
+    });
   };
+  /* Older months that were damaged: the very same month from a copy, or else the newest one a copy has */
+  async function fill() {
+    const want = Object.keys(gaps),
+      got = {},
+      near = {};
+    for (const k of onShelf())
+      try {
+        const raw = await vault.get(k);
+        for (const m of want) {
+          const line = !got[m] && raw.split("\n").find(l => l.startsWith(gaps[m] + " "));
+          if (line) got[m] = JSON.parse(Zip.unpack(line.slice(line.indexOf(" ") + 1)));
+        }
+        if (want.every(m => got[m])) break;
+        const old = deal(openBundle(raw)).old;
+        for (const m of want) if (!near[m] && old[m]) near[m] = old[m];
+      } catch (e) {
+        /* try the next one */
+      }
+    syncIn();
+    const found = want.filter(m => gaps[m] && (got[m] || near[m])),
+      none = want.filter(m => gaps[m] && !got[m] && !near[m]);
+    for (const m of found) {
+      const x = sanitize({ ...blankState(), ...(got[m] || near[m]) });
+      for (const k of ["days", "blocks"]) S[k] = { ...x[k], ...S[k] };
+      stale.add(m);
+    }
+    gaps = {};
+    dirty = true;
+    save();
+    if (found.length) gapNotice(found, "The planner brought it back from a copy.");
+    if (none.length) gapNotice(none, "There was no copy to bring it back from.");
+    emit("load");
+  }
   function replace(next, label) {
     save();
     snapshot(label);
     const rev = S.rev;
     S = next;
     S.rev = rev;
+    before = parts;
+    parts = {};
+    gaps = {};
+    absent = "";
     undoStack.length = redoStack.length = 0;
     pending = [];
     dirty = whole = true;
@@ -295,32 +689,40 @@ function makeStore(key, ls) {
     const raw = get(key);
     if (raw === null) {
       S = blankState();
+      absent = "new";
       emit("load");
       return "new";
     }
     try {
-      S = mend(parse(raw), raw);
+      S = mend(take(raw), raw);
       base = S.rev = Math.max(S.rev, revOf());
+      if (!used(S)) absent = "new"; /* begun, but nothing in it: perhaps closed before a copy could come back */
+      const bad = Object.keys(gaps);
+      if (bad.length) {
+        for (const m of bad) if (get(partKey(gaps[m])) !== null) keep(`${gaps[m]} ${get(partKey(gaps[m]))}`);
+        gapNotice(bad, vault ? "The planner is looking for it in its copies." : "Everything else is here.");
+        if (!vault) gaps = {};
+      }
       if (dirty) save();
       emit("load");
       return "ok";
     } catch (e) {
-      const keep = `${key}.corrupt.${Clock.ms()}`;
       if (e.newer) {
-        put(keep, raw);
+        const x = JSON.parse(raw),
+          kept = keep(isObj(x.parts) ? withParts(raw, x.parts) : raw);
         frozen = true;
         S = blankState();
         addNotice({
           id: "newer",
           text: "This data was made by a newer version of the planner. Nothing will be saved here until you open it with that version.",
           act: "keep",
-          key: keep,
+          key: kept,
         });
         emit("load");
         return "newer";
       }
       let got = null;
-      for (const s of snapshots()) {
+      for (const s of best(snapshots())) {
         try {
           S = readSnap(s.key);
           got = s;
@@ -329,26 +731,41 @@ function makeStore(key, ls) {
           /* try the next one */
         }
       }
-      if (!got) S = blankState();
-      put(keep, raw);
+      if (!got) {
+        S = blankState();
+        absent = "lost";
+      }
+      const kept = keep(raw);
       dirty = true;
       save(); /* read the good copy first: storing the raw one may need its room */
       addNotice({
         id: "corrupt",
-        text: got
-          ? `Your saved data was damaged, so the planner went back to the copy from ${D.long(got.day)}, ${D.time(D.at(got.at).min)}. The damaged data is kept.`
-          : "Your saved data was damaged and there was no earlier copy to go back to. The damaged data is kept.",
+        text:
+          (got
+            ? `Your saved data was damaged, so the planner went back to the copy from ${D.long(got.day)}, ${D.time(D.at(got.at).min)}.`
+            : "Your saved data was damaged and there was no earlier copy to go back to.") +
+          (get(kept) === null ? "" : " The damaged data is kept."),
         act: "raw",
-        key: keep,
+        key: kept,
       });
       emit("load");
       return got ? "restored" : "lost";
     }
   }
+  /* Puts damaged data, or a newer version's, aside. The same text is kept only once. */
+  function keep(raw) {
+    const old = keys(key + ".corrupt.").find(k => get(k) === raw),
+      k = old || `${key}.corrupt.${Clock.ms()}`;
+    for (let n = 1, free = k; !old; free = `${k}.${n++}`)
+      if (get(free) === null) {
+        put(free, raw);
+        return free;
+      }
+    return k;
+  }
   /* Another tab saved: take its version. Work this tab has not saved yet is put on top of it. */
   function rebase(raw, changes) {
-    const next = parse(raw, true);
-    S = next;
+    S = take(raw, true);
     for (const [p, was, now] of changes) write(p, clone(join(read(p), was, now, true)));
     emit("sync");
   }
@@ -357,7 +774,7 @@ function makeStore(key, ls) {
     if (dirty) return save();
     try {
       carried = false;
-      S = parse(get(key), true);
+      S = take(get(key), true);
       base = S.rev;
       emit("sync");
       if (carried) {
@@ -398,7 +815,18 @@ function makeStore(key, ls) {
     }
     return o;
   };
+  /* Remembers which month a write touches, so only that one is packed again. A block may move from one month to another. */
+  const mark = p => {
+    if (p[0] !== "days" && p[0] !== "blocks") return;
+    if (p.length === 1) parts = {}; /* all of it was replaced */
+    else stale.add(String(p[0] === "days" ? p[1] : (S.blocks[p[1]] || {}).day).slice(0, 7));
+  };
   const write = (p, v) => {
+    mark(p);
+    change(p, v);
+    mark(p);
+  };
+  const change = (p, v) => {
     let o = S;
     if (v === undefined && read(p) === undefined) return;
     for (let i = 0; i < p.length - 1; i++) {
@@ -541,6 +969,8 @@ function makeStore(key, ls) {
     snapshot,
     snapshots,
     readSnap,
+    openCopy,
+    tidy,
     replace,
     exportText,
     readImport,
@@ -551,7 +981,15 @@ function makeStore(key, ls) {
       return undoStack.length;
     },
     last: () => undoStack[undoStack.length - 1],
-    raw: k => get(k),
+    raw: k => (k === key ? rawAll() : get(k)),
+    /* Characters in use, copies included */
+    get size() {
+      const here = [key, key + ".rev", ...keys(partKey("")), ...copies(), ...keys(key + ".corrupt.")];
+      return (
+        sum(here, k => (get(k) === null ? 0 : k.length + get(k).length)) +
+        sum([...shelf].filter(([k]) => get(k) === null), ([, h]) => h.size)
+      );
+    },
     sub: f => {
       subs.add(f);
       return () => subs.delete(f);
@@ -560,8 +998,20 @@ function makeStore(key, ls) {
     set saved(f) {
       after = f;
     },
-    adopt: (raw, rev) => put(key, raw) && put(key + ".rev", String(Math.max(rev, revOf()))),
-    keep: raw => put(`${key}.corrupt.${Clock.ms()}`, raw),
+    adopt(raw, rev) {
+      let ok = false;
+      try {
+        const x = JSON.parse(raw);
+        /* An older version's text goes in as it is, so load() knows it for one, unless it does not fit */
+        if (looksLikeState(x) && x.v <= VERSION)
+          ok = (x.v < VERSION && put(key, raw)) || !!commit(sanitize(upgrade(x)), {});
+        else ok = put(key, raw);
+      } catch (e) {
+        ok = put(key, raw); /* load() deals with it */
+      }
+      return ok && put(key + ".rev", String(Math.max(rev, revOf())));
+    },
+    keep: raw => get(keep(raw)) !== null,
     bump: () => emit("clock"),
     snapIfStale(ms) {
       if (Date.now() - lastSnap > ms) return snapshot();
@@ -570,6 +1020,12 @@ function makeStore(key, ls) {
       for (const k of keys(key)) ls.removeItem(k);
       S = blankState();
       base = 0;
+      parts = {};
+      before = {};
+      gaps = {};
+      absent = "";
+      stale.clear();
+      held.clear();
       dirty = whole = false;
       pending = [];
       recent = [];
@@ -597,7 +1053,7 @@ const safeLS = (() => {
     };
   }
 })();
-const Store = makeStore(KEY, safeLS);
+const Store = makeStore(KEY, safeLS, MODE === "real" && !safeLS.fake ? makeVault(KEY, () => indexedDB) : null);
 const act = (label, fn, o) => Store.act(label, fn, o);
 D.h24 = () => Store.s.settings.clock === "24";
 

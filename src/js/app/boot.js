@@ -49,15 +49,11 @@ function applySky() {
     $("sky").style.cssText +=
       Sky.fallbackCSS; /* the same scene as a still drawing: shown until the live sky is ready, and for good without WebGL */
   if (MODE === "clock" && safeLS.getItem(KEY) === null) {
-    const raw = safeLS.getItem("planner2027");
-    if (raw !== null)
-      try {
-        safeLS.setItem(KEY, raw);
-      } catch (e) {
-        /* start empty instead */
-      }
+    const raw = makeStore("planner2027", safeLS).raw("planner2027");
+    if (raw !== null) Store.adopt(raw, 0); /* or start empty, if there is no room for a second one */
   }
   Store.load();
+  Store.tidy(); /* in its own time: nothing below waits for the vault */
   if (MODE === "demo" && demoStale()) loadDemo();
   if (MODE === "test") {
     Store.wipe();
