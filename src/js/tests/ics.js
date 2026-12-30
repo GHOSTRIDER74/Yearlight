@@ -407,6 +407,9 @@ Tests.add(({ T, group, at, reset }) => {
       y("20270105T090000", "FREQ=DAILY;UNTIL=20270107T085959"),
       "01-05 01-06",
     );
+    T("A series that ends before it begins has no days", y("20270105T090000", "FREQ=DAILY;UNTIL=20270104T090000"), [
+      "It was before today, or has no days left",
+    ]);
     T("Daily, counted from before today", y("20270101T090000", "FREQ=DAILY;COUNT=6"), "01-04 01-05 01-06");
     T("Every third day", y("20270105T090000", "FREQ=DAILY;INTERVAL=3;COUNT=3"), "01-05 01-08 01-11");
     T(
@@ -612,6 +615,26 @@ Tests.add(({ T, group, at, reset }) => {
       "An event you made repeat here is not added a second time",
       states(one("DTSTART:20270105T090000", "DURATION:PT1H")),
       ["same"],
+    );
+
+    start();
+    bring(file(series()));
+    act("tick", t => putBlock(t, blocksOn("2027-01-05")[0].id, { done: true }));
+    act("later", t =>
+      changeSeries(t, getBlock(blocksOn("2027-01-06")[0].id), {
+        title: "Class",
+        day: "2027-01-06",
+        start: 900,
+        end: 960,
+        repeat: { type: "daily" },
+      }),
+    );
+    T("A series you changed here is offered back as the file has it", states(file(series())), ["change"]);
+    bring(file(series()));
+    T(
+      "And bringing it back doubles no day",
+      seen("2027-01-04", "2027-01-31").map(x => x.slice(0, 11)),
+      ["04", "05", "06", "07", "08", "09", "10", "11", "12", "13"].map(d => `01-${d} 10:00`),
     );
 
     start();
@@ -845,7 +868,7 @@ Tests.add(({ T, group, at, reset }) => {
           "UID:c",
           "SUMMARY:Endless",
           "DTSTART:16000101T090000",
-          "RRULE:FREQ=YEARLY;BYDAY=53MO;BYMONTHDAY=1;COUNT=999999999",
+          "RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=31;COUNT=999999999",
         ),
         ...event("UID:n", "SUMMARY:Never", "DTSTART:20270105T090000", "RRULE:FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=31"),
       ]),

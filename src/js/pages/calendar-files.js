@@ -129,9 +129,6 @@ const CalendarFiles = (() => {
             stop(old, rep.from);
             id = make();
             fresh = true;
-            for (const k of kept)
-              if (Parser.matches(rep, k) && (!rep.until || k <= rep.until))
-                set("blocks", `${id}@${k}`, { ...rule, id: `${id}@${k}`, day: k, done: false, rid: id, gone: true });
           }
         } else if (!inside) {
           const a = firstHit(old),
@@ -143,6 +140,17 @@ const CalendarFiles = (() => {
           }
         }
       }
+      /* An earlier piece of the same series, from a change made here, ends where the series from the file begins */
+      if (!inside)
+        for (const { r } of same.slice(1))
+          if (!r.until || lastHit(r) >= rep.from) {
+            was = was || repText(r);
+            for (const b of daysAfter(r.id, rep.from)) if (b.done) kept.add(b.id.slice(b.id.indexOf("@") + 1));
+            stop(r, rep.from);
+          }
+      for (const k of kept)
+        if (Parser.matches(rep, k) && (!rep.until || k <= rep.until) && (fresh || !S().blocks[`${id}@${k}`]))
+          set("blocks", `${id}@${k}`, { ...rule, id: `${id}@${k}`, day: k, done: false, rid: id, gone: true });
       const named = new Set();
       for (const [k, d] of Object.entries(rep.odd)) {
         named.add(d.key);

@@ -90,12 +90,54 @@ const Ics = (() => {
     } catch (e) {
       /* then without its name */
     }
+    /* Browsers still say some old names. Calendars write the new ones. */
+    name =
+      { "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Saigon": "Asia/Ho_Chi_Minh" }[name] ||
+      name;
     return (name && intlZone(name)) || zoneOf("", ms => -new Date(ms).getTimezoneOffset() * MIN);
   }
   /* Windows has names of its own for time zones, and Outlook writes them. From the Unicode CLDR list. */
   const WINDOWS = new Map(
-    `Dateline=Etc/GMT+12|UTC-11=Etc/GMT+11|Aleutian=America/Adak|Hawaiian=Pacific/Honolulu|Marquesas=Pacific/Marquesas|Alaskan=America/Anchorage|UTC-09=Etc/GMT+9|Pacific=America/Los_Angeles|Pacific Standard Time (Mexico)=America/Tijuana|UTC-08=Etc/GMT+8|US Mountain=America/Phoenix|Mountain=America/Denver|Mountain Standard Time (Mexico)=America/Mazatlan|Yukon=America/Whitehorse|Central America=America/Guatemala|Central=America/Chicago|Central Standard Time (Mexico)=America/Mexico_City|Easter Island=Pacific/Easter|Canada Central=America/Regina|SA Pacific=America/Bogota|Eastern=America/New_York|Eastern Standard Time (Mexico)=America/Cancun|Haiti=America/Port-au-Prince|Cuba=America/Havana|US Eastern=America/Indiana/Indianapolis|Turks And Caicos=America/Grand_Turk|Atlantic=America/Halifax|Venezuela=America/Caracas|SA Western=America/La_Paz|Central Brazilian=America/Cuiaba|Pacific SA=America/Santiago|Paraguay=America/Asuncion|Newfoundland=America/St_Johns|E. South America=America/Sao_Paulo|SA Eastern=America/Cayenne|Argentina=America/Argentina/Buenos_Aires|Tocantins=America/Araguaina|Greenland=America/Nuuk|Montevideo=America/Montevideo|Magallanes=America/Punta_Arenas|Saint Pierre=America/Miquelon|Bahia=America/Bahia|UTC-02=Etc/GMT+2|Azores=Atlantic/Azores|Cape Verde=Atlantic/Cape_Verde|UTC=UTC|GMT=Europe/London|Greenwich=Atlantic/Reykjavik|Sao Tome=Africa/Sao_Tome|Morocco=Africa/Casablanca|W. Europe=Europe/Berlin|Central Europe=Europe/Budapest|Romance=Europe/Paris|Central European=Europe/Warsaw|W. Central Africa=Africa/Lagos|Namibia=Africa/Windhoek|Jordan=Asia/Amman|GTB=Europe/Bucharest|Middle East=Asia/Beirut|Egypt=Africa/Cairo|E. Europe=Europe/Chisinau|Syria=Asia/Damascus|West Bank=Asia/Hebron|South Africa=Africa/Johannesburg|FLE=Europe/Kiev|Israel=Asia/Jerusalem|Jerusalem=Asia/Jerusalem|South Sudan=Africa/Juba|Kaliningrad=Europe/Kaliningrad|Sudan=Africa/Khartoum|Libya=Africa/Tripoli|Arabic=Asia/Baghdad|Turkey=Europe/Istanbul|Arab=Asia/Riyadh|Belarus=Europe/Minsk|Russian=Europe/Moscow|E. Africa=Africa/Nairobi|Volgograd=Europe/Volgograd|Iran=Asia/Tehran|Arabian=Asia/Dubai|Astrakhan=Europe/Astrakhan|Azerbaijan=Asia/Baku|Russia Time Zone 3=Europe/Samara|Mauritius=Indian/Mauritius|Saratov=Europe/Saratov|Georgian=Asia/Tbilisi|Caucasus=Asia/Yerevan|Afghanistan=Asia/Kabul|West Asia=Asia/Tashkent|Qyzylorda=Asia/Qyzylorda|Ekaterinburg=Asia/Yekaterinburg|Pakistan=Asia/Karachi|India=Asia/Kolkata|Sri Lanka=Asia/Colombo|Nepal=Asia/Kathmandu|Central Asia=Asia/Bishkek|Bangladesh=Asia/Dhaka|Omsk=Asia/Omsk|Myanmar=Asia/Yangon|SE Asia=Asia/Bangkok|Altai=Asia/Barnaul|W. Mongolia=Asia/Hovd|North Asia=Asia/Krasnoyarsk|N. Central Asia=Asia/Novosibirsk|Tomsk=Asia/Tomsk|China=Asia/Shanghai|North Asia East=Asia/Irkutsk|Singapore=Asia/Singapore|W. Australia=Australia/Perth|Taipei=Asia/Taipei|Ulaanbaatar=Asia/Ulaanbaatar|Aus Central W.=Australia/Eucla|Transbaikal=Asia/Chita|Tokyo=Asia/Tokyo|North Korea=Asia/Pyongyang|Korea=Asia/Seoul|Yakutsk=Asia/Yakutsk|Cen. Australia=Australia/Adelaide|AUS Central=Australia/Darwin|E. Australia=Australia/Brisbane|AUS Eastern=Australia/Sydney|West Pacific=Pacific/Port_Moresby|Tasmania=Australia/Hobart|Vladivostok=Asia/Vladivostok|Lord Howe=Australia/Lord_Howe|Bougainville=Pacific/Bougainville|Russia Time Zone 10=Asia/Srednekolymsk|Magadan=Asia/Magadan|Norfolk=Pacific/Norfolk|Sakhalin=Asia/Sakhalin|Central Pacific=Pacific/Guadalcanal|Russia Time Zone 11=Asia/Kamchatka|New Zealand=Pacific/Auckland|UTC+12=Etc/GMT-12|Fiji=Pacific/Fiji|Chatham Islands=Pacific/Chatham|UTC+13=Etc/GMT-13|Tonga=Pacific/Tongatapu|Samoa=Pacific/Apia|Line Islands=Pacific/Kiritimati|Kamchatka=Asia/Kamchatka|Mid-Atlantic=Etc/GMT+2|Mexico=America/Mexico_City|Armenian=Asia/Yerevan`
-      .split("|")
+    `Dateline=Etc/GMT+12|UTC-11=Etc/GMT+11|Aleutian=America/Adak|Hawaiian=Pacific/Honolulu
+      |Marquesas=Pacific/Marquesas|Alaskan=America/Anchorage|UTC-09=Etc/GMT+9|Pacific=America/Los_Angeles
+      |Pacific Standard Time (Mexico)=America/Tijuana|UTC-08=Etc/GMT+8|US Mountain=America/Phoenix
+      |Mountain=America/Denver|Mountain Standard Time (Mexico)=America/Mazatlan|Yukon=America/Whitehorse
+      |Central America=America/Guatemala|Central=America/Chicago|Central Standard Time (Mexico)=America/Mexico_City
+      |Easter Island=Pacific/Easter|Canada Central=America/Regina|SA Pacific=America/Bogota|Eastern=America/New_York
+      |Eastern Standard Time (Mexico)=America/Cancun|Haiti=America/Port-au-Prince|Cuba=America/Havana
+      |US Eastern=America/Indiana/Indianapolis|Turks And Caicos=America/Grand_Turk|Atlantic=America/Halifax
+      |Venezuela=America/Caracas|SA Western=America/La_Paz|Central Brazilian=America/Cuiaba
+      |Pacific SA=America/Santiago|Paraguay=America/Asuncion|Newfoundland=America/St_Johns
+      |E. South America=America/Sao_Paulo|SA Eastern=America/Cayenne|Argentina=America/Argentina/Buenos_Aires
+      |Tocantins=America/Araguaina|Greenland=America/Nuuk|Montevideo=America/Montevideo
+      |Magallanes=America/Punta_Arenas|Saint Pierre=America/Miquelon|Bahia=America/Bahia|UTC-02=Etc/GMT+2
+      |Azores=Atlantic/Azores|Cape Verde=Atlantic/Cape_Verde|UTC=UTC|GMT=Europe/London|Greenwich=Atlantic/Reykjavik
+      |Sao Tome=Africa/Sao_Tome|Morocco=Africa/Casablanca|W. Europe=Europe/Berlin|Central Europe=Europe/Budapest
+      |Romance=Europe/Paris|Central European=Europe/Warsaw|W. Central Africa=Africa/Lagos|Namibia=Africa/Windhoek
+      |Jordan=Asia/Amman|GTB=Europe/Bucharest|Middle East=Asia/Beirut|Egypt=Africa/Cairo|E. Europe=Europe/Chisinau
+      |Syria=Asia/Damascus|West Bank=Asia/Hebron|South Africa=Africa/Johannesburg|FLE=Europe/Kiev
+      |Israel=Asia/Jerusalem|Jerusalem=Asia/Jerusalem|South Sudan=Africa/Juba|Kaliningrad=Europe/Kaliningrad
+      |Sudan=Africa/Khartoum|Libya=Africa/Tripoli|Arabic=Asia/Baghdad|Turkey=Europe/Istanbul|Arab=Asia/Riyadh
+      |Belarus=Europe/Minsk|Russian=Europe/Moscow|E. Africa=Africa/Nairobi|Volgograd=Europe/Volgograd
+      |Iran=Asia/Tehran|Arabian=Asia/Dubai|Astrakhan=Europe/Astrakhan|Azerbaijan=Asia/Baku
+      |Russia Time Zone 3=Europe/Samara|Mauritius=Indian/Mauritius|Saratov=Europe/Saratov|Georgian=Asia/Tbilisi
+      |Caucasus=Asia/Yerevan|Afghanistan=Asia/Kabul|West Asia=Asia/Tashkent|Qyzylorda=Asia/Qyzylorda
+      |Ekaterinburg=Asia/Yekaterinburg|Pakistan=Asia/Karachi|India=Asia/Kolkata|Sri Lanka=Asia/Colombo
+      |Nepal=Asia/Kathmandu|Central Asia=Asia/Bishkek|Bangladesh=Asia/Dhaka|Omsk=Asia/Omsk|Myanmar=Asia/Yangon
+      |SE Asia=Asia/Bangkok|Altai=Asia/Barnaul|W. Mongolia=Asia/Hovd|North Asia=Asia/Krasnoyarsk
+      |N. Central Asia=Asia/Novosibirsk|Tomsk=Asia/Tomsk|China=Asia/Shanghai|North Asia East=Asia/Irkutsk
+      |Singapore=Asia/Singapore|W. Australia=Australia/Perth|Taipei=Asia/Taipei|Ulaanbaatar=Asia/Ulaanbaatar
+      |Aus Central W.=Australia/Eucla|Transbaikal=Asia/Chita|Tokyo=Asia/Tokyo|North Korea=Asia/Pyongyang
+      |Korea=Asia/Seoul|Yakutsk=Asia/Yakutsk|Cen. Australia=Australia/Adelaide|AUS Central=Australia/Darwin
+      |E. Australia=Australia/Brisbane|AUS Eastern=Australia/Sydney|West Pacific=Pacific/Port_Moresby
+      |Tasmania=Australia/Hobart|Vladivostok=Asia/Vladivostok|Lord Howe=Australia/Lord_Howe
+      |Bougainville=Pacific/Bougainville|Russia Time Zone 10=Asia/Srednekolymsk|Magadan=Asia/Magadan
+      |Norfolk=Pacific/Norfolk|Sakhalin=Asia/Sakhalin|Central Pacific=Pacific/Guadalcanal
+      |Russia Time Zone 11=Asia/Kamchatka|New Zealand=Pacific/Auckland|UTC+12=Etc/GMT-12|Fiji=Pacific/Fiji
+      |Chatham Islands=Pacific/Chatham|UTC+13=Etc/GMT-13|Tonga=Pacific/Tongatapu|Samoa=Pacific/Apia
+      |Line Islands=Pacific/Kiritimati|Kamchatka=Asia/Kamchatka|Mid-Atlantic=Etc/GMT+2|Mexico=America/Mexico_City
+      |Armenian=Asia/Yerevan`
+      .split(/\s*\|/)
       .map(x => {
         const i = x.lastIndexOf("=");
         return [x.slice(0, i).toLowerCase(), x.slice(i + 1)];
@@ -190,6 +232,8 @@ const Ics = (() => {
     if (/^(HOURLY|MINUTELY|SECONDLY)$/.test(r.freq)) return bad("It repeats several times a day");
     if (!/^(DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(r.freq)) return odd;
     if (r.byday && /^(DAILY|WEEKLY)$/.test(r.freq) && r.byday.some(x => x.n)) return odd;
+    /* Is that the second Friday of the month or of the year? Programs disagree. */
+    if (r.freq === "YEARLY" && r.monthday && !r.month && r.byday && r.byday.some(x => x.n)) return odd;
     if ((r.monthday && r.freq === "WEEKLY") || (r.setpos && r.freq === "DAILY")) return odd;
     return r;
   }
@@ -263,7 +307,9 @@ const Ics = (() => {
       if (r.setpos) l = l.filter((_, k) => r.setpos.includes(k + 1) || r.setpos.includes(k - l.length));
       return [at, l];
     };
-    const o = { list: [], more: false, last: null, over: false, odd: !period(0)[1].includes(s0) };
+    const o = { list: [], more: false, last: null, over: false, odd: false, ops: 0 };
+    if (r.until !== null && w0 > r.until) return o; /* a series that ended before it began has no days at all */
+    o.odd = !period(0)[1].includes(s0);
     let n = o.odd ? 1 : 0,
       p = 0;
     if (o.odd) o.last = w0;
@@ -278,7 +324,7 @@ const Ics = (() => {
         }[r.freq];
       p = Math.max(0, Math.floor(gone / r.int));
     }
-    for (let ops = 0; ; p++) {
+    for (; ; p++) {
       const [at, l] = period(p);
       if (!(at <= to)) {
         o.more = r.until === null || at * DAY + tod <= r.until;
@@ -298,7 +344,7 @@ const Ics = (() => {
         if (r.count && n >= r.count) return o;
       }
       if (r.until !== null && at * DAY > r.until) return o;
-      if ((ops += cost) > LIMIT.ops || !isFinite(at)) {
+      if ((o.ops += cost) > LIMIT.ops || !isFinite(at)) {
         o.over = o.more = true;
         return o;
       }
@@ -764,8 +810,8 @@ const Ics = (() => {
             else rule.until = u.utc ? (m.zone ? m.zone.wall(u.w) : here.wall(u.w)) : u.w;
           }
           ex = expand(rule, w0, lo, hi);
+          work += ex.list.length + ex.ops / 100;
           if (ex.over) return skip(title, "Its repeat is too long to count");
-          work += ex.list.length + 1;
           if (ex.odd) extra.push(w0);
         } else extra.push(w0);
         const regular =
