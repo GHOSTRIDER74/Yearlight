@@ -137,6 +137,12 @@ const Desk =
                 text: "Your planner file was damaged, so the app went back to its last good copy. The damaged file is kept beside it.",
                 act: "export",
               });
+            if (got.replaced)
+              Store.addNotice({
+                id: "replaced",
+                text: "“2027 Planner” had been used more recently than Yearlight, so its planner was copied here. What was here before is kept beside the planner file.",
+                act: null,
+              });
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });
             if (!Store.frozen && laterThan(weigh(Store.raw(KEY)), there)) DESK.save(Store.raw(KEY));
             Store.sub(why => {
@@ -165,7 +171,10 @@ const Desk =
         }
 
         const HEAR = {
-          update: m => Updates.hear(m),
+          update(m) {
+            set.updates = m.view;
+            Updates.hear(m);
+          },
           flush(m) {
             Store.save();
             DESK.answer(m.id, true);
@@ -437,7 +446,7 @@ const Desk =
           return h(
             "section",
             { class: "card glass", key: "app", "aria-label": "This app" },
-            h("div", { class: "card-h" }, h("h2", "This app"), h("span", { class: "r num" }, `Version ${got.version}`)),
+            h("div", { class: "card-h" }, h("h2", "This app")),
             pref(
               "Quick add",
               [
@@ -525,6 +534,15 @@ const Desk =
           offers,
           card,
           whereCard,
+          updates: {
+            version: got.version,
+            news: got.news,
+            ask: what => DESK.update(what),
+            auto: on => change("updates", on),
+            get state() {
+              return set.updates;
+            },
+          },
           refresh: () =>
             DESK.settings().then(s => {
               if (s) {
