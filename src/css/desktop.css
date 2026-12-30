@@ -1,0 +1,19 @@
+/* ==================================================================
+   DESKTOP APP: only inside the Windows and Linux app
+   The sky fills the title bar. #bar is the strip the window is moved by;
+   the system draws its buttons on top of it, at the right.
+   ================================================================== */
+#bar { display: none; }
+.steps { list-style: none; counter-reset: s; display: grid; gap: 10px; } .steps li { counter-increment: s; position: relative; padding-left: 36px; min-height: 24px; text-wrap: pretty; } .steps li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; background: var(--mint-soft); box-shadow: inset 0 0 0 1px var(--mint-line); }
+.desk { --bar: env(titlebar-area-height, 0px); --btns: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
+.desk #bar { display: block; position: fixed; z-index: 4; left: 0; right: 0; top: 0; height: var(--bar); app-region: drag; }
+.desk #bar::before { content: ""; position: absolute; inset: 0 0 -10px; opacity: 0; background: linear-gradient(180deg, rgba(6, 11, 18, .82), rgba(6, 11, 18, .5)); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); transition: opacity var(--mid); }
+.desk.scrolled #bar::before { opacity: 1; }    /* what scrolls under the window buttons fades away */
+html.desk { scrollbar-width: none; }
+#thumb { position: fixed; z-index: 7; right: 0; top: 0; width: 14px; app-region: no-drag; } #thumb::before { content: ""; position: absolute; inset: 0 4px 0 5px; border-radius: 4px; background: rgba(255, 255, 255, .26); transition: background-color var(--fast), inset var(--fast); } #thumb:hover::before, #thumb.on::before { inset: 0 3px; background: rgba(255, 255, 255, .5); }
+.desk dialog.sheet, .desk .pop, .desk .menu, .desk .side, .desk .ribbon, .desk #toasts, .desk #skip { app-region: no-drag; }
+.desk .ribbon { right: calc(var(--btns) + 12px); }
+@media (max-width: 820px) { .desk .main { padding-top: calc(var(--bar) + 8px); } .desk .ribbon { margin-top: 4px; } }
+.qbox, .qbox body { background: #0b131d; min-height: 0; overflow: hidden; } .qbox #sky, .qbox #skip { display: none; }
+.q { background: linear-gradient(180deg, #17222e, #0c141d); box-shadow: inset 0 0 0 1px rgba(170, 255, 226, .16), inset 0 1px 0 rgba(235, 255, 249, .4); } .q .cmd-in { padding: 7px 10px 7px 18px; app-region: drag; } .q .cmd-in > * { app-region: no-drag; } .q .cmd-l { max-height: 440px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; } .q .cmd-l li { min-height: 42px; }
+.q-note { display: flex; align-items: center; gap: 10px; padding: 12px 18px 16px; border-top: 1px solid rgba(255, 255, 255, .10); font-weight: 500; } .q-note svg { width: 18px; height: 18px; color: var(--mint); flex: none; }

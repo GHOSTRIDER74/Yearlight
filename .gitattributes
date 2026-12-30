@@ -1,0 +1,5 @@
+# The same bytes on every computer, so the build and its checksums do not depend on where it runs
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

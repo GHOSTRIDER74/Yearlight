@@ -1,0 +1,35 @@
+/* ==================================================================
+   BOOT: load, clock, tabs, midnight
+   ================================================================== */
+function beat() {
+  const day = D.today(), min = Clock.min();
+  if (day !== ui.today) {                                      /* midnight: move to the new day, unless another day is open */
+    const follow = ui.day === ui.today; ui.today = day; ui.minute = min; Store.bump(); Store.snapshot();
+    if (follow && ui.page === "journal" && typing(document.activeElement)) history.replaceState(null, "", location.pathname + location.search + "#journal/" + ui.day);   /* let them finish writing about yesterday */
+    else if (follow) ui.day = day;
+    render();
+  } else if (min !== ui.minute) { ui.minute = min; render(); }
+  for (const f of Tickers) f(Clock.ms());
+}
+function applySky() { if (typeof Sky === "undefined" || !Sky.ok) return; Sky.setStill(S().settings.still || calm()); const n = scoreOn(D.today()); Sky.setLevel(n === null ? 0 : n / 100); }
+(function boot() {
+  if (DESK) { document.documentElement.classList.add("desk", ...(MODE === "quick" ? ["qbox"] : [])); addEventListener("scroll", () => document.documentElement.classList.toggle("scrolled", scrollY > 6), { passive: true }); }
+  if (MODE === "quick") { quickBox(); return; } if (DESK) slimScrollbar();
+  const after = Desk && Desk.before();
+  if (typeof Sky !== "undefined") $("sky").style.cssText += Sky.fallbackCSS;   /* the same scene as a still drawing: shown until the live sky is ready, and for good without WebGL */
+  if (MODE === "clock" && safeLS.getItem(KEY) === null) { const raw = safeLS.getItem("planner2027"); if (raw !== null) try { safeLS.setItem(KEY, raw); } catch (e) { /* start empty instead */ } }
+  Store.load(); if (MODE === "demo" && !S().profile.created) loadDemo(); if (MODE === "test") { Store.wipe(); act("Test", t => t.set("profile", { name: "Test", created: D.today() }), { undo: false }); setTimeout(() => Tests.run(), 60); }
+  if (safeLS.fake) Store.addNotice({ id: "blocked", text: "This browser is blocking storage for this file, so nothing you enter will be kept after you close the tab. Export before you leave.", act: "export" });
+  Store.sub(why => { if (why !== "notice") { applySky(); Sound.sync(); } render(); });
+  addEventListener("popstate", () => route(true)); addEventListener("hashchange", () => route(false));
+  addEventListener("storage", e => { if (e.key === KEY && e.newValue) Store.clash(e.newValue); if (e.key === null || e.key.startsWith(KEY)) Store.syncIn(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) Store.save(); else { Store.syncIn(); beat(); render(); } });
+  addEventListener("pagehide", () => Store.save());
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", applySky);
+  $("skip").addEventListener("click", e => { e.preventDefault(); const t = document.querySelector("#main h1"); if (t) t.focus(); });
+  route(false);
+  if (typeof Sky !== "undefined") requestAnimationFrame(() => setTimeout(() => { Wave.rest(!Sky.init($("sky"))); applySky(); }, 0));   /* after the first paint: building the sky takes a moment */
+  if (after) after();
+  setTimeout(() => Store.snapshot(), 1500);                    /* today's copy, refreshed as the day goes on */
+  setInterval(() => { beat(); if (!document.hidden) Store.snapIfStale(20 * 6e4); }, 1000);
+})();
