@@ -1,5 +1,5 @@
 /* ---- the full timeline ---- */
-.plan {
+.page > .plan {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -236,7 +236,7 @@ body.dragging * {
   }
 }
 @media (max-width: 820px) {
-  .plan {
+  .page > .plan {
     height: auto;
   }
   .plan-grid {

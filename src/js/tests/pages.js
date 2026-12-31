@@ -105,8 +105,93 @@ Tests.add(({ T, group, at, reset }) => {
       ["journal", "Open Journal"],
       ["jan 20", "Open Wednesday, January 20"],
       ["dentist at 4 tomorrow", "Plan Dentist"],
+      ["goal read 12 books", "Add the goal “Read 12 books”"],
+      ["note met Sam at 5", "Write in today's journal"],
+      ["later call Dad at 5", "Keep “Call Dad at 5” in Later"],
+      ["habit draw 20 minutes", "Add “Draw 20 minutes” as a new habit"],
     ])
       T(`Ctrl K: ${q}`, () => Cmd.find(q)[0].label, want);
+  });
+
+  group("Small things on the way through a day", async () => {
+    const show = (id, plan) => {
+        ui.page = id;
+        ui.day = D.today();
+        if (Pages[id].enter) Pages[id].enter();
+        ui.plan = !!plan;
+        draw();
+      },
+      all = css => [...document.querySelectorAll("#main " + css)],
+      one = css => all(css)[0],
+      soon = () => new Promise(done => setTimeout(done, 20)),
+      press = async key => {
+        const o = { key, bubbles: true, cancelable: true };
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", o));
+        await soon();
+        document.activeElement.dispatchEvent(new KeyboardEvent("keyup", o));
+        await soon();
+      },
+      held = () => {
+        const e = document.activeElement;
+        return e.getAttribute("aria-label") || e.textContent;
+      };
+    at("2027-01-05", "10:00");
+    reset();
+    act("x", t => {
+      for (let i = 0; i < 8; i++) {
+        const id = addBlock(t, { title: "B" + i, day: D.today(), start: 600 + i * 30, end: 630 + i * 30 });
+        if (i < 6) putBlock(t, id, { done: true });
+      }
+      const weekly = { from: "2027-01-01", type: "weekly", days: [], n: 2, target: 1 };
+      t.set("habits", "w", { id: "w", name: "Cook", unit: "", order: 1, created: "2027-01-01", rules: [weekly] });
+      t.set("habits", "d", {
+        id: "d",
+        name: "Walk",
+        unit: "",
+        order: 2,
+        created: "2027-01-01",
+        rules: [{ ...weekly, type: "daily" }],
+      });
+    });
+    show("today");
+    T(
+      "Six of eight done never looks like all of them in the day strip",
+      [all(".strip [aria-current] .dots i").length, all(".strip [aria-current] .dots i.on").length],
+      [5, 4],
+    );
+    T("Today counts the habits that are due, as the Habits page does", one("[aria-label='Habits'] .r").textContent, "0 of 1");
+    show("today", true);
+    toast("Something happened");
+    const note = $("toasts"),
+      tall = note.getBoundingClientRect().height;
+    T("On the full timeline a note stays low and covers no buttons", phone() || tall < 200, true);
+    note.textContent = "";
+    all(".blk")[2].focus();
+    await press("Delete");
+    T("After a block is deleted with the keyboard, the next one has the focus", held().split(",")[0], "B3");
+    document.activeElement.blur();
+    await press("Escape");
+    T("Escape closes the full timeline wherever the focus is", ui.plan, false);
+    note.textContent = "";
+    show("focus");
+    one(".dial .btn.primary").focus();
+    one(".dial .btn.primary").click();
+    await soon();
+    T("Starting a session keeps the focus on the same button", held(), "Pause");
+    Focus.end(false);
+    addParsed(Parser.parse("yoga every monday at 6pm", parseCtx()));
+    T(
+      "A repeating block says when it repeats, not only its first day",
+      chipWhen(Parser.parse("yoga every monday at 6pm", parseCtx())[0]),
+      "every Mon, 6:00–6:30 PM",
+    );
+    note.textContent = "";
+    show("habits");
+    T(
+      "No month name runs out of the 12-month map",
+      all(".heat").every(x => all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width)),
+      true,
+    );
   });
 
   group("Every page draws, and typed text stays text", () => {

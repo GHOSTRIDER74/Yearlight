@@ -36,6 +36,9 @@ Tests.add(({ T, group, reset, say1 }) => {
       "gym 07:00-08:00, every Mon, Wed and Fri; read 22:30-23:00",
     );
     say1("17:00", "gym at 11", "gym 11:00-12:00 (passed)");
+    say1("10:10", "essay 10 to 11", "essay 10:00-11:00");
+    say1("10:10", "deep work 9 to 12", "deep work 09:00-12:00");
+    say1("10:10", "essay 8 to 9", "essay 20:00-21:00");
     say1("06:30", "party 9 to 1", "party 21:00-24:00 (cut)");
     say1("06:30", "party 9pm to 1am", "party 21:00-24:00 (cut)");
     say1("06:30", "sleep 11pm to 7am", "sleep 23:00-24:00 (cut, night)");
@@ -59,6 +62,14 @@ Tests.add(({ T, group, reset, say1 }) => {
     say1("22:50", "read", "read later (full)");
     say1("06:30", "buy stamps later", "buy stamps later");
     say1("06:30", "review notes", "review notes 08:00-08:30", { busy: [{ start: 390, end: 480, title: "x" }] });
+    T(
+      "A full day says so in the words of that day",
+      () => {
+        const ctx = { ...parseCtx(D.today()), busy: () => [{ start: 0, end: 1440, title: "x" }] };
+        return ["read", "read tomorrow"].map(x => Parser.note(Parser.parse(x, ctx)[0]));
+      },
+      ["no free time left today", "no free time left that day"],
+    );
     T(
       "Half-typed text never breaks it",
       () => {

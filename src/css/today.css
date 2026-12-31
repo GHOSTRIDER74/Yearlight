@@ -403,6 +403,18 @@
   background: var(--mint);
   box-shadow: none;
 }
+.nw {
+  white-space: nowrap;
+}
+.lead.bare .l-all {
+  margin-left: 0;
+}
+/* A note from before stays below the dialog that opens over the sky */
+@media (min-width: 821px) {
+  dialog #toasts.sky {
+    bottom: 26px;
+  }
+}
 #confetti {
   position: fixed;
   inset: 0;
@@ -429,8 +441,6 @@
   .t-work .big {
     font-size: 22px;
   }
-}
-@media (max-width: 1240px) and (min-width: 821px) {
 }
 @media (max-width: 820px) {
   .p-today {
@@ -463,10 +473,11 @@
     bottom: 0;
   }
   .strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0;
   }
-  .strip > .ib {
-    display: none;
+  .strip .ib {
+    width: 44px;
   }
   .strip ol {
     grid-template-columns: repeat(14, 58px);

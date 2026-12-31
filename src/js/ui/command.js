@@ -180,7 +180,8 @@ const Cmd = (() => {
         },
       ],
       w.items.length &&
-        !w.finished && [
+        !w.finished &&
+        !(w.total && w.done >= w.total) && [
           w.done
             ? "Continue the workout"
             : `Start ${w.split && !dayType(w.split).lost ? dayType(w.split).low : "the workout"}`,
@@ -501,7 +502,7 @@ const Cmd = (() => {
         named &&
         /\d|\b(noon|midnight|after|before|every|tomorrow|tonight|later)\b/.test(q) &&
         !ql.ok &&
-        !out.some(x => x.id === "water" || x.id === "focus" || x.id === "day" || x.id === "break");
+        !out.some(x => /^(water|focus|day|break|goal|note|later|nohabit)$/.test(x.id));
     if (named) {
       const x = {
         id: "plan",
@@ -733,6 +734,48 @@ const shortcutSheet = () =>
     ),
   );
 
+/* When a key press takes away the very thing that had the focus, such as a deleted block, the focus goes
+   to what comes next, and not back to the top of the page */
+const KeepFocus = (() => {
+  const CAN = 'button:not([disabled]),input:not([disabled]),textarea,a[href],[tabindex="0"]',
+    lost = () => !document.activeElement || document.activeElement === document.body;
+  let was = null;
+  const check = () => {
+    if (!was || was.el.isConnected) return;
+    const { all, up, at } = was;
+    was = null;
+    if (!lost()) return;
+    const root = Sheets.length ? Sheets[Sheets.length - 1].el : $("main"),
+      near = up.find(p => p.isConnected && root && root !== p && root.contains(p) && all.some(x => p.contains(x)));
+    const left = near ? all.map((x, i) => [x, i]).filter(([x]) => near.contains(x) && x.getClientRects().length) : [],
+      next = left.find(([, i]) => i > at) || left[left.length - 1],
+      to = next ? next[0] : root && root.querySelector("h1,button");
+    if (to) to.focus();
+  };
+  const note = e => {
+    check();
+    let el = document.activeElement;
+    if (openMenu && !$("main")?.contains(el) && openMenu.anchor) el = openMenu.anchor;
+    was = null;
+    if (lost() || (typing(el) && e.key !== "Enter" && e.key !== "Escape")) return;
+    const root = el.closest("dialog") || $("main"),
+      up = [];
+    for (let p = el.parentElement; p && p !== root; p = p.parentElement) up.push(p);
+    const all = root ? [...root.querySelectorAll(CAN)] : [];
+    was = { el, up, all, at: all.indexOf(el) };
+  };
+  addEventListener("keydown", note, true);
+  addEventListener("keydown", () => setTimeout(check, 0));
+  addEventListener(
+    "keyup",
+    () => {
+      setTimeout(check, 0);
+      setTimeout(check, 230); /* a note goes a moment after its button was pressed */
+    },
+    true,
+  );
+})();
+
 /* Single keys do nothing while something is being typed, a dialog or a menu is open, or a modifier is held */
 addEventListener("keydown", e => {
   if (!S().profile.created) return;
@@ -752,6 +795,11 @@ addEventListener("keydown", e => {
       const x = Store.redo();
       toast(!x ? "Nothing to redo" : x.kept ? KEPT : `Redid: ${x.label}`);
     } else undoLast();
+    return;
+  }
+  /* The timeline hears Escape itself while the focus is in it */
+  if (key === "escape" && ui.page === "today" && ui.plan && !ui.drag && !Sheets.length && !openMenu) {
+    if (!e.defaultPrevented) closePlan();
     return;
   }
   if (

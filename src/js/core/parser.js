@@ -345,8 +345,10 @@ const Parser = (() => {
         while (e <= s) e += 720;
       }
     } else e = s + (it.len || lengthOf(it.title));
+    /* "10 to 11" said at ten past ten is going on right now */
+    const running = !!b && passed(s) && e > ctx.now;
     /* an unmarked morning time that is already gone means this evening, if there is still an evening */
-    if (!a.sure && !(b && b.sure) && s < 720 && it.lean !== "am" && passed(s)) {
+    if (!a.sure && !(b && b.sure) && s < 720 && it.lean !== "am" && passed(s) && !running) {
       const S2 = s + 720,
         E2 = e + 720;
       if (S2 < set.bed && (!b || E2 <= set.bed)) {
@@ -354,7 +356,7 @@ const Parser = (() => {
         e = E2;
       }
     }
-    if (passed(s)) it.flags.push("passed");
+    if (passed(s) && !running) it.flags.push("passed");
     if (s >= 1440) {
       s -= 1440;
       e -= 1440;
@@ -531,6 +533,7 @@ const Parser = (() => {
     overlap: "overlaps",
     noname: "needs a name",
     full: "no free time left today",
+    fullThen: "no free time left that day",
     night: "after bedtime",
   };
   return {
@@ -538,6 +541,11 @@ const Parser = (() => {
     matches,
     lengthOf,
     FLAG,
-    note: it => it.flags.map(f => (f === "overlap" ? `overlaps ${it.over}` : FLAG[f])).join(", "),
+    note: it =>
+      it.flags
+        .map(f =>
+          f === "overlap" ? `overlaps ${it.over}` : FLAG[f === "full" && it.day !== D.today() ? "fullThen" : f],
+        )
+        .join(", "),
   };
 })();

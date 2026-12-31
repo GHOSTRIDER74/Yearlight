@@ -84,6 +84,7 @@ function confetti() {
 let sayEl = null,
   draft = "";
 const chipWhen = it => {
+  if (it.repeat && !it.later) return `${repeatText(it.repeat)}, ${D.span(it.start, it.end)}`;
   const day = it.day === D.today() ? "" : D.rel(it.day).replace(/^(Tomorrow|Yesterday)$/, x => x.toLowerCase()) + " ";
   return it.later ? "later" : `${day}${D.span(it.start, it.end)}`;
 };
@@ -103,7 +104,7 @@ const parsedChips = items =>
         { class: "chip num", key: "c" + i },
         icon(it.repeat ? "repeat" : it.later ? "tray" : "clock"),
         h("b", { class: "clip" }, it.title),
-        h("span", it.repeat ? `${repeatText(it.repeat)}, ${D.span(it.start, it.end)}` : chipWhen(it)),
+        h("span", chipWhen(it)),
         it.flags.length > 0 && h("span", { class: "flag" }, Parser.note(it)),
       ),
     ),
@@ -320,7 +321,7 @@ function leadCard(k) {
         { class: "l-t clip2" },
         h("button", { onclick: () => editBlock(cur.id), title: "Edit " + cur.title }, cur.title),
       ),
-      h("p", { class: "l-m num" }, h("b", `${lenWords(cur.end - now)} left`), ` ${D.span(cur.start, cur.end)}`),
+      h("p", { class: "l-m num" }, h("b", `${lenWords(cur.end - now)} left`), " ", h("span", { class: "nw" }, D.span(cur.start, cur.end))),
       h(
         "div",
         { class: "l-p", "aria-hidden": "true" },
@@ -592,7 +593,8 @@ function habitsCard(k) {
     due = all.filter(
       x => habitDue(x, k) || (ruleOn(x, k).type === "weekly" && k >= habitBorn(x.id) && !habitSkipped(x, k)),
     ),
-    d = due.filter(x => habitDone(x, k)).length,
+    now = due.filter(x => habitDue(x, k)),
+    d = now.filter(x => habitDone(x, k)).length,
     future = k > D.today();
   return h(
     "section",
@@ -604,7 +606,7 @@ function habitsCard(k) {
       h(
         "span",
         { class: "r num" },
-        due.length > 0 && `${d} of ${due.length}`,
+        now.length > 0 && `${d} of ${now.length}`,
         ib("right", "Open habits", () => go("habits"), "sm"),
       ),
     ),
@@ -743,10 +745,9 @@ function dayStrip() {
       days.map((k, i) => {
         const b = blocksOn(k),
           d = b.filter(x => x.done).length,
-          dots = b
-            .slice()
-            .sort((x, y) => y.done - x.done)
-            .slice(0, 5);
+          dots = Math.min(b.length, 5),
+          /* five dots stand for a longer day, and only a finished one fills them all */
+          lit = b.length < 6 || d === b.length ? d : d && clamp(Math.round((d / b.length) * 5), 1, 4);
         return h(
           "li",
           { key: k },
@@ -768,7 +769,7 @@ function dayStrip() {
             h(
               "span",
               { class: "dots", "aria-hidden": "true" },
-              dots.map(x => h("i", { class: x.done ? "on" : "" })),
+              Array.from({ length: dots }, (_, n) => h("i", { class: n < lit ? "on" : "" })),
             ),
           ),
         );

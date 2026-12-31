@@ -4,6 +4,9 @@
 .addbar {
   padding: 14px 16px 0;
 }
+.addbar .field {
+  text-overflow: ellipsis;
+}
 .addbar .hint {
   margin-bottom: 11px;
 }
