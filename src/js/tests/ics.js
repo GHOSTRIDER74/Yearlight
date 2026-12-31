@@ -945,6 +945,95 @@ Tests.add(({ T, group, at, reset }) => {
       [turns > 3, longest < 500, added <= 5000, big.skipped.some(x => /more than can be added/.test(x.why))],
       [true, true, true, true],
     );
+    /* Each of these held the page for 40 seconds or in one long turn before there was a limit on the work */
+    const count = (f, o = {}) => {
+        let steps = 0,
+          slow = 0;
+        const t0 = performance.now();
+        const it = Ics.reading(f, { zone: IN, today: D.today(), allDay: 420, ...o });
+        for (let a = performance.now(); ; a = performance.now()) {
+          const x = it.next();
+          slow = Math.max(slow, performance.now() - a);
+          steps++;
+          if (x.done) return { steps, slow, ms: performance.now() - t0, r: x.value };
+        }
+      },
+      times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat(),
+      late = "The file holds more than can be read in one go",
+      days = (n, a) => times(n, i => [D.add(a, i).replace(/-/g, "") + "T090000"]);
+    const endless = count(
+      file(
+        times(5000, i =>
+          event(`UID:q${i}`, "DTSTART:19000101T090000", "RRULE:FREQ=DAILY;COUNT=999999999;BYMONTH=2;BYMONTHDAY=31"),
+        ),
+      ),
+    );
+    T(
+      "Thousands of rules made to run for ever: it stops after a few, says how many it left, and no turn is long",
+      [
+        endless.slow < 400,
+        endless.ms < 9000,
+        endless.r.events.length,
+        sum(endless.r.skipped, x => x.n),
+        endless.r.skipped.find(x => x.why === late).n > 4800,
+      ],
+      [true, true, 0, 5000, true],
+    );
+    const tails = count(
+      file(
+        times(5000, i =>
+          event(`UID:q${i}`, "DTSTART:20270105T233000", "DURATION:PT2H", "RRULE:FREQ=DAILY;COUNT=39999"),
+        ),
+      ),
+    );
+    T(
+      "Thousands of series that end in a hundred years: what was read is kept, the rest is counted",
+      [
+        tails.slow < 400,
+        tails.ms < 9000,
+        tails.r.events.length > 20,
+        tails.r.events.length + tails.r.skipped.find(x => x.why === late).n,
+      ],
+      [true, true, true, 5000],
+    );
+    const odd = count(
+      file([
+        ...event(
+          "UID:e",
+          `DTSTART;TZID=${NY}:20270105T090000`,
+          "RRULE:FREQ=DAILY",
+          ...times(20, k => [`EXDATE;TZID=${NY}:${days(250, D.add("2027-01-05", k * 250))}`]),
+        ),
+      ]),
+    );
+    T("One event alone with 5,000 dates is read in many turns", odd.steps > 20, true);
+    start();
+    const crowd = h9 =>
+      Ics.read(
+        file(
+          times(600, i =>
+            event(
+              `UID:w${i}`,
+              `SUMMARY:W${i}`,
+              `DTSTART:20270105T${h9}0000`,
+              "DURATION:PT1H",
+              "RRULE:FREQ=WEEKLY",
+              ...times(5, k => [`EXDATE:${days(1, D.add("2027-02-02", k * 7)).map(x => x.slice(0, 9) + h9 + "0000")}`]),
+            ),
+          ),
+        ),
+        { zone: IN, today: D.today(), allDay: 420 },
+      ).events;
+    CalendarFiles.bring(crowd("09"), "x");
+    const again = crowd("10"),
+      t2 = performance.now(),
+      plans = again.map(CalendarFiles.plan),
+      t3 = performance.now();
+    T(
+      "Six hundred repeats that changed are compared with what is here in one short turn",
+      [size(), plans.every(x => x.state === "change"), t3 - t2 < 700],
+      [[3000, 600], true, true],
+    );
     let asked = 0;
     T(
       "Reading can be stopped half-way",
@@ -966,6 +1055,18 @@ Tests.add(({ T, group, at, reset }) => {
       ]),
       "my.ics",
     );
+    const slow = CalendarFiles.preview(file(many), "big.ics");
+    T(
+      "While a big file is read there are words and a way out",
+      [
+        /Reading the file, \d+%/.test(slow.el.textContent),
+        /Nothing is added until you say so/.test(slow.el.textContent),
+        [...slow.el.querySelectorAll("button")].filter(x => x.textContent === "Cancel").length,
+      ],
+      [true, true, 1],
+    );
+    [...slow.el.querySelectorAll("button")].find(x => x.textContent === "Cancel").click();
+    T("Cancel closes it", Sheets.includes(slow), false);
     const button = () => s.el.querySelector(".btn.primary"),
       box = name => [...s.el.querySelectorAll("input")].find(x => x.getAttribute("aria-label") === name);
     await wait(button);

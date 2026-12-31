@@ -34,6 +34,16 @@ const CalendarFiles = (() => {
       blks: b && b.ics !== uid ? new Map([...m.blks, ["", b]]) : m.blks,
     };
   };
+  /* The stored days of each repeat. Looking through every block once for each repeat took seconds with a big calendar. */
+  const daysOfRepeat = memo(() => {
+    const m = new Map();
+    for (const b of Object.values(S().blocks))
+      if (b.rid) {
+        if (!m.has(b.rid)) m.set(b.rid, []);
+        m.get(b.rid).push(b);
+      }
+    return m;
+  });
   const live = b => !!(b.rid && S().repeats[b.rid]);
   const lastHit = r => {
     if (!r.until) return null;
@@ -80,7 +90,7 @@ const CalendarFiles = (() => {
       keys = new Set();
     const mark = key => Ics.idOf(uid, key);
     const daysAfter = (rid, k) =>
-      Object.values(S().blocks).filter(b => b.rid === rid && b.id.slice(b.id.indexOf("@") + 1) >= k);
+      (daysOfRepeat().get(rid) || []).filter(b => b.id.slice(b.id.indexOf("@") + 1) >= k);
     const stop = (r, k) => {
       for (const b of daysAfter(r.id, k)) if (!b.done) set("blocks", b.id);
       if (r.from >= k) set("repeats", r.id);
@@ -432,7 +442,19 @@ const CalendarFiles = (() => {
     };
     const body = me => {
       if (err) return h("p", { class: "err", role: "alert" }, err);
-      if (!got) return h("p", { class: "muted num", role: "status" }, `Reading the file, ${Math.round(part * 100)}%`);
+      if (!got)
+        return h(
+          "div",
+          { class: "stack", style: "gap:16px" },
+          h("p", { class: "muted num", role: "status" }, `Reading the file, ${Math.round(part * 100)}%`),
+          h("p", { class: "muted small" }, "A big file takes a few seconds. Nothing is added until you say so."),
+          h(
+            "div",
+            { class: "row" },
+            h("span", { class: "sp" }),
+            h("button", { class: "btn quiet", onclick: () => me.close() }, "Cancel"),
+          ),
+        );
       if (gen !== Store.gen) sort();
       const n = items.filter(x => !off.has(x.ev.uid)).length;
       return h(
@@ -454,6 +476,12 @@ const CalendarFiles = (() => {
             ? "Days before today, with their ticks."
             : "Days before today, up to 5 years back for repeats. Single blocks are ticked as done.",
         ),
+        got.skipped.some(x => /^The file holds more/.test(x.why)) &&
+          h(
+            "p",
+            { style: "text-wrap:pretty" },
+            "This file holds more than can be read in one go, so only a part of it is here. For the rest, export a shorter time from your calendar.",
+          ),
         same > 0 &&
           h("p", { class: "num" }, `${plural(same, "event")} ${same === 1 ? "is" : "are"} already here and unchanged.`),
         !items.length && h("p", same ? "There is nothing new to add." : "There is nothing to add from this file."),
