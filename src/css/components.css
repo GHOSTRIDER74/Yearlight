@@ -766,6 +766,11 @@ dialog[open]::backdrop {
 #toasts.sky {
   bottom: 356px;
 } /* on Today they float in the open sky, clear of the cards */
+@media (max-height: 670px) {
+  body #toasts.sky {
+    bottom: 26px;
+  } /* a low window has no open sky, and there they would lie over the sentence box */
+}
 .toast {
   pointer-events: auto;
   display: flex;

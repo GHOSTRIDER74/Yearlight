@@ -47,7 +47,7 @@ function sheet(title, view, o = {}) {
     const i = Sheets.indexOf(s);
     if (i < 0) return;
     Sheets.splice(i, 1);
-    layer().appendChild($("toasts"));
+    if (el.contains($("toasts"))) layer().appendChild($("toasts"));
     el.remove();
     if (o.closed) o.closed();
     render();
@@ -68,11 +68,14 @@ function sheet(title, view, o = {}) {
   s.draw();
   Sheets.push(s);
   el.showModal();
-  /* Messages from before: only the newest comes along, at the bottom, so they do not cover the dialog */
-  const old = $("toasts");
-  old.className = "";
-  while (old.childElementCount > 1) old.firstElementChild.remove();
-  el.appendChild(old);
+  /* Messages from before: only the newest comes along, at the bottom, so they do not cover the dialog.
+     On a phone the dialog itself is at the bottom, so there they wait behind it. */
+  if (!phone()) {
+    const old = $("toasts");
+    while (old.childElementCount > 1) old.firstElementChild.remove();
+    el.appendChild(old);
+    placeToasts();
+  }
   const f = el.querySelector("[data-focus]");
   if (f) {
     f.focus();

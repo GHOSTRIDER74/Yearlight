@@ -150,7 +150,6 @@ Tests.add(({ T, group, at, reset, mem }) => {
       };
     toast("Added Gym");
     toast("Brought in 1 block");
-    $("toasts").className = "sky"; /* where Today shows it: in the middle, on the open sky */
     let picked = 0;
     const s = sheet("Try", () =>
       choice(
@@ -196,5 +195,50 @@ Tests.add(({ T, group, at, reset, mem }) => {
     await wait(30);
     T("Enter in a number field keeps the keyboard there", [document.activeElement === el, got], [true, 0]);
     box.remove();
+  });
+  group("Where messages stand", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    const host = $("toasts"),
+      wait = ms => new Promise(done => setTimeout(done, ms)),
+      hash = location.hash;
+    host.textContent = "";
+    go("today");
+    toast("Added Dentist", { undo: 1 });
+    const seen = [host.className];
+    const s = sheet("Try", () => h("p", "Words"));
+    seen.push(host.className);
+    s.close();
+    await wait(0);
+    seen.push(host.className);
+    go("settings");
+    seen.push(host.className);
+    T(
+      "In the sky on Today, at the bottom in a dialog, in the sky again after it, at the bottom of the next page",
+      [seen, host.childElementCount],
+      [["sky", "", "sky", ""], 1],
+    );
+    host.textContent = "";
+    for (let i = 0; i < 3; i++) toast("Water goal: type a number");
+    toast("Another");
+    toast("Water goal: type a number");
+    T(
+      "The same words said again and again are one message",
+      [...host.children].map(x => x.textContent),
+      ["Water goal: type a number", "Another", "Water goal: type a number"],
+    );
+    host.textContent = "";
+    toast("Removed Gym", { undo: 1 });
+    toast("Removed Gym", { undo: 2 });
+    T("But each message with an Undo stays, because each undoes something else", host.childElementCount, 2);
+    host.textContent = "";
+    toast("Too low", { ms: 200 });
+    await wait(120);
+    toast("Too low");
+    await wait(130);
+    T("Said again, a message starts its time anew", !!host.querySelector(".toast:not(.out)"), true);
+    host.textContent = "";
+    history.replaceState(null, "", location.pathname + location.search + hash);
+    route();
   });
 });
