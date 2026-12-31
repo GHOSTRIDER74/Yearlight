@@ -96,10 +96,11 @@ const updater = new Updater({
     setTimeout(leave, 200);                                    /* the page can still say what is happening */
   },
 });
-/* What is new, for somebody who had an earlier version. A new planner has no news. */
+/* What is new, for somebody who had an earlier version. A new planner has no news. It is told at every start until it was seen. */
 function news(had) {
+  if (moved && moved.did === "copied") prefs.set("moved", true);
   const was = prefs.get("version"), now = app.getVersion(), from = was || (had ? "1.0.0" : now);
-  if (isNewer(now, from)) return { from, moved: !!moved && moved.did === "copied" };
+  if (isNewer(now, from)) return { from, moved: prefs.get("moved") };
   prefs.set("version", now); return null;
 }
 
@@ -163,7 +164,7 @@ handle("open", "real", what => {
 /* What the page may ask about new versions. Every address is made in lib/update.js. */
 handle("update", "real", what => {
   if (what === "check") updater.check(); else if (what === "install") updater.install(); else if (what === "stop") updater.stop();
-  else if (what === "seen") { prefs.set("version", app.getVersion()); prefs.flush(); }
+  else if (what === "seen") { prefs.set("version", app.getVersion()); prefs.set("moved", false); prefs.flush(); }
   else if (what === "page") return shell.openExternal(releases.page(updater.view().found)).then(() => true, () => false);
   return true;
 });
@@ -195,10 +196,11 @@ const picture = name => path.join(__dirname, "icons", name);
 function openWindow(hidden) {
   win = new BrowserWindow({
     ...place(), minWidth: 380, minHeight: 540, show: false, backgroundColor: NIGHT, title: NAME, ...(WINDOWS ? {} : { icon: picture("256.png") }),
+    paintWhenInitiallyHidden: !hidden,                         /* or the page thinks that somebody is looking: it would paint its sky and show its news to nobody */
     titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: "#e8f1f2", height: BAR }, webPreferences: guarded(),
   });
   const wc = win.webContents;
-  win.once("ready-to-show", () => { if (!hidden) reveal(); else if (!tray) win.minimize(); });
+  if (!hidden) win.once("ready-to-show", reveal); else if (!tray) wc.once("did-finish-load", () => win.minimize());   /* a page that does not paint is never "ready to show" */
   const moved = () => { if (win && !win.isMinimized() && win.isVisible()) { prefs.set("maximized", win.isMaximized()); if (!win.isFullScreen()) prefs.set("bounds", win.getNormalBounds()); } };
   for (const e of ["resize", "move", "maximize", "unmaximize"]) win.on(e, moved);
   win.on("close", e => { if (leaving) return; e.preventDefault(); closing(); });

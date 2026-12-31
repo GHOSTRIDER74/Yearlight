@@ -29,6 +29,7 @@ if (process.platform !== "win32") stop("This one is for Windows.");
 if (!args[0] || args[0].startsWith("--")) stop("Say where to work: node tools/upgrade-windows.mjs <folder> --old <setup of 1.0.0>");
 
 const WORK = resolve(args[0]),
+  TEMP = join(WORK, "temp") /* the portable version unpacks itself there */,
   release = name => fileURLToPath(new URL(`../release/${name}`, import.meta.url));
 const SETUPS = {
   old: option("old", ""),
@@ -159,11 +160,13 @@ const running = pid => {
   }
 };
 const started = new Set();
+let latest = null; /* the app that was opened last, for a look at it when something goes wrong */
 /* Always with a data folder of its own */
 function launch(exe, room, more = []) {
   if (!room.startsWith(WORK)) throw new Error("No planner is opened outside the work folder");
   mkdirSync(room, { recursive: true });
-  const child = spawn(exe, more, { env: { ...process.env, PLANNER_DATA_DIR: room }, stdio: "ignore" });
+  mkdirSync(TEMP, { recursive: true });
+  const child = spawn(exe, more, { env: { ...process.env, PLANNER_DATA_DIR: room, TEMP, TMP: TEMP }, stdio: "ignore" });
   started.add(child.pid);
   return child;
 }
@@ -258,9 +261,11 @@ async function attach(child, port, { exe, room, hidden = true, waitFor = 60000 }
         launch(exe, room).once("exit", function () {
           started.delete(this.pid);
         });
-        await wait(1500);
+        await until("its window", () => hasWindow(main) || !running(main), 90000); /* the portable one unpacks itself first */
+        await wait(500);
       }
-      spawnSync("taskkill.exe", ["/PID", String(main)], { windowsHide: true });
+      const close = () => spawnSync("taskkill.exe", ["/PID", String(main)], { windowsHide: true });
+      close();
       await until(
         "the app to quit",
         async () => {
@@ -278,6 +283,7 @@ async function attach(child, port, { exe, room, hidden = true, waitFor = 60000 }
       return asked;
     },
   };
+  latest = app;
   await app.see("the first page", "typeof S === 'function' && !!document.querySelector('h1, input')");
   return app;
 }
@@ -288,6 +294,7 @@ const windowOf = pid =>
       `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Number(pid)}' | ? { $_.Name -eq '${NEW}.exe' -and $_.CommandLine -notmatch '--type=' } | select -First 1).ProcessId`,
     ),
   ) || pid;
+const hasWindow = pid => powershell(`[bool](Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).MainWindowHandle`) === "True";
 const kill = pid => {
   spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
   started.delete(pid);
@@ -858,6 +865,12 @@ try {
       await TODO[part]();
     } catch (e) {
       check(`${part} ran to its end`, false, String(e.stack).slice(-1500));
+      if (latest && running(latest.pid)) {
+        const file = join(WORK, `${part}-failed.png`);
+        await Promise.race([latest.picture(file), wait(5000)]);
+        console.log(`       a picture: ${file}`);
+        console.log(`       the page says: ${JSON.stringify(await Promise.race([latest.text().catch(String), wait(5000)])).slice(0, 700)}`);
+      }
     }
     for (const pid of [...started]) kill(pid);
     uninstall();

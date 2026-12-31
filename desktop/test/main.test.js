@@ -6,13 +6,14 @@ const test = require("node:test"), assert = require("node:assert/strict"), { Eve
 /* ---- in a process of its own: node main.test.js run ---- */
 if (process.argv[2] === "run") {
   const root = path.join(__dirname, ".."), paths = {}, calls = { external: [], quit: 0, login: [] }, handlers = {}, listeners = {}, events = [];
+  if (process.env.HIDDEN) process.argv.push("--hidden");
   const app = Object.assign(new EventEmitter(), {
     isPackaged: false, commandLine: { hasSwitch: () => false, appendSwitch() {} }, setName() {}, setAppUserModelId(x) { calls.id = x; }, getPath: k => paths[k] || path.join(process.env.PLANNER_DATA_DIR, "real", k), setPath(k, v) { paths[k] = v; },
     getVersion: () => require("../package.json").version, getAppPath: () => root, enableSandbox() {}, requestSingleInstanceLock: () => true, hasSingleInstanceLock: () => true, isReady: () => true, whenReady: () => Promise.resolve(), quit() { calls.quit++; }, setLoginItemSettings(x) { calls.login.push(x); }, getLoginItemSettings: () => ({ launchItems: [] }), setToastActivatorCLSID() {},
   });
   const loose = () => new Proxy(function () {}, { get: (_t, k) => k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : loose(), apply: () => loose(), construct: () => loose() });
   class BrowserWindow extends EventEmitter {
-    constructor(o) { super(); calls.title = o.title; const wc = this.webContents = Object.assign(new EventEmitter(), { getURL: () => "app://planner/",
+    constructor(o) { super(); calls.title = o.title; calls.painted = o.paintWhenInitiallyHidden; const wc = this.webContents = Object.assign(new EventEmitter(), { getURL: () => "app://planner/",
       send: (_n, m) => { events.push(m); if (m.type === "flush") {
       if (process.env.LATE) listeners.save({ sender: wc, senderFrame: { parent: null, url: "app://planner/" } }, process.env.LATE);
       listeners.answer({ sender: wc }, m.id, true); } }, setZoomLevel() {} });
@@ -67,6 +68,12 @@ if (process.argv[2] === "run") {
     assert.ok(fs.existsSync(path.join(dir, "documents", "Yearlight", "planner-2027-backup-2026-12-29.json"))); assert.ok(fs.existsSync(path.join(dir, "data", "planner.json")));
     if (process.platform === "linux") assert.deepEqual(fs.readdirSync(path.join(dir, "autostart")), ["yearlight.desktop"]);
     assert.equal((await run(dir)).start.news, null);
+  });
+
+  test("the news waits until somebody has seen it, however often the app starts in the background before that", async t => {
+    const dir = room(t), news = { from: "1.0.0", moved: true }; write(path.join(dir, "data", "planner.json"), planner(9, "Asha"));
+    for (let i = 0; i < 3; i++) { const a = await run(dir, [], { HIDDEN: "1" }); assert.deepEqual(a.start.news, news); assert.equal(a.calls.painted, false); }   /* the page must know that it is not on the screen: it shows the news as soon as it thinks it is */
+    const a = await run(dir, [["update", "seen"]]); assert.deepEqual(a.start.news, news); assert.equal(a.calls.painted, true); assert.equal((await run(dir)).start.news, null);
   });
 
   test("every kind of file the page makes can be saved, calendar files too, and nothing else", async t => {
