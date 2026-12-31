@@ -4,6 +4,9 @@
 .addbar {
   padding: 14px 16px 0;
 }
+.addbar .field {
+  text-overflow: ellipsis;
+}
 .addbar .hint {
   margin-bottom: 11px;
 }
@@ -142,6 +145,14 @@
 .key svg {
   width: 13px;
   height: 13px;
+}
+/* in the light look: light words on the sky, the squares on the paper they have in the cards */
+[data-look="light"] .key {
+  color: rgba(238, 245, 248, 0.92);
+}
+[data-look="light"] .key svg {
+  background: #dfe6e9;
+  border-radius: 4px;
 }
 
 .g-grid {
@@ -747,6 +758,6 @@ input[type="range"] {
     max-height: none;
   }
   .faces button {
-    min-width: 42px;
+    min-width: 44px;
   }
 }

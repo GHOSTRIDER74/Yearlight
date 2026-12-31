@@ -228,7 +228,8 @@ const closeDue = () => {
 let closing = null; /* what is typed and picked, kept if the sheet is closed by accident */
 function closeDay(k = nightOf()) {
   const to = D.add(k, 1),
-    word = to === D.today() ? "today" : "tomorrow";
+    /* asked each time, because the sheet may stay open over midnight */
+    word = () => (to === D.today() ? "today" : "tomorrow");
   if (!closing || closing.k !== k) closing = { k, text: "", pick: {} };
   const now = closing;
   const open = () => blocksOn(k).filter(b => !b.done && !b.sent),
@@ -266,9 +267,9 @@ function closeDay(k = nightOf()) {
     toast(
       [
         `${k === D.today() ? "Day" : D.DAY[D.dow(k) - 1]} closed`,
-        moved && `${plural(moved, "block")} moved to ${word}`,
+        moved && `${plural(moved, "block")} moved to ${word()}`,
         kept && `${kept} kept in Later`,
-        added && `${added} added for ${word}`,
+        added && `${added} added for ${word()}`,
       ]
         .filter(Boolean)
         .join(". "),
@@ -290,11 +291,11 @@ function closeDay(k = nightOf()) {
       const fate = x => {
         const l = land.find(y => y.b.id === x.id);
         return stay(x)
-          ? `Comes back ${word} by itself`
+          ? `Comes back ${word()} by itself`
           : l
             ? l.later
-              ? `No free time ${word}, so it goes to Later`
-              : `${cap(word)} at ${D.time(l.start)}`
+              ? `No free time ${word()}, so it goes to Later`
+              : `${cap(word())} at ${D.time(l.start)}`
             : pick(x) === "later"
               ? "Waits in Later until you give it a time"
               : `Stays where it is, not done`;
@@ -346,7 +347,7 @@ function closeDay(k = nightOf()) {
                       `What to do with ${x.title}`,
                       pick(x),
                       [
-                        ["next", cap(word)],
+                        ["next", cap(word())],
                         ["later", "Later"],
                         ["stay", "Leave"],
                       ],
@@ -364,7 +365,7 @@ function closeDay(k = nightOf()) {
           h(
             "label",
             { class: "lab" },
-            h("h3", `Plan ${word} in one sentence`),
+            h("h3", `Plan ${word()} in one sentence`),
             h("input", {
               class: "field",
               value: now.text,
@@ -439,7 +440,7 @@ function ritual() {
         : d === n
           ? n === 1
             ? "Your one block is done."
-            : `All ${n} blocks done.`
+            : `${allOf(n)} blocks done.`
           : `${d} of ${plural(n, "block")} done.`
       : `${D.DAY[D.dow(k) - 1]} is still open.`;
   return h(

@@ -153,7 +153,13 @@ function weekCol(k) {
 }
 
 /* ---- templates: a week of blocks to use again. Repeating blocks are left out, they come back by themselves. ---- */
-const weekOwn = m => D.week(m).flatMap(k => blocksOn(k).filter(b => !(b.rid && S().repeats[b.rid])));
+const weekOwn = m => {
+  const all = D.week(m).flatMap(blocksOn),
+    /* a block that was moved on counts where it went, unless that is in another week or in Later */
+    went = b =>
+      b.sent && all.some(x => x.day > b.day && !x.rid && x.title === b.title && x.end - x.start === b.end - b.start);
+  return all.filter(b => !(b.rid && S().repeats[b.rid]) && !went(b));
+};
 function useTemplate(tp, m) {
   const today = D.today(),
     now = Clock.min(),

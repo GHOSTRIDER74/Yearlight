@@ -99,7 +99,13 @@ const heat = memo((id, today) => {
       done = habitDone(hb, k),
       m = D.parts(k)[1];
     if (i % 7 === 0 && m !== shown && (D.dayNum(k) <= 7 || !i)) {
-      if (i || D.dayNum(k) <= 14) out.push(h("text", { x, y: 10 }, D.MON[m - 1].slice(0, 3)));
+      if (i || D.dayNum(k) <= 14) out.push(
+          h(
+            "text",
+            col > 51 ? { x: x + 12, y: 10, style: "text-anchor:end" } : { x, y: 10 },
+            D.MON[m - 1].slice(0, 3),
+          ),
+        );
       shown = m;
     }
     if (done) hits++;

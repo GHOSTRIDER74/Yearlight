@@ -436,11 +436,16 @@ const focusBlock = () => {
   const now = Clock.min();
   return blocksOn(D.today()).find(b => !b.done && b.start <= now && b.end > now);
 };
-/* For a button that turns into another one: the second half of a double click or double tap does nothing */
+/* For a button that turns into another one: the second half of a double click or double tap does nothing,
+   and neither does a key that is held down */
 let tapAt = -1e9;
 const once = f => e => {
   const now = performance.now(),
-    again = e.detail > 1 || (e.pointerType && e.pointerType !== "mouse" && now - tapAt < 400);
+    quick = now - tapAt < 400,
+    again =
+      e.detail > 1 ||
+      (e.pointerType ? e.pointerType !== "mouse" && quick : !e.detail && e.isTrusted && quick);
+  if (again && !e.pointerType && !e.detail) tapAt = now;
   if (again) return;
   tapAt = now;
   f(e);
@@ -488,13 +493,13 @@ function focusDial() {
         ? [
             h(
               "button",
-              { class: "btn primary big1", key: "go", onclick: once(() => startFocus()) },
+              { class: "btn primary big1", key: "main", onclick: once(() => startFocus()) },
               icon("play"),
               "Start focus",
             ),
             h(
               "button",
-              { class: "btn", key: "br", onclick: once(() => startFocus(st.breakLen, { kind: "break" })) },
+              { class: "btn", key: "side", onclick: once(() => startFocus(st.breakLen, { kind: "break" })) },
               `Take ${st.breakLen} min off`,
             ),
           ]
@@ -503,7 +508,7 @@ function focusDial() {
               "button",
               {
                 class: "btn primary big1",
-                key: "pp",
+                key: "main",
                 onclick: once(() => (Focus.cur().running ? Focus.pause() : Focus.resume())),
               },
               icon(f.running ? "pause" : "play"),
@@ -511,7 +516,7 @@ function focusDial() {
             ),
             h(
               "button",
-              { class: "btn", key: "end", onclick: once(() => Focus.end(false)) },
+              { class: "btn", key: "side", onclick: once(() => Focus.end(false)) },
               icon("stop"),
               rest ? "End break" : "End and log",
             ),

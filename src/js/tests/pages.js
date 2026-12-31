@@ -105,8 +105,292 @@ Tests.add(({ T, group, at, reset }) => {
       ["journal", "Open Journal"],
       ["jan 20", "Open Wednesday, January 20"],
       ["dentist at 4 tomorrow", "Plan Dentist"],
+      ["goal read 12 books", "Add the goal “Read 12 books”"],
+      ["note met Sam at 5", "Write in today's journal"],
+      ["later call Dad at 5", "Keep “Call Dad at 5” in Later"],
+      ["habit draw 20 minutes", "Add “Draw 20 minutes” as a new habit"],
     ])
       T(`Ctrl K: ${q}`, () => Cmd.find(q)[0].label, want);
+  });
+
+  group("Small things on the way through a day", async () => {
+    const show = (id, plan) => {
+        ui.page = id;
+        ui.day = D.today();
+        if (Pages[id].enter) Pages[id].enter();
+        ui.plan = !!plan;
+        draw();
+      },
+      all = css => [...document.querySelectorAll("#main " + css)],
+      one = css => all(css)[0],
+      soon = () => new Promise(done => setTimeout(done, 20)),
+      press = async key => {
+        const o = { key, bubbles: true, cancelable: true };
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", o));
+        await soon();
+        document.activeElement.dispatchEvent(new KeyboardEvent("keyup", o));
+        await soon();
+      },
+      held = () => {
+        const e = document.activeElement;
+        return e.getAttribute("aria-label") || e.textContent;
+      };
+    at("2027-01-05", "10:00");
+    reset();
+    act("x", t => {
+      for (let i = 0; i < 8; i++) {
+        const id = addBlock(t, { title: "B" + i, day: D.today(), start: 600 + i * 30, end: 630 + i * 30 });
+        if (i < 6) putBlock(t, id, { done: true });
+      }
+      const weekly = { from: "2027-01-01", type: "weekly", days: [], n: 2, target: 1 };
+      t.set("habits", "w", { id: "w", name: "Cook", unit: "", order: 1, created: "2027-01-01", rules: [weekly] });
+      t.set("habits", "d", {
+        id: "d",
+        name: "Walk",
+        unit: "",
+        order: 2,
+        created: "2027-01-01",
+        rules: [{ ...weekly, type: "daily" }],
+      });
+    });
+    show("today");
+    T(
+      "Six of eight done never looks like all of them in the day strip",
+      [all(".strip [aria-current] .dots i").length, all(".strip [aria-current] .dots i.on").length],
+      [5, 4],
+    );
+    T("Today counts the habits that are due, as the Habits page does", one("[aria-label='Habits'] .r").textContent, "0 of 1");
+    act("shut", t => {
+      addBlock(t, { title: "Old", day: "2027-01-04", start: 600, end: 660 });
+      t.set("days", "2027-01-04", "closed", true);
+    });
+    ui.day = "2027-01-04";
+    draw();
+    T("A day that was closed has one button for its full plan", all(".l-all").length, 1);
+    show("today", true);
+    toast("Something happened");
+    const note = $("toasts"),
+      tall = note.getBoundingClientRect().height;
+    T("On the full timeline a note stays low and covers no buttons", phone() || tall < 200, true);
+    note.textContent = "";
+    all(".blk")[2].focus();
+    await press("Delete");
+    T("After a block is deleted with the keyboard, the next one has the focus", held().split(",")[0], "B3");
+    document.activeElement.blur();
+    await press("Escape");
+    T("Escape closes the full timeline wherever the focus is", ui.plan, false);
+    note.textContent = "";
+    at("2027-01-05", "10:00");
+    act("two", t => {
+      for (const b of blocksOn(D.today())) dropBlock(t, b.id);
+      for (const x of ["A", "B"]) addBlock(t, { title: x, day: D.today(), start: 700, end: 710 });
+    });
+    for (const b of blocksOn(D.today())) tickBlock(b.id, true);
+    T("Two blocks are both, not all 2", note.lastChild.textContent, "Both blocks done");
+    const paper = $("confetti");
+    if (paper) paper.remove();
+    act("light", t => t.set("settings", "theme", "light"));
+    applyLook();
+    const bright = e => {
+      const c = getComputedStyle(e).color.match(/[\d.]+/g).map(Number);
+      return (c[0] + c[1] + c[2]) / 3 > 128;
+    };
+    show("habits");
+    T("In the light look the words below the habits are light on the dark sky", bright(one(".key li")), true);
+    closeDay();
+    T("In the light look what you did today is dark on a pale chip", bright(document.querySelector(".close .chip")), false);
+    const sheet = document.querySelector("dialog[open]");
+    if (sheet) sheet.close();
+    act("dark", t => t.set("settings", "theme", "dark"));
+    applyLook();
+    show("focus");
+    one(".dial .btn.primary").focus();
+    one(".dial .btn.primary").click();
+    await soon();
+    T("Starting a session keeps the focus on the same button", held(), "Pause");
+    Focus.end(false);
+    addParsed(Parser.parse("yoga every monday at 6pm", parseCtx()));
+    T(
+      "A repeating block says when it repeats, not only its first day",
+      chipWhen(Parser.parse("yoga every monday at 6pm", parseCtx())[0]),
+      "every Mon, 6:00–6:30 PM",
+    );
+    note.textContent = "";
+    show("habits");
+    T(
+      "No month name runs out of the 12-month map",
+      all(".heat").every(x => all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width)),
+      true,
+    );
+  });
+
+  group("Goals, moved blocks and the phone's sheets", async () => {
+    const show = (id, plan) => {
+        ui.page = id;
+        ui.day = D.today();
+        if (Pages[id].enter) Pages[id].enter();
+        ui.plan = !!plan;
+        draw();
+      },
+      one = css => document.querySelector("#main " + css),
+      top = css => document.querySelector("dialog[open] " + css),
+      soon = () => new Promise(done => setTimeout(done, 20)),
+      note = $("toasts"),
+      shut = () => {
+        for (const x of Sheets.slice()) x.close();
+        note.textContent = "";
+      },
+      names = k => blocksOn(k).map(b => `${b.title} ${D.hhmm(b.start)}`),
+      write = (el, text) => {
+        el.value = text;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      /* a copy of something on the page, laid out as on a phone 390 wide */
+      small = (el, read) => {
+        const f = document.createElement("iframe");
+        f.style.cssText = "position:fixed;left:0;top:0;width:390px;height:844px;visibility:hidden";
+        document.body.appendChild(f);
+        const d = f.contentDocument;
+        d.body.style.padding = "14px";
+        for (const x of document.querySelectorAll("style")) d.head.appendChild(d.importNode(x, true));
+        d.body.appendChild(d.importNode(el, true));
+        const got = read(css => [...d.querySelectorAll(css)]);
+        f.remove();
+        return got;
+      };
+    for (const day of ["2026-12-30", "2027-01-04"]) {
+      at(day, "10:10");
+      reset();
+      act("g", t =>
+        t.set("goals", "g", {
+          id: "g",
+          name: "Read 12 books",
+          why: "",
+          steps: [],
+          target: 12,
+          unit: "books",
+          count: "none",
+          manual: 0,
+          month: 0,
+          order: 1,
+          created: day,
+        }),
+      );
+      T(`${day}, a goal typed again opens the goal`, Cmd.find("goal read 12 books")[0].label, "Open the goal Read 12 books");
+    }
+    reset();
+    addParsed(Parser.parse("deep work 10 to 12", parseCtx()));
+    show("today");
+    one(".dials button.go").click();
+    const f = Focus.cur() || {};
+    T("Focus started from Today belongs to the block of now", [f.label, f.bid === blocksOn(D.today())[0].id], ["Deep work", true]);
+    if (f.id) Focus.end(false);
+
+    at("2027-01-04", "21:30");
+    reset();
+    addParsed(Parser.parse("essay at 6pm, gym at 7pm", parseCtx()));
+    carry(leftovers(D.today()), "2027-01-05", "Closed");
+    T(
+      "A week template holds a moved block once, where it went",
+      weekOwn("2027-01-04").map(b => `${b.title} ${b.day}`),
+      ["Essay 2027-01-05", "Gym 2027-01-05"],
+    );
+    runLate(D.today(), 30);
+    T("Running late leaves blocks that moved to tomorrow alone", names(D.today()), ["Essay 18:00", "Gym 19:00"]);
+    T(
+      "And the command bar does not offer it for them",
+      Cmd.find("running late").some(x => /push/.test(x.label)),
+      false,
+    );
+    at("2027-01-10", "21:30");
+    reset();
+    addParsed(Parser.parse("essay at 6pm", parseCtx()));
+    carry(leftovers(D.today()), "2027-01-11", "Closed");
+    T("A block that moved out of the week stays in its template", weekOwn("2027-01-04").map(b => b.title), ["Essay"]);
+
+    at("2027-01-04", "07:10");
+    reset();
+    addParsed(Parser.parse("a at 8am, b at 9am, c at 10am", parseCtx()));
+    show("today", true);
+    [...document.querySelectorAll("#main .blk")].pop().focus();
+    for (const key of ["Delete", "Delete"]) {
+      const o = { key, bubbles: true, cancelable: true };
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", o));
+      await soon();
+      document.activeElement.dispatchEvent(new KeyboardEvent("keyup", o));
+      await soon();
+    }
+    T(
+      "Deleting the last block selects the block before it, and the keys go on working",
+      [names(D.today()), document.activeElement.className],
+      [["A 08:00"], "blk short"],
+    );
+    write(one(".later input"), "call the plumber");
+    closePlan();
+    openPlan(D.today());
+    T("What was typed for later is still there after the timeline closed", one(".later input").value, "call the plumber");
+    one(".later form").requestSubmit();
+    await soon();
+    T(
+      "It is added once and the field is empty again",
+      [Object.values(S().later).map(x => x.title), one(".later input").value],
+      [["Call the plumber"], ""],
+    );
+    note.textContent = "";
+
+    show("today");
+    const high = () => ["h2", ".big"].map(x => one(".t-water " + x).offsetTop),
+      dry = high();
+    addWater(250);
+    draw();
+    T("The words of the water card do not move with the first drink", high(), dry);
+    runQuick(quickLog("bench 80x5", []), D.today());
+    show("today");
+    const word = document.createRange();
+    word.selectNodeContents(one(".t-work .big"));
+    T("The word Workout is never broken in two", [word.toString(), word.getClientRects().length], ["Workout", 1]);
+    note.textContent = "";
+
+    write(one(".say input"), "report 9 to 12, standup every weekday at 10am");
+    await soon();
+    T(
+      "On a phone a preview shows the whole short name",
+      small(one(".chips"), all => all("b").map(b => b.scrollWidth <= b.clientWidth)),
+      [true, true],
+    );
+    write(one(".say input"), "");
+    editBlock(blocksOn(D.today())[0].id);
+    toast("Added Read");
+    T(
+      "On a phone the date of a block has a row of its own",
+      small(top(".sheet-in"), all => {
+        const [day, from, to] = all("input[type=date],input[type=time]").map(x => x.getBoundingClientRect());
+        return [day.width > 250, day.bottom < from.top, from.top === to.top];
+      }),
+      [true, true, true],
+    );
+    T(
+      "On a phone the buttons of a dialog are 44 high and a note is at the top",
+      small(document.querySelector("dialog[open]"), all => [
+        Math.min(...all(".btn").map(x => x.offsetHeight)),
+        all("#toasts")[0].getBoundingClientRect().top < 40,
+      ]),
+      [44, true],
+    );
+    shut();
+
+    at("2027-01-04", "23:58");
+    reset();
+    addParsed([{ title: "Essay", day: D.today(), start: 1080, end: 1140 }]);
+    closeDay();
+    at("2027-01-05", "00:02");
+    beat();
+    draw();
+    T("The evening sheet open over midnight says today", top(".cl p").textContent, "Today at 6:00 PM");
+    top("form").requestSubmit();
+    await soon();
+    T("And so does its note", note.lastChild.querySelector("span").textContent, "Monday closed. 1 block moved to today");
+    shut();
   });
 
   group("Every page draws, and typed text stays text", () => {
