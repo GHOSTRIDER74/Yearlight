@@ -137,6 +137,11 @@
     margin: 0 0 12px;
     width: fit-content;
     max-width: 100%;
+    flex-wrap: wrap;
+  }
+  /* On the smallest phones the words get a line of their own */
+  .ribbon > span {
+    flex: 1 1 108px;
   }
   dialog.sheet,
   dialog.sheet.wide {

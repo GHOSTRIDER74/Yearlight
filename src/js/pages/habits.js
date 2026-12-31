@@ -25,13 +25,14 @@ const ART = {
             r: 7,
             stroke: on ? "none" : "currentColor",
             "stroke-width": 1.6,
-            fill: on ? "#5ef2c0" : "none",
+            fill: "none",
+            style: on ? "fill:var(--mint)" : null,
             "fill-opacity": on ? 0.35 + i * 0.06 : null,
           }),
           on &&
             h("path", {
               d: `M${x - 3} ${y + 0.3}l2.100 2.100 4-4.400`,
-              stroke: "#04261b",
+              style: "stroke:var(--mint-ink)",
               "stroke-width": 1.8,
               "stroke-linecap": "round",
               "stroke-linejoin": "round",
@@ -53,9 +54,9 @@ const ART = {
         "aria-hidden": "true",
       },
       h("path", { d: "M6 76L52 26l17 20 15-17 60 47z" }),
-      h("path", { d: "M52 26V6l19 7-19 7", stroke: "#5ef2c0" }),
+      h("path", { d: "M52 26V6l19 7-19 7", style: "stroke:var(--mint)" }),
       h("path", { d: "M41 38l8 6 6-5 7 6", "stroke-opacity": 0.55 }),
-      h("path", { d: "M14 76c22-3 20-14 33-19s8-12 4-20", "stroke-dasharray": "1 5", stroke: "#5ef2c0" }),
+      h("path", { d: "M14 76c22-3 20-14 33-19s8-12 4-20", "stroke-dasharray": "1 5", style: "stroke:var(--mint)" }),
     ),
 };
 

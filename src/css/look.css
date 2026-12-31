@@ -550,6 +550,20 @@ body[data-page="year"] #sky canvas.scene {
     min-width: 0;
   }
 }
+/* On a small phone the greeting reaches down to the snow, so a shade goes with the words */
+@media (max-width: 360px), (max-width: 820px) and (max-height: 740px) {
+  .t-top {
+    position: relative;
+  }
+  .t-top::before {
+    content: "";
+    position: absolute;
+    inset: -30px -14px -14px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(4, 10, 20, 0.55) 30%, rgba(4, 10, 20, 0.55) 78%, transparent);
+  }
+}
 /* a finger needs 44 px */
 @media (max-width: 820px) {
   .btn,

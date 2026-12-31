@@ -612,13 +612,13 @@ dialog.bare .sheet-in {
     font-size: 14.5px;
   }
   .wk-b .tick {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     margin: 0;
   }
   .wk-b .tick svg {
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
   }
   .cl {
     flex-wrap: wrap;
