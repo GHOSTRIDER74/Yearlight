@@ -143,6 +143,12 @@ const Desk =
                 text: "“2027 Planner” had been used more recently than Yearlight, so its planner was copied here. What was here before is kept beside the planner file.",
                 act: null,
               });
+            if (got.apart)
+              Store.addNotice({
+                id: "apart",
+                text: "“2027 Planner” holds newer entries than the ones copied here. This planner has been used too, so it stays as it is. For the other one, open 2027 Planner, press Export in its Settings, and import that file here.",
+                act: null,
+              });
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });
             if (!Store.frozen && laterThan(weigh(Store.raw(KEY)), there)) DESK.save(Store.raw(KEY));
             Store.sub(why => {

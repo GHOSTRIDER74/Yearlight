@@ -28,6 +28,14 @@
   ${orIf} $R2 == "$INSTDIR\2027 Planner.exe"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "2027 Planner" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hidden'
   ${endIf}
+  ; Only there when the old uninstaller could not finish. Left behind, the old program could still be started by hand.
+  Delete "$INSTDIR\2027 Planner.exe"
+  Delete "$INSTDIR\Uninstall 2027 Planner.exe"
+  ; The templates keep a copy of every installer, about 100 MB, for updates that download only a part. This app has none of those.
+  Delete "$LOCALAPPDATA\planner-2027-updater\installer.exe"
+  RMDir "$LOCALAPPDATA\planner-2027-updater"
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
 !macroend
 
 ; An entry of "Start with my computer", when it belongs to this installation and not to the portable version somewhere else

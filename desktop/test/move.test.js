@@ -1,6 +1,6 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), crypto = require("node:crypto"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const { moveData, moveBackups, moveLogin } = require("../lib/move.js");
+const { moveData, moveBackups, moveLogin, inUse, STILL_OPEN } = require("../lib/move.js");
 const { PlannerFile, Backups, writeNow } = require("../lib/files.js");
 
 const planner = (rev, name = "Asha", savedAt = rev * 1000) => JSON.stringify({ v: 2, rev, savedAt, profile: { name, created: "2026-12-30" }, settings: {}, days: {}, blocks: {} });
@@ -88,10 +88,74 @@ test("both have data and the new one is newer: it stays", t => {
   assert.deepEqual(r.data(), { did: "kept" }); assert.equal(nameIn(r.planner), "Mine"); assert.equal(fs.existsSync(path.join(r.to, "app-settings.json")), false);
 });
 
-test("both have data and the old one is newer: it comes across, and what was here is kept", t => {
-  const r = room(t); old(r, 50); write(r.planner, planner(400, "Mine", 10)); write(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log"), "more changes");
-  assert.deepEqual(r.data(), { did: "replaced" }); assert.equal(nameIn(r.planner), "Asha"); assert.equal(nameIn(path.join(r.to, "planner.before-move-111.json")), "Mine");
-  assert.deepEqual(fs.readdirSync(path.join(r.to, "Browser")), ["Local Storage before-move-111"]);   /* or the page would prefer it for its many changes */
+/* Each of these can have months of work in it, so neither may push the other one out of sight */
+test("both have been used and the old one is newer: this one stays, and it is said once", t => {
+  const r = room(t); old(r, 50); write(r.planner, planner(400, "Mine", 10)); const before = print(r.from);
+  assert.deepEqual(r.data(), { did: "apart" }); assert.equal(nameIn(r.planner), "Mine"); assert.deepEqual(r.data(), { did: "nothing" }); assert.deepEqual(print(r.from), before);
+});
+test("months of work here, then one tick in the old app: the work here stays in place", t => {
+  const r = room(t); old(r, 50); r.data(); write(r.planner, planner(900, "Months", 9e6)); write(path.join(r.from, "planner.json"), planner(51, "One tick", 9e7));
+  assert.equal(r.data().did, "apart"); assert.equal(nameIn(r.planner), "Months");
+});
+test("only looked at here, then the old app was used on: its newer work comes across, and what was here is kept", t => {
+  const r = room(t); old(r, 50); r.data(); write(r.planner, planner(52, "Looked", 6e4)); write(path.join(r.from, "planner.json"), planner(80, "Went on"));
+  assert.equal(r.data().did, "replaced"); assert.equal(nameIn(r.planner), "Went on"); assert.equal(nameIn(path.join(r.to, "planner.before-move-111.json")), "Looked");
+});
+test("a damaged planner here is left to its own copies, and the old one does not take its place", t => {
+  const r = room(t); old(r); write(r.planner, "{half"); assert.equal(r.data().did, "apart"); assert.equal(text(r.planner), "{half");
+});
+test("an empty planner here makes room, and the old app's copies to go back to come along", t => {
+  const r = room(t); old(r); write(r.planner, planner(1, "", 9e9)); write(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log"), "the empty one");
+  assert.equal(r.data().did, "replaced"); assert.equal(nameIn(path.join(r.to, "planner.before-move-111.json")), "");
+  assert.deepEqual(files(path.join(r.to, "Browser")).map(f => path.relative(path.join(r.to, "Browser"), f)), [path.join("Local Storage before-move-111", "leveldb", "1.log"), path.join("Local Storage", "leveldb", "000003.log")]);
+});
+
+test("a planner that only the browser part of the old app holds comes across, or is reported", t => {
+  const r = room(t), at = path.join("Browser", "Local Storage", "leveldb", "000003.log"); write(path.join(r.from, at), "all there is"); write(path.join(r.from, "app-settings.json"), "{}");
+  assert.throws(() => r.data({ io: { write: () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } } }), { code: "ENOSPC" }); assert.equal(fs.existsSync(path.join(r.to, "Browser", "Local Storage")), false);
+  assert.equal(r.data().did, "copied"); assert.equal(text(path.join(r.to, at)), "all there is"); assert.equal(r.data().did, "nothing");
+  write(path.join(r.to, at), "later work"); assert.equal(r.data().did, "nothing"); assert.equal(text(path.join(r.to, at)), "later work");
+});
+
+test("while the old app is open nothing is copied, and when it was opened meanwhile the copy does not count", t => {
+  const r = room(t); old(r); assert.throws(() => r.data({ open: dir => dir === r.from }), { code: STILL_OPEN }); assert.equal(fs.existsSync(r.to), false);
+  let asked = 0; assert.throws(() => r.data({ open: () => ++asked > 1 }), { code: STILL_OPEN }); assert.equal(fs.existsSync(r.planner), false); assert.equal(r.data().did, "copied");
+  assert.equal(r.data({ open: () => assert.fail("nothing to copy, so nobody has to close anything") }).did, "nothing");
+});
+test("Windows: an app is open while its lock file cannot be written", { skip: process.platform !== "win32" && "only there" }, t => {
+  const r = room(t), lock = path.join(r.from, "lockfile"); assert.equal(inUse(r.from), false); write(lock, ""); assert.equal(inUse(r.from), false);   /* left by a power cut */
+  const fd = fs.openSync(lock, fs.constants.O_RDWR | 0x10000000); try { assert.equal(inUse(r.from), true); } finally { fs.closeSync(fd); }
+});
+test("Linux: an app is open while the program named in its lock runs", { skip: process.platform === "win32" && "only there" }, t => {
+  const r = room(t), lock = path.join(r.from, "SingletonLock"), set = to => { fs.mkdirSync(r.from, { recursive: true }); fs.rmSync(lock, { force: true }); fs.symlinkSync(to, lock); };
+  assert.equal(inUse(r.from), false); set(`${os.hostname()}-4194999`); assert.equal(inUse(r.from), false); set(`${os.hostname()}-${process.pid}`); assert.equal(inUse(r.from), false);
+  assert.equal(inUse(r.from, "linux", () => "/opt/2027 Planner/planner-2027\0--hidden\0"), true); set("another-computer-1"); assert.equal(inUse(r.from, "linux", () => "planner-2027"), false);
+});
+
+test("an old folder that cannot be read is trouble, not a missing planner", t => {
+  const r = room(t); old(r); const real = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (f, ...a) => { if (String(f).startsWith(r.from)) throw Object.assign(new Error("no entry"), { code: "EACCES" }); return real(f, ...a); });
+  assert.throws(() => r.data(), { code: "EACCES" }); assert.equal(fs.existsSync(r.planner), false); t.mock.restoreAll(); assert.equal(r.data().did, "copied");
+});
+
+/* Every single step is made to fail once, as a full disk or a pulled plug would. The next start must end with the whole planner. */
+for (const [call, code] of [["writeFileSync", "ENOSPC"], ["renameSync", "EIO"], ["readFileSync", "EIO"], ["openSync", "EIO"], ["mkdirSync", "ENOSPC"]]) test(`a ${call} that fails at any point is made good by the next start`, async t => {
+  t.mock.method(fs, "fsyncSync", () => {});                    /* a hundred rounds would wait for the disk otherwise */
+  for (let n = 0, failed = 0; n < 200; n++) {
+    const r = room(t); old(r); if (n % 2) write(r.planner, planner(1, "")); const before = print(r.from).concat(print(r.docsFrom)), real = fs[call]; let left = n, hit = false;
+    const broken = t.mock.method(fs, call, (...a) => { if (left-- === 0) { hit = true; throw Object.assign(new Error("made up"), { code }); } return real(...a); });
+    try { r.data(); } catch { failed++; } await r.backups(); broken.mock.restore();
+    if (!hit) { assert.ok(failed > 0); return; }
+    r.data(); await r.backups();
+    assert.equal(text(r.planner), planner(50), `step ${n}`); assert.equal(nameIn(path.join(r.to, "planner.previous.json")), "Earlier"); assert.equal(fs.readdirSync(r.docsTo).length, 4, `step ${n}`);
+    assert.deepEqual(print(r.from).concat(print(r.docsFrom)), before); assert.deepEqual(files(r.dir).filter(f => /\.(?:moving|tmp)$/.test(f)), [], `step ${n}`);
+  }
+  assert.fail("it never got through");
+});
+
+test("backups in Documents are found again even when the old data folder is gone", async t => {
+  const r = room(t); write(path.join(r.docsFrom, "planner-2027-backup-2026-12-30.json"), copy(30)); assert.equal(r.data().did, "nothing"); await r.backups();
+  const b = new Backups(r.docsTo, path.join(r.to, "Backups")); assert.equal(JSON.parse(b.read(b.list()[0].name)).rev, 30);
 });
 
 test("an empty new planner never hides a full old one, however new it is", t => {
@@ -136,7 +200,7 @@ function registry(run, approved) {
   const said = [];
   return { said, run: async (what, key, _v, name) => { const store = key.endsWith(APPROVED) ? approved : key.endsWith(RUN) ? run : {}; if (!(name in store)) return null; if (what === "delete") { said.push(`${key.endsWith(APPROVED) ? "approved" : "run"} ${name}`); delete store[name]; return "ok"; } return `\r\n${key}\r\n    ${name}    ${key.endsWith(APPROVED) ? "REG_BINARY" : "REG_SZ"}    ${store[name]}\r\n`; } };
 }
-const login = (t, reg, turnOn, name = "2027 Planner") => moveLogin({ windows: true, name, run: reg.run, turnOn });
+const login = (t, reg, turnOn, name = "2027 Planner") => moveLogin({ windows: true, name, now: "Yearlight", run: reg.run, turnOn });
 
 test("Windows: an entry that was on moves to the new name, and the old one goes", async t => {
   const run = { "2027 Planner": "\"C:\\x\\2027 Planner.exe\" --hidden", Other: "x" }, reg = registry(run, {}); let on = 0;
@@ -151,10 +215,14 @@ test("Windows: no old entry means nothing to do, and a new one that fails keeps 
   assert.equal(await login(t, registry({}, {}), () => assert.fail("nothing was on")), true);
   const run = { "2027 Planner": "x" }; assert.equal(await login(t, registry(run, {}), () => false), false); assert.ok(run["2027 Planner"]);
 });
+test("Windows: a new entry that was switched off is not switched on again by an old one", async t => {
+  const run = { "2027 Planner": "x", Yearlight: "y" }; assert.equal(await login(t, registry(run, { Yearlight: "0300000012345678" }), () => assert.fail("it was switched off")), true); assert.deepEqual(Object.keys(run), ["Yearlight"]);
+});
 test("Linux: the old autostart file is replaced, unless it was off or belongs to something else", async t => {
   const r = room(t), file = path.join(r.dir, "planner-2027.desktop"), go = turnOn => moveLogin({ windows: false, dir: r.dir, turnOn }); let on = 0; const yes = () => { on++; return true; };
   assert.equal(await go(yes), true); assert.equal(on, 0);
   write(file, "[Desktop Entry]\nName=2027 Planner\nX-GNOME-Autostart-enabled=true\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false);
   write(file, "[Desktop Entry]\nName=2027 Planner\nHidden=true\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false);
+  const mine = path.join(r.dir, "yearlight.desktop"); write(mine, "Hidden=true\n"); write(file, "[Desktop Entry]\nName=2027 Planner\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false); fs.rmSync(mine);
   write(file, "[Desktop Entry]\nName=Something else\n"); assert.equal(await go(yes), true); assert.equal(fs.existsSync(file), true);
 });
