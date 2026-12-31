@@ -244,6 +244,78 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     draw();
   });
 
+  group("Quick log, the ways people write it", () => {
+    at("2026-12-30", "18:00");
+    reset();
+    act("m", t => t.set("customDays", "bike", { id: "bike", name: "Cycling", type: "distance", km: 20, min: 48, items: [], order: 1 }));
+    const read = text => {
+      const r = quickLog(text, []);
+      return !r.ok ? `no: ${r.hint}` : r.sets ? r.sets.map(x => `${U.num(x.w)}x${x.r}`).join(" ") : `${U.trim(r.km, 3)} km ${r.sec} s`;
+    };
+    for (const [text, want] of [
+      ["squat 4x5 80", "80x5 80x5 80x5 80x5"],
+      ["bench 3x8 60", "60x8 60x8 60x8"],
+      ["curl 3x12 10kg", "10x12 10x12 10x12"],
+      ["squat 4x5 82,5", "82.5x5 82.5x5 82.5x5 82.5x5"],
+      ["curl 3x12 10", "no: Which one is the weight? Write it like curl 10 x 12 x 3"],
+      ["bench 80x5 5", "80x5 80x5"],
+      ["squat 80 5x4", "no: Write weight, reps, sets, like squat 80 x 5 x 4"],
+      ["squat 4x5 80 80", "no: One of the reps looks like a weight. Write it like squat 80 x 5 x 3"],
+      ["squat 82,5 x 5", "82.5x5"],
+      ["squat 82,5 5,5,4", "82.5x5 82.5x5 82.5x4"],
+      ["squat 100 5,5,4", "100x5 100x5 100x4"],
+      ["squat 100 5,5", "100x5 100x5"],
+      ["squat 4x5@82,5", "82.5x5 82.5x5 82.5x5 82.5x5"],
+      ["pull ups 12,10", "0x12 0x10"],
+      ["pull ups 3x8", "0x8 0x8 0x8"],
+      ["pull ups 3x8 +10", "10x8 10x8 10x8"],
+      ["pull ups +7,5 x 5", "7.5x5"],
+      ["run 5,2 km 27:30", "5.2 km 1650 s"],
+      ["run 42,195 km 3:45:00", "42.195 km 13500 s"],
+      ["run 5k, 27:30", "5 km 1650 s"],
+      ["run 5,27:30", "5 km 1650 s"],
+      ["run 400m 1:20", "0.4 km 80 s"],
+      ["run 1500 metres 6:00", "1.5 km 360 s"],
+      ["run 400m 80 sec", "0.4 km 80 s"],
+      ["run 5k 25m", "5 km 1500 s"],
+      ["run 5k 25 min 30 s", "5 km 1530 s"],
+      ["run 5k 5:00/km", "5 km 1500 s"],
+      ["run 5k at 5:00", "5 km 1500 s"],
+      ["run 5k 5 min per km", "5 km 1500 s"],
+      ["run 5k 8:00 /mi", "5 km 1491 s"],
+      ["run 5k at 24:39", "5 km 1479 s"],
+      ["run 25 min 5k", "5 km 1500 s"],
+      ["run 27:30 5k", "5 km 1650 s"],
+      ["run 5k in 1h 02", "5 km 3720 s"],
+      ["run 21k 1:45", "21 km 6300 s"],
+      ["run 5k 5:00", "no: 5 km in 5:00 is faster than anyone runs. If that is your pace, write run 5k 5:00 /km"],
+      ["run 400 1:20", "no: 400 km in 1:20:00 is faster than anyone runs. Check the distance and the time."],
+      ["run 5m 45:00", "no: 5 m is very short. For miles write mi, like run 3 mi 24:39"],
+      ["run 30 min", "no: Add the distance, like run 5k 30 min"],
+      ["run 27:30", "no: Add the distance, like run 5k 27:30"],
+      ["run 400m", "no: Add the time, like run 400m 2:00"],
+      ["run 30 min 10 km/h", "no: Write the distance and the time, like run 5k 24:39"],
+      ["run", "no: Add the distance and time, like run 5k 24:39"],
+      ["cycling 20,5 km 48:00", "20.5 km 2880 s"],
+      ["cycling 20 1:10", "20 km 4200 s"],
+    ])
+      T(text, () => read(text), want);
+    T(
+      "What a hint suggests can be typed as it stands",
+      ["curl 3x12 10", "squat 80 5x4", "squat 4x5 80 80", "run 5k 5:00", "run 30 min", "run 400m", "pull ups 3x8 5"].map(text => {
+        const say = quickLog(text, []).hint;
+        return quickLog(/(?:like|write) ((?:curl|squat|run|pull ups).*)$/.exec(say)[1], []).ok;
+      }),
+      Array(7).fill(true),
+    );
+    act("mi", t => t.set("settings", "distance", "mi"));
+    T(
+      "With miles in Settings a bare number and a bare pace are miles",
+      ["run 3 24:39", "run 3 at 8:00", "run 5k 24:39"].map(read),
+      ["4.828 km 1479 s", "4.828 km 1440 s", "5 km 1479 s"],
+    );
+  });
+
   group("Your own workout days", () => {
     const wed = "2026-12-30",
       fri = "2027-01-01",
