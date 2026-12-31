@@ -12888,7 +12888,8 @@ const Scene = (() => {
       sAlt = q.alt,
       sunY = hor - F * Math.tan((min(sAlt, 60) * PI) / 180) * 0.92 - 4,
       sunup = ss(-1.5, 1.5, sAlt),
-      disc = sAlt > -1 && sAlt < 16;
+      disc = sAlt > -1 && sAlt < 16,
+      SUN = [4, 1.25, 0.5]; /* a low sun is golden. White looks like a moon behind the veil of the other pages */
     const night = ss(-4, -14, sAlt),
       moonX = w * (m ? 0.74 : 0.655),
       moonY = h * (m ? 0.3 : 0.235),
@@ -12972,12 +12973,14 @@ const Scene = (() => {
           lit =
             cl(0.05 + 0.9 * exp(-d2 * 7) * mix(0.55, 1, sunup) + 0.22 * side + (1 - k0) * 0.22) *
             mix(0.42, 1, exp(-e * 1.5));
-        let dsk = 0;
+        let dsk = 0,
+          round = 0;
         if (disc) {
           const dd = sqrt(ax * ax + ay * ay) * F,
             R = min(h * 0.0165, F * 0.0157);
-          dsk = ss(R + 1.2, R - 0.6, dd) * 5 + exp(-dd / (R * 1.9)) * 0.9;
-          dsk *= sunup * (1 - k0 * 0.7);
+          const seen = sunup * (1 - k0 * 0.7);
+          round = ss(R + 1.2, R - 0.6, dd) * seen;
+          dsk = exp(-dd / (R * 1.9)) * 0.9 * seen;
         }
         for (let k = 0; k < 3; k++) {
           const ho = mix(FA[k], NE[k], side);
@@ -12986,7 +12989,7 @@ const Scene = (() => {
           v += GL[k] * gl;
           const cv = mix(DK[k], LI[k], lit) + GL[k] * gl * 0.5;
           v = mix(v, cv, thin * 0.78);
-          B[i + k] = v + GL[k] * dsk + dsk * 0.12 * (k === 2 ? 0.7 : 1);
+          B[i + k] = mix(v + GL[k] * dsk + dsk * 0.12 * (k === 2 ? 0.7 : 1), SUN[k], round);
         }
       }
       if (!(y & 31)) yield 0;
