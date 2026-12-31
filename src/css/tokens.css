@@ -21,7 +21,7 @@
   --sun: #ffe3b8; /* first light: the one thing to press, and how far along something is */
   --sun-2: #fcc88c;
   --on-sun: #2a1703;
-  --dawn: #ffc27a; /* the sun itself, on the dial of a focus session */
+  --dawn: #ffc27a; /* the sun itself, on the dial of a focus session. Words in this colour use --late. */
 
   --glass-a: rgba(18, 34, 52, 0.6);
   --glass-b: rgba(7, 14, 24, 0.76);

@@ -86,7 +86,10 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       YEARS.filter(y => {
         const a = D.week(`${y}-12-31`),
           b = D.week(`${y + 1}-01-01`);
-        return a.some((k, i) => k !== D.add(a[0], i)) || (D.dow(`${y + 1}-01-01`) === 1 ? D.add(a[0], 7) !== b[0] : a.join() !== b.join());
+        return (
+          a.some((k, i) => k !== D.add(a[0], i)) ||
+          (D.dow(`${y + 1}-01-01`) === 1 ? D.add(a[0], 7) !== b[0] : a.join() !== b.join())
+        );
       }),
       [],
     );
@@ -267,12 +270,16 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }),
       pressed = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
       answer = top().el.querySelector("[data-focus]");
-    T("An Enter key still held down does not answer it, a new press does", [answer.dispatchEvent(held), answer.dispatchEvent(pressed)], [false, true]);
+    T(
+      "An Enter key still held down does not answer it, a new press does",
+      [answer.dispatchEvent(held), answer.dispatchEvent(pressed)],
+      [false, true],
+    );
     press(top().el, "Next year, 2028");
     T(
       "Next year: the goal moves there and the page follows",
       [goalYear(goalList().find(g => g.id !== "old")), Sheets.length, head()],
-      [2028, 0, "What you want from 2028"],
+      [2028, 0, "Your goals for 2028"],
     );
     Store.undo();
     T("One undo takes back the goal and the answer together", Object.keys(S().goals), ["old"]);
@@ -305,27 +312,41 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       goalInfo("a").pace,
       "2026 ended with 7 of 100 done.",
     );
-    T("Goals opens on this year", open("goals"), "What you want from 2027");
+    T("Goals opens on this year", open("goals"), "Your goals for 2027");
     const arrow = name => document.querySelector(`#main [aria-label="${name}"]`);
     arrow("Goals of 2026").click();
     T(
       "The year before can still be read, without a box to add to it",
       [head(), document.querySelectorAll("#main .goal").length, !!document.querySelector('[aria-label="Add a goal"]')],
-      ["What you wanted from 2026", 1, false],
+      ["Your goals for 2026", 1, false],
     );
     T("There is nothing before the first year", arrow("Goals of 2025").disabled, true);
-    act("tick", t => t.set("blocks", "w", { id: "w", title: "Walk", day: "2025-03-03", start: 540, end: 570, done: true }));
+    act("tick", t =>
+      t.set("blocks", "w", { id: "w", title: "Walk", day: "2025-03-03", start: 540, end: 570, done: true }),
+    );
     head();
     T("Unless a year before it holds a plan that was ticked off", arrow("Goals of 2025").disabled, false);
     fresh();
     ui.goalYear = 2026;
     ui.page = "today";
-    Cmd.find("goal wash the car").find(x => x.id === "goal").run();
-    T("From another page a goal is for this year, whatever Goals was left on", goalList().filter(g => g.name === "Wash the car").map(goalYear), [2027]);
+    Cmd.find("goal wash the car")
+      .find(x => x.id === "goal")
+      .run();
+    T(
+      "From another page a goal is for this year, whatever Goals was left on",
+      goalList()
+        .filter(g => g.name === "Wash the car")
+        .map(goalYear),
+      [2027],
+    );
     ui.page = "goals";
     ui.goalYear = 2028;
     const quick = Cmd.run("goal plant a tree", "goal");
-    T("Quick add too, with the planner left on another year", [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say], [2027, "Added Plant a tree"]);
+    T(
+      "Quick add too, with the planner left on another year",
+      [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say],
+      [2027, "Added Plant a tree"],
+    );
     goalDraft = "a long goal I am still writing";
     Cmd.run("goal call Sam", "goal");
     T("and what was being written on the page stays", goalDraft, "a long goal I am still writing");
@@ -334,12 +355,12 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     fresh();
     at("2026-12-30");
     reset({ goals: goals(goal("b", 2027)) });
-    T("Goals already waiting for next year are shown, not an empty page", open("goals"), "What you want from 2027");
+    T("Goals already waiting for next year are shown, not an empty page", open("goals"), "Your goals for 2027");
     fresh();
     at("2028-05-01");
     reset();
     fresh();
-    T("Only the real year is named", [open("goals"), open("year")], ["What you want from 2028", "Your 2028"]);
+    T("Only the real year is named", [open("goals"), open("year")], ["Your goals for 2028", "Your 2028"]);
     T(
       "No heading says 2027 in 2028",
       PAGES.map(p => open(p[0])).filter(x => x.includes("2027")),
@@ -410,7 +431,15 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     act("d", t => t.del("goals", goalNext("steps").id));
     carryGoals(["steps"], 2028);
     T("A month already gone is left open", now("steps").month, null);
-    const names = ["Read 24 books in 2027", "Run a marathon in 2027", "Swim during 2027.", "Read the books published in 2027", "File the taxes for 2027", "Beat my time in 2025", "Flat 2027"];
+    const names = [
+      "Read 24 books in 2027",
+      "Run a marathon in 2027",
+      "Swim during 2027.",
+      "Read the books published in 2027",
+      "File the taxes for 2027",
+      "Beat my time in 2025",
+      "Flat 2027",
+    ];
     reset({ goals: goals(...names.map(n => goal(n, 2027))) });
     carryGoals(names, 2028);
     T(
@@ -418,7 +447,11 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       names.map(n => now(n).name),
       ["Read 24 books in 2028", "Run a marathon in 2028", "Swim during 2028.", ...names.slice(3)],
     );
-    T("The old goals keep their names", names.map(n => S().goals[n].name), names);
+    T(
+      "The old goals keep their names",
+      names.map(n => S().goals[n].name),
+      names,
+    );
   });
 
   group("The first open of a new year", async () => {
@@ -487,14 +520,20 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     close();
     start("2028-01-02", "09:00");
     /* The other window closed it, but the browser has not passed that on yet */
-    NewYear.check({ request: async (name, ...o) => o.length > 1 ? o[1](null) : new Promise(done => setTimeout(done, 80)).then(o[0]) });
+    NewYear.check({
+      request: async (name, ...o) => (o.length > 1 ? o[1](null) : new Promise(done => setTimeout(done, 80)).then(o[0])),
+    });
     await new Promise(done => setTimeout(done, 130));
     act("s", t => t.set("years", "2027", "asked", true), { undo: false });
     await new Promise(done => setTimeout(done, 1300));
     T("A window that waited gives the news a moment to arrive", Sheets.length, 0);
     close();
     start("2028-01-02", "09:00");
-    NewYear.check({ request: async () => { throw new Error("SecurityError"); } });
+    NewYear.check({
+      request: async () => {
+        throw new Error("SecurityError");
+      },
+    });
     await new Promise(done => setTimeout(done));
     T("Without turns in this browser it is shown as well", Sheets.length, 1);
     close();
@@ -579,7 +618,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
   group("The sample planner follows the year", () => {
     const at1740 = y => at(`${y}-06-16`, "17:40");
     T(
-      "It starts on the Monday of the week with January 1 and opens on a push day, half done",
+      "It starts on the Monday of the week with January 1 and opens on a leg day, just begun",
       YEARS.filter(y => {
         at1740(y);
         const st = demoState(),
@@ -589,7 +628,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
         return !(
           mine.length === D.diff(first, `${y}-06-16`) + 1 &&
           mine.sort()[0] === first &&
-          w.split === "push" &&
+          w.split === "legs" &&
           sum(w.items, x => x.sets.filter(s => s.done).length) === 2
         );
       }),

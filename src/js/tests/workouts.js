@@ -82,7 +82,7 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     T(
       "The other weekdays keep what they had",
       [1, 2, 3, 4, 6, 7].map(i => weekMap()[i]),
-      ["legs", "run", "push", "rest", "rest", "run"],
+      ["pull", "run", "legs", "rest", "run", "rest"],
     );
     at(fri, "18:00");
     tickOne(fri);
@@ -220,7 +220,10 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         blocks: {},
         days: { "2026-12-29": { workout: { split: "run", items: [], runs: [{ km: 5, sec: 1479, at: 1 }] } } },
         plans: { push: { items: [E("bench", 5, 5)] } },
-        weekPlans: [{ from: "2026-12-28", map: { ...STARTER } }],
+        /* the week version 1.0.0 offered */
+        weekPlans: [
+          { from: "2026-12-28", map: { 1: "legs", 2: "run", 3: "push", 4: "rest", 5: "pull", 6: "rest", 7: "run" } },
+        ],
       },
       old = mem();
     old.setItem("k", JSON.stringify(one));

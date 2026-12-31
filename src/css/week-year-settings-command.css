@@ -51,7 +51,7 @@
   color: var(--hi);
 }
 .wk.now .wk-h i {
-  color: var(--dawn);
+  color: var(--late);
 }
 .wk-w {
   display: flex;

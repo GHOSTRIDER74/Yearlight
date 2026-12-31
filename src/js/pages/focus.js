@@ -163,7 +163,10 @@ const SunPath = {
   gone: x => (SunPath.len * (1 - clamp(x, 0, 1))).toFixed(2),
 };
 const sunPath = (x, inner, o = {}) => {
-  const at = deg => [50 + SunPath.R * Math.cos((deg * Math.PI) / 180), 50 + SunPath.R * Math.sin((deg * Math.PI) / 180)],
+  const at = deg => [
+      50 + SunPath.R * Math.cos((deg * Math.PI) / 180),
+      50 + SunPath.R * Math.sin((deg * Math.PI) / 180),
+    ],
     [ax, ay] = at(SunPath.FROM),
     [bx, by] = at(SunPath.FROM + SunPath.SWEEP),
     d = `M${ax.toFixed(2)} ${ay.toFixed(2)}A${SunPath.R} ${SunPath.R} 0 1 1 ${bx.toFixed(2)} ${by.toFixed(2)}`;
@@ -191,6 +194,7 @@ const sunPath = (x, inner, o = {}) => {
       ),
     ),
     inner,
+    o.below && h("span", { class: "below muted num" }, o.below),
   );
 };
 
@@ -470,9 +474,12 @@ function focusDial() {
         { class: "in" },
         h("span", { class: "what clip" }, rest ? "Break" : f ? f.label || "Focus" : b ? b.title : "Focus"),
         h("span", { class: "time num", role: "timer", "data-focus-left": f ? true : null }, D.mmss(Math.ceil(left))),
-        h("span", { class: "muted num" }, ends ? `until ${D.time(ends.min)}` : f ? "Paused" : "Ready when you are"),
       ),
-      { live: !!f, big: true },
+      {
+        live: !!f,
+        big: true,
+        below: ends ? `until ${D.time(ends.min)}` : f ? "Paused" : "Ready when you are",
+      },
     ),
     h(
       "div",

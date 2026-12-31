@@ -381,7 +381,7 @@
   background: linear-gradient(180deg, rgb(var(--w) / 0.16), rgb(var(--w) / 0.05));
 }
 .strip .d[aria-current] small {
-  color: var(--dawn);
+  color: var(--late);
   font-weight: 600;
 }
 .strip .d.sel:not([aria-current]) {

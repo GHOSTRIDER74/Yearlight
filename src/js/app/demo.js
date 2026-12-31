@@ -26,7 +26,7 @@ function demoState() {
     turn = D.dow(`${y}-06-16`) - 3,
     onDow = w => ((w - 1 + turn + 7) % 7) + 1,
     week = Object.fromEntries(Object.entries(STARTER).map(([w, x]) => [onDow(+w), x])),
-    yogaDay = onDow(6),
+    yogaDay = onDow(7),
     /* Nothing of today may have happened later than the clock says. In the afternoon that leaves out nothing. */
     past = min => min <= Clock.min();
   let id = 0;
@@ -310,7 +310,12 @@ function demoState() {
     from: "hut0",
   });
   goal("run", "Run 600 km", 2, {
-    steps: steps(["*Run 5 km without stopping", "*Run before work once a week", "Run 15 km", "Run along the whole river"]),
+    steps: steps([
+      "*Run 5 km without stopping",
+      "*Run before work once a week",
+      "Run 15 km",
+      "Run along the whole river",
+    ]),
     target: 600,
     count: "distance",
     month: 10,
@@ -341,9 +346,9 @@ function demoState() {
     ["Deep work", 1, 600, 720],
     ["Design review", 1, 840, 900],
     ["Dinner with Sam", 1, 1200, 1290],
-    ["Pull day", 2, 420, 480],
+    ["Push day", 2, 420, 480],
     ["Plan next week", 2, 960, 990],
-    ["Long run", 4, 480, 555],
+    ["Long run", 3, 480, 555],
     ["Call Dad", 4, 1020, 1035],
   ].forEach(([title, n, a, b]) => {
     const x = nid("b");

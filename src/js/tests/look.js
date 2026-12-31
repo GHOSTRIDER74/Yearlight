@@ -33,6 +33,28 @@ Tests.add(({ T, group, at, reset }) => {
       "all fine",
     );
   });
+  group("The sun of a focus session", () => {
+    at("2027-01-05", "10:00");
+    reset();
+    go("focus");
+    draw();
+    const sun = () => document.querySelector(".dial [transform]").getAttribute("transform"),
+      drawn = () => +document.querySelector(".dial .past").getAttribute("stroke-dashoffset") / SunPath.len;
+    T("Before the start it lies on the horizon", [sun(), drawn().toFixed(2)], ["rotate(150.00 50 50)", "1.00"]);
+    Focus.start(50);
+    draw();
+    at("2027-01-05", "10:25");
+    Focus.beat();
+    const beat = [sun(), drawn().toFixed(2)];
+    draw();
+    T(
+      "Half way it stands highest, drawn by the clock and drawn anew",
+      [beat, sun()],
+      [["rotate(270.00 50 50)", "0.50"], "rotate(270.00 50 50)"],
+    );
+    Focus.end(false);
+    go("today");
+  });
   group("Light and dark", () => {
     at("2027-01-05", "10:00");
     reset();
@@ -73,7 +95,11 @@ Tests.add(({ T, group, at, reset }) => {
         page = document.querySelector(".page").getBoundingClientRect();
       return page.top - note.bottom;
     };
-    T("Every page starts below the note about sample data", PAGES.filter(p => Pages[p[0]] && gap(p[0]) < 0).map(p => p[0]), []);
+    T(
+      "Every page starts below the note about sample data",
+      PAGES.filter(p => Pages[p[0]] && gap(p[0]) < 0).map(p => p[0]),
+      [],
+    );
   });
   group("Now and next", () => {
     const words = () => {

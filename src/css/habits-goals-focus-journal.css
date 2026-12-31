@@ -409,6 +409,15 @@
   max-width: 76%;
   min-width: 0;
 }
+/* on the horizon and above it the time, below it what comes next */
+.dial .below {
+  position: absolute;
+  top: 80%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 16px;
+}
 .dial .what {
   font-size: 17px;
   font-weight: 500;

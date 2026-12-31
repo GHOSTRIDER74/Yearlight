@@ -23,7 +23,7 @@
   --sun: #17404f;
   --sun-2: #0f2c3a;
   --on-sun: #ffffff;
-  --dawn: #b05f0a;
+  --dawn: #cc6a0a;
   --rim: 14 60 72;
   --deep: 255 255 255;
   --glass-a: rgba(243, 249, 251, 0.9);
@@ -101,7 +101,7 @@
   --sun: #17404f;
   --sun-2: #0f2c3a;
   --on-sun: #ffffff;
-  --dawn: #b05f0a;
+  --dawn: #cc6a0a;
   --deep: 255 255 255;
   color: var(--ink);
 }
