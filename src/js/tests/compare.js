@@ -763,6 +763,14 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
       ["0.62", "0.62"],
     );
     T(
+      "A sun behind the mountains leaves its glow and no disc on them",
+      behind(1440, 900, 0.517, (g, at, tall) => {
+        const red = y => g.getImageData(600, Math.round((0.62 - (0.15 - y) * tall) * 600), 1, 1).data[0];
+        return red(0) - red(0.035) < 12 && red(0) - red(0.2) > 20;
+      }),
+      true,
+    );
+    T(
       "The sun in the water is warm, and no lump with an edge, also when it has hardly any fire yet",
       [1, 0.03].map(k => behind(1440, 900, 0.517, (g, at, tall) => {
         const px = y => [...g.getImageData(600, Math.round(y * 600), 1, 1).data],

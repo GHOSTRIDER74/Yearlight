@@ -283,15 +283,18 @@ const LightYear = (() => {
     if (!rows()) backdrop(g, W, H, line);
     days = paintYear(g, W, H, year, { rows: rows(), at, month: ui.month, face: fontFace(), left: 34, line, head: 58 });
   };
-  /* The colour of the darkened water on both sides of the mirrored sun */
   let dip = null;
-  const waterBeside = (c, x, y) => {
+  /* one point of the scene, off to a side by a part of its height */
+  const dot = (c, x, y, off = 0) => {
     dip = dip || document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    const off = c.height * 0.055,
-      yy = Math.min(c.height - 1, y * c.height);
-    [-off, off].forEach((d, i) => dip.drawImage(c, x * c.width + d, yy, 1, 1, i, 0, 1, 1));
-    const p = dip.getImageData(0, 0, 2, 1).data;
-    return [4, 9, 18].map((v, i) => Math.round(v * 0.62 + ((p[i] + p[i + 4]) / 2) * 0.38)).join();
+    dip.drawImage(c, x * c.width + off * c.height, Math.min(c.height - 1, y * c.height), 1, 1, 0, 0, 1, 1);
+    return dip.getImageData(0, 0, 1, 1).data;
+  };
+  /* the colour of the darkened water on both sides of the mirrored sun */
+  const waterBeside = (c, x, y) => {
+    const a = dot(c, x, y, -0.055),
+      b = dot(c, x, y, 0.055);
+    return [4, 9, 18].map((v, i) => Math.round(v * 0.62 + ((a[i] + b[i]) / 2) * 0.38)).join();
   };
   function backdrop(g, W, H, line) {
     /* the scene outside, brought down in light, its shore on the line */
@@ -311,8 +314,11 @@ const LightYear = (() => {
         Y = H * line - hy + su.y * c.height * s,
         R = c.height * s * 0.26,
         f = g.createRadialGradient(X, Y, 0, X, Y, R);
-      f.addColorStop(0, "rgba(255,176,96,.62)");
-      f.addColorStop(0.07, "rgba(255,164,88,.5)");
+      if (Math.min(...dot(c, su.x, su.y).slice(0, 2)) > 200) {
+        /* not behind a mountain */
+        f.addColorStop(0, "rgba(255,176,96,.62)");
+        f.addColorStop(0.07, "rgba(255,164,88,.5)");
+      }
       f.addColorStop(0.12, "rgba(255,150,80,.24)");
       f.addColorStop(1, "rgba(255,140,70,0)");
       g.globalCompositeOperation = "lighter";
