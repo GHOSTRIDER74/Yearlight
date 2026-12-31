@@ -20,7 +20,8 @@ test("a save reaches the file, and no temporary file is left behind", async t =>
   const dir = room(t), f = store(dir);
   assert.equal(f.read(), null);
   for (let i = 1; i <= 20; i++) f.save(planner(i));
-  await wait(700);
+  const saved = () => { try { return look(read(f.file)).rev === 20 && fs.readdirSync(f.dir).length === 1; } catch { return false; } };
+  for (let i = 0; i < 200 && !saved(); i++) await wait(50);    /* usually half a second, more on a busy disk */
   assert.equal(look(read(f.file)).rev, 20);
   assert.deepEqual(fs.readdirSync(f.dir), ["planner.json"]);
 });
