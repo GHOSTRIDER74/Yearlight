@@ -140,7 +140,8 @@ function swapState(next, label, done) {
   });
   return ok;
 }
-function importSheet(got, name) {
+/* done: called once it has been brought in */
+function importSheet(got, name, done = () => {}) {
   const fresh = !S().profile.created; /* nothing here yet: only the app offers this, on its first start */
   const s = sheet(fresh ? "Bring this in?" : "Import this file?", me =>
     h(
@@ -200,6 +201,7 @@ function importSheet(got, name) {
                 "Before import",
                 `${fresh ? "Welcome back. Brought in" : "Imported"} ${countText(got.about)}`,
               );
+              done();
               if (fresh) route(true);
             },
           },

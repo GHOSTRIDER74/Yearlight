@@ -91,6 +91,27 @@ const laterThan = (a, b) => !!a && (!b || a.rev > b.rev || (a.rev === b.rev && a
 /* True when the app has already said it with a notification, because its window was not in front */
 const away = () => !!Desk && Desk.settings.notify.on && Desk.settings.notify.can && !document.hasFocus();
 
+/* Both apps have been used. The installer removes the old one, so its planner is offered from its folder.
+   read() gives { name, text } or null. The file is named too, because this is said only once. */
+function apartNotice(file, read) {
+  NOTICE.other = [
+    "Look at the other one",
+    async n => {
+      const f = await read(),
+        x = f && Store.readImport(f.text);
+      if (!x || x.error) toast(x ? x.error : "That planner could not be read. Nothing was changed.");
+      else importSheet(x, f.name, () => Store.dropNotice(n.id));
+    },
+  ];
+  return {
+    id: "apart",
+    text:
+      "“2027 Planner” holds newer entries than the ones copied here. This planner has been used too, so it stays as it is." +
+      (file ? ` To see the other one later, press Import in Settings and choose this file: ${file}` : ""),
+    act: "other",
+  };
+}
+
 const Desk =
   DESK && MODE === "real"
     ? (() => {
@@ -143,6 +164,8 @@ const Desk =
                 text: "“2027 Planner” had been used more recently than Yearlight, so its planner was copied here. What was here before is kept beside the planner file.",
                 act: null,
               });
+            if (got.apart)
+              Store.addNotice(apartNotice(got.other, DESK.other));
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });
             if (!Store.frozen && laterThan(weigh(Store.raw(KEY)), there)) DESK.save(Store.raw(KEY));
             Store.sub(why => {

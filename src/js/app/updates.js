@@ -144,6 +144,18 @@ const Updates = (() => {
         later(() => toast(`Yearlight ${say1} is out`, { ms: 12000, action: ["Show it", () => go("settings")] }));
     }
     render();
+    keepFocus();
+  }
+  /* The button that was pressed may be gone after the change. Then the main button of the card has the focus, not the top of the page. */
+  function keepFocus() {
+    const at = document.activeElement,
+      box = at && at.closest('[aria-label="Version and updates"]');
+    if (!box) return;
+    queueMicrotask(() => {
+      if (document.activeElement === at && at.isConnected && !at.disabled) return;
+      const b = box.isConnected && box.querySelector("button:not(:disabled)");
+      if (b) b.focus({ preventScroll: true });
+    });
   }
 
   /* ---- settings ---- */
@@ -168,15 +180,21 @@ const Updates = (() => {
           { class: "muted small", key: "how", style: "text-wrap:pretty" },
           v.how === "install"
             ? "One click downloads it from GitHub, compares it with its published checksum, backs up your planner and installs it."
-            : "This kind of app cannot replace itself. Download the new file and use it instead of this one. Your data stays where it is.",
+            : v.how === "blocked"
+              ? `Open the download page, take Yearlight-Setup-${v.found}.exe and run it. Your data stays where it is.`
+              : "This kind of app cannot replace itself. Download the new file and use it instead of this one. Your data stays where it is.",
         ),
       h(
         "div",
         { class: "row wrap", key: "do" },
-        v.state === "downloading" && h("button", { class: "btn sm", onclick: () => a.ask("stop") }, "Stop"),
+        v.state === "downloading" && h("button", { class: "btn sm", key: "stop", onclick: () => a.ask("stop") }, "Stop"),
         !works &&
           v.how === "install" &&
-          h("button", { class: "btn primary", onclick: once(() => a.ask("install")) }, "Update now"),
+          h(
+            "button",
+            { class: "btn primary", key: "now", onclick: once(() => a.ask("install")) },
+            "Update now",
+          ),
         !works &&
           h(
             "button",
@@ -226,7 +244,20 @@ const Updates = (() => {
         h(
           "div",
           { class: "row wrap", key: "row" },
-          v && h("button", { class: "btn sm", disabled: busy, onclick: () => a.ask("check") }, "Check for updates"),
+          v &&
+            h(
+              "button",
+              {
+                class: "btn sm",
+                /* while it looks the button stays reachable, or the focus would be lost with it */
+                disabled: busy && v.state !== "checking",
+                "aria-disabled": v.state === "checking" ? "true" : null,
+                onclick: () => {
+                  if (!busy) a.ask("check");
+                },
+              },
+              "Check for updates",
+            ),
           h("button", { class: "btn sm", onclick: newsSheet }, "What's new"),
         ),
         v &&

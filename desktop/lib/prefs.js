@@ -20,9 +20,8 @@ const CHECK = {
   updateLast: x => num(x, 0, 1e14),
   updateFound: x => x === "" || VERSION.test(x),
   version: x => x === null || VERSION.test(x),                 /* the last one whose news was shown. Version 1.0.0 did not write it. */
-  tidied: x => typeof x === "boolean",                         /* the old app's autostart entry has been dealt with */
 };
-const DEFAULTS = { bounds: null, maximized: false, zoom: 0, tray: null, notify: true, shortcut: null, updateAuto: null, updateLast: 0, updateFound: "", version: null, tidied: false };
+const DEFAULTS = { bounds: null, maximized: false, zoom: 0, tray: null, notify: true, shortcut: null, updateAuto: null, updateLast: 0, updateFound: "", version: null };
 /* On the first start the first of these that no other app has taken becomes the shortcut */
 const FIRST_KEYS = ["Control+Alt+P", "Control+Alt+N", "Control+Alt+Space", "Control+Shift+Space"];
 

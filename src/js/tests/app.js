@@ -118,4 +118,26 @@ Tests.add(({ T, group, at, reset, mem }) => {
       DESK ? "in the app" : [null, null],
     );
   });
+  group("The planner of the old app, when both have been used", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    act("n", t => t.set("profile", "name", "Maya"));
+    const file = "C:\\Users\\Asha\\2027 Planner\\planner.json",
+      other = JSON.stringify({ ...S(), profile: { ...S().profile, name: "Asha" } }),
+      n = apartNotice(file, async () => ({ text: other, name: "2027 Planner" }));
+    T(
+      "The notice about newer entries names their file and does not send anybody to the old app, which may be gone",
+      [n.text.includes(file), /open 2027 Planner|Export/.test(n.text), NOTICE[n.act][0]],
+      [true, false, "Look at the other one"],
+    );
+    await NOTICE[n.act][1](n);
+    const s = Sheets[Sheets.length - 1],
+      words = s ? s.el.textContent : "";
+    T(
+      "Its button shows the other planner and changes nothing by itself",
+      [words.includes("Belongs to Asha"), S().profile.name],
+      [true, "Maya"],
+    );
+    if (s) s.close();
+  });
 });

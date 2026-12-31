@@ -24,7 +24,9 @@ function look(text) {
   try { x = JSON.parse(text); } catch { return null; }
   if (!isObj(x) || !Number.isFinite(x.v) || !["days", "blocks", "settings"].every(k => isObj(x[k]))) return null;
   const some = k => isObj(x[k]) && Object.keys(x[k]).length > 0;
-  return { v: x.v, rev: Number(x.rev) || 0, savedAt: Number(x.savedAt) || 0, used: !!(isObj(x.profile) && x.profile.name) || ["days", "blocks", "habits", "goals", "later", "repeats"].some(some) };
+  return { v: x.v, rev: Number(x.rev) || 0, savedAt: Number(x.savedAt) || 0,
+    used: !!(isObj(x.profile) && x.profile.name) || ["days", "blocks", "habits", "goals", "later", "repeats", "customDays"].some(some)
+    || (Array.isArray(x.weekPlans) && x.weekPlans.length > 0) };
 }
 
 /* When copies of different histories meet, only the clock says which is the latest: after a fresh start the count begins again */
@@ -145,9 +147,10 @@ class Backups {
     return false;
   }
   /* A copy with a name of its own, made just before an update. It is not one of the daily 30, and the newest three are kept.
-     Gives back the file, or "" when there is nothing in the planner yet. Throws when neither folder can be written. */
+     Any planner gets one, however little is in it. Gives back the file, or "" when the text is not a planner. Throws when neither
+     folder can be written. */
   before(version, text) {
-    const info = look(text); if (!info || !info.used) return "";
+    if (!look(text)) return "";
     const name = `planner-2027-before-${version}.json`, body = wrap(text, Date.now()); let trouble;
     for (const dir of [this.main, this.spare]) {
       try {

@@ -136,7 +136,59 @@ Tests.add(({ T, group, at, reset }) => {
       },
       ["That did not work.", true],
     );
+    a = fake({ found: "2.1.0", how: "blocked", error: "This computer does not let the app start it." });
+    T(
+      "A computer that refuses gets the download page, and is told which file to open",
+      () => {
+        const el = card();
+        return [
+          el.textContent.includes("Yearlight-Setup-2.1.0.exe"),
+          el.textContent.includes("cannot replace itself"),
+          press(el, "Update now"),
+          press(el, "Open the download page"),
+          a.said,
+        ];
+      },
+      [true, false, "no such button", true, ["page"]],
+    );
     clear();
+  });
+
+  group("Updating with the keyboard", async () => {
+    at("2027-03-10", "10:00");
+    reset();
+    clear();
+    const was = ui.page,
+      a = fake({ found: "2.1.0" });
+    ui.page = "settings";
+    draw();
+    const find = name => [...document.querySelectorAll("#main button")].find(b => b.textContent.trim() === name),
+      hear = async more => {
+        a.state = { ...a.state, ...more };
+        Updates.hear({ type: "update", view: a.state });
+        await new Promise(done => setTimeout(done, 50));
+        const e = document.activeElement;
+        return e === document.body ? "nothing" : e.textContent.trim();
+      };
+    find("Update now").focus();
+    T("Update now hands the focus to Stop", await hear({ state: "downloading", share: 0.1 }), "Stop");
+    T("It stays there while the download goes on", await hear({ share: 0.5 }), "Stop");
+    T("Installing leaves it inside the card", await hear({ state: "installing" }), "What's new");
+    T("After a failure it can be reached again", await hear({ state: "idle", error: "No." }), "What's new");
+    find("Update now").focus();
+    await hear({ state: "downloading", error: "" });
+    T("Stop hands it back to Update now", await hear({ state: "idle" }), "Update now");
+    find("Check for updates").focus();
+    T(
+      "Check for updates keeps it while it looks, and does not start twice",
+      [await hear({ state: "checking" }), find("Check for updates").click(), a.said, await hear({ state: "idle" })],
+      ["Check for updates", undefined, [], "Check for updates"],
+    );
+    document.activeElement.blur();
+    T("Without the focus in the card nothing is taken", await hear({ state: "checking" }), "nothing");
+    ui.page = was;
+    clear();
+    draw();
   });
 
   group("After an update, and the one question", () => {

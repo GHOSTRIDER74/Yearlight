@@ -13,7 +13,7 @@
    lib/update.js     new versions: the only thing here that uses the network */
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFile, spawn } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require("electron");
 const shield = require("./lib/shield.js");
 const { PlannerFile, Backups, LIMIT } = require("./lib/files.js");
@@ -21,8 +21,8 @@ const { Alarms } = require("./lib/alarms.js");
 const { Prefs, goodKeys, FIRST_KEYS } = require("./lib/prefs.js");
 const { autostart, single } = require("./lib/autostart.js");
 const { toast } = require("./lib/toast.js");
-const { moveData, moveBackups, moveLogin } = require("./lib/move.js");
-const { Releases, Updater, isNewer, wayFor } = require("./lib/update.js");
+const { moveData, moveBackups, moveLogin, oldPlanner, STILL_OPEN } = require("./lib/move.js");
+const { Releases, Updater, isNewer, wayFor, launch } = require("./lib/update.js");
 
 /* The app id stays what it was in version 1: Windows and the installer know the app by it */
 const NAME = "Yearlight", WAS = "2027 Planner", ID = "local.planner2027", WINDOWS = process.platform === "win32";
@@ -48,11 +48,13 @@ if (first) bring();
 
 const prefs = new Prefs(path.join(DATA, "app-settings.json"));
 const backups = new Backups(path.join(app.getPath("documents"), NAME), path.join(DATA, "Backups"));
+/* Both have been used: the page may show the old one, but only while that is what this start found */
+const other = () => { try { return moved && moved.did === "apart" ? oldPlanner(OLD) : null; } catch { return null; } };
 const pairs = [[path.join(app.getPath("documents"), WAS), backups.main], [path.join(OLD, "Backups"), backups.spare]];
 const file = new PlannerFile(DATA, e => tell({ type: "trouble", text: e ? troubleText(e) : "" }));
 const loginDir = ROOM ? path.join(ROOM, "autostart") : path.join(app.getPath("appData"), "autostart"), named = name => ROOM ? `${name} test` : name;
 const login = autostart(named(NAME), loginDir);
-const toasts = toast(NAME);
+const toasts = toast(NAME, WAS, ID);
 const troubleText = e => `The planner could not write its file in ${DATA} (${e.code || e.message}). What you enter is still saved inside the app. Export a copy to be safe.`;
 const today = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
@@ -83,14 +85,14 @@ const updater = new Updater({
   how: wayFor({ platform: process.platform, packaged: app.isPackaged, single: !!single, installed: fs.existsSync(path.join(path.dirname(process.execPath), `Uninstall ${NAME}.exe`)) }),
   /* Everything typed so far is written, and a copy of it is put beside the daily backups */
   async before(version) {
-    await ask("flush", 3000); if (!file.flush()) throw file.trouble || new Error("The planner file could not be written");
+    if (await ask("flush", 3000) === null && ready) throw new Error("The page did not answer, so its last changes may be missing");
+    if (!file.flush()) throw file.trouble || new Error("The planner file could not be written");
     if (file.text) backups.before(version, file.text);
     prefs.flush();
   },
   /* The installer closes what is still open, puts the new version in the same folder and starts it */
   async run(setup) {
-    const p = spawn(setup, ["--updated"], { detached: true, stdio: "ignore", cwd: path.dirname(setup) });
-    await new Promise((done, no) => { p.once("spawn", done); p.once("error", no); }); p.unref();
+    await launch(setup);
     setTimeout(leave, 200);                                    /* the page can still say what is happening */
   },
 });
@@ -124,7 +126,9 @@ ipcMain.on("start", e => {
   if (who === "real") {
     const got = started; started = null;                       /* only the first page load hears that a copy had to be used */
     const last = file.text === null ? backups.list()[0] : null;
-    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null), replaced: !!moved && moved.did === "replaced", trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
+    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null),
+      replaced: !!moved && moved.did === "replaced", apart: !!moved && moved.did === "apart", other: other()?.file || "",
+      trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
   } else e.returnValue = who === "quick" ? { ...about, text: file.text } : who === "other" ? about : null;
 });
 on("ready", "real", () => { ready = true; for (const m of queue.splice(0)) tell(m); });
@@ -172,6 +176,7 @@ handle("pick", "real", async () => {
   const from = got.filePaths[0], name = path.basename(from);
   try { if (fs.statSync(from).size > LIMIT) return { name, error: "That file is too large to be a planner export." }; return { name, text: fs.readFileSync(from, "utf8") }; } catch { return { name, error: "That file could not be read." }; }
 });
+handle("other", "real", () => { const x = other(); return x && { name: WAS, text: x.text }; });
 handle("backup", "real", () => { const last = backups.list()[0], text = last && backups.read(last.name); return text ? { name: last.name, text } : null; });
 
 /* ==================================================================
@@ -348,12 +353,10 @@ handle("run", "quick", async (words, row) => {
 /* ==================================================================
    START
    ================================================================== */
-/* Once: "start with my computer" was an entry of the old name */
-async function tidyLogin() {
-  if (prefs.get("tidied")) return;
+/* "Start with my computer" was an entry of the old name. Looked for at every start, because 1.0.0 may have been used again since. */
+function tidyLogin() {
   const reg = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe"), run = (...args) => new Promise(done => execFile(reg, args, { windowsHide: true, timeout: 5000 }, (e, out) => done(e ? null : out)));
-  const done = await moveLogin({ windows: WINDOWS, name: named(WAS), dir: loginDir, run, turnOn: () => login.set(true) }).catch(() => false);
-  if (done) prefs.set("tidied", true);
+  return moveLogin({ windows: WINDOWS, name: named(WAS), now: named(NAME), dir: loginDir, run, turnOn: () => login.set(true) }).catch(() => false);
 }
 /* Never without the sandbox. An AppImage's start script adds this switch by itself on systems that block sandboxes, and
    Ubuntu 24.04 is one of them. So the planner stays shut and says what to do. The .deb brings the permission it needs. */
@@ -370,12 +373,20 @@ else {
   app.on("second-instance", (_e, argv) => argv.includes("--quick") ? quickAdd() : reveal());
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    shield.raise(PAGE, download);
+    /* Before anything touches the session, because from then on the browser part keeps a storage of its own open */
     while (moveTrouble) {
-      const again = dialog.showMessageBoxSync({ type: "error", title: NAME, message: `Your planner could not be brought across from ${WAS}`, detail: `${NAME} is the new name of ${WAS}. It copies your planner from ${OLD} the first time it starts, and that did not work:\n\n${moveTrouble.message}\n\nNothing is lost, and the old folder is as it was. Another program may be using the file, or the disk may be full.`, buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
+      const open = moveTrouble.code === STILL_OPEN;
+      const again = dialog.showMessageBoxSync({ type: open ? "info" : "error", title: NAME, message: open ? `${WAS} is still open` : `Your planner could not be brought across from ${WAS}`,
+        detail: open
+        ? `${NAME} is the new name of ${WAS}. It is about to copy your planner, and for that the old version has to be closed.\n\n`
+          + `Right-click its icon beside the clock and choose Quit. If there is no icon, close its window. Then choose Try again here.`
+        : `${NAME} is the new name of ${WAS}. It copies your planner from ${OLD} the first time it starts, and that did not work:\n\n${moveTrouble.message}\n\n`
+          + `Nothing is lost, and the old folder is as it was. Another program may be using the file, or the disk may be full.`,
+        buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
       if (again === 1) { settled = true; app.quit(); return; }
       bring(); prefs.load();
     }
+    shield.raise(PAGE, download);
     /* The backups follow. Usually that takes a moment, but some may first have to come down from a cloud, and nobody waits for those. */
     await Promise.race([moveBackups({ pairs, to: DATA }).catch(() => {}), new Promise(done => setTimeout(done, 3000))]);
     for (;;) {
