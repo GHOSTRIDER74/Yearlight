@@ -698,6 +698,47 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
       long.every(t => t.length * 10 <= 960),
       true,
     );
+    /* the ground line is the thin one from side to side */
+    const ground = () => {
+      const g = document.createElement("canvas").getContext("2d");
+      let at = 0;
+      g.fillRect = (x, y, w, h) => (at = w === 960 && h > 2 && h < 3 ? y / 560 : at);
+      YourYear.paint(g, 2027, { stars: true }, "sans-serif");
+      return at.toFixed(2);
+    };
+    T("A first year has no empty water under its lights", ground(), "0.88");
+    act("w", t => t.set("days", "2026-05-05", { water: water(2000) }));
+    T("A year with one before it has", ground(), "0.64");
+    T(
+      "The shore of a tall window lies higher than that of a wide one",
+      [shoreOf(390, 844), shoreOf(1440, 900)].map(x => x.toFixed(2)),
+      ["0.45", "0.52"],
+    );
+    T(
+      "The year is not saved while the sky is still a sketch",
+      (() => {
+        const later = window.setTimeout,
+          blob = HTMLCanvasElement.prototype.toBlob,
+          real = Object.getOwnPropertyDescriptor(Sky, "state"),
+          sky = busy => Object.defineProperty(Sky, "state", { configurable: true, value: { busy } });
+        let made = 0;
+        try {
+          window.setTimeout = () => 0;
+          HTMLCanvasElement.prototype.toBlob = () => made++;
+          sky(true);
+          savePicture(2027);
+          const first = made;
+          sky(false);
+          savePicture(2027);
+          return [first, made];
+        } finally {
+          window.setTimeout = later;
+          HTMLCanvasElement.prototype.toBlob = blob;
+          Object.defineProperty(Sky, "state", real);
+        }
+      })(),
+      [0, 1],
+    );
     T("The look back never holds journal text either", JSON.stringify(YourYear.body(2027)).includes("SECRET"), false);
     act("d", t => t.del("goals", "open"));
     T("An empty year", YourYear.body(2019).c, ["Nothing was logged in 2019, so there is nothing to look back on."]);

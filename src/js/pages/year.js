@@ -248,6 +248,8 @@ const dayLines = k => {
   ].filter(Boolean);
 };
 
+/* How far down the scene its shore lies. A tall window has more water in it. */
+const shoreOf = (w, h) => (w < h ? 0.451 : 0.517);
 const LightYear = (() => {
   let el = null,
     year = 0,
@@ -285,8 +287,9 @@ const LightYear = (() => {
     /* the scene outside, brought down in light, its shore on the line */
     const c = Sky.canvas;
     if (!c || c.width < 2) return;
-    const s = Math.max(W / c.width, (H * line) / (c.height * 0.5), (H * (1 - line)) / (c.height * 0.48)),
-      hy = c.height * 0.517 * s;
+    const shore = shoreOf(c.width, c.height),
+      s = Math.max(W / c.width, (H * line) / (c.height * (shore - 0.017)), (H * (1 - line)) / (c.height * (0.997 - shore))),
+      hy = c.height * shore * s;
     g.save();
     g.globalAlpha = 1;
     g.drawImage(c, (W - c.width * s) / 2, H * line - hy, c.width * s, c.height * s);
@@ -452,7 +455,10 @@ function skyPicture(year) {
   );
   return c;
 }
-function savePicture(year) {
+async function savePicture(year) {
+  /* the sky starts as a rough sketch, which would look coarse on a large picture */
+  if (Sky.state.busy) toast("Making the picture");
+  for (let i = 0; i < 80 && Sky.state.busy; i++) await new Promise(done => setTimeout(done, 100));
   skyPicture(year).toBlob(b => {
     if (!b) {
       toast("The browser could not make the picture. Close some tabs and try again.");

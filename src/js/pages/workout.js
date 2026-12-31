@@ -2,25 +2,31 @@
    WORKOUT: quick log, sets, rest timer, coaching, map, plan, history
    ================================================================== */
 const Tip = (() => {
-  let el = null;
+  let el = null,
+    on = null;
   const hide = () => {
-    if (el) {
-      el.remove();
-      el = null;
-    }
-  };
-  addEventListener("scroll", hide, true);
+      if (el) {
+        el.remove();
+        el = null;
+      }
+    },
+    place = () => {
+      const r = on.getBoundingClientRect(),
+        w = el.offsetWidth,
+        ht = el.offsetHeight;
+      el.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + "px";
+      el.style.top = (r.top - ht - 8 > 8 ? r.top - ht - 8 : r.bottom + 8) + "px";
+    };
+  /* Tab brings what it reaches into view, and that scroll must not take the words away */
+  addEventListener("scroll", () => el && (on === document.activeElement ? place() : hide()), true);
   return {
     hide,
     show(at, text) {
       hide();
       el = VDOM.make(h("div", { id: "tip", role: "tooltip" }, text));
       layer().appendChild(el);
-      const r = at.getBoundingClientRect(),
-        w = el.offsetWidth,
-        ht = el.offsetHeight;
-      el.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + "px";
-      el.style.top = (r.top - ht - 8 > 8 ? r.top - ht - 8 : r.bottom + 8) + "px";
+      on = at;
+      place();
     },
     on: text => ({
       onmouseenter: e => Tip.show(e.currentTarget, text),

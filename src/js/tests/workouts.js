@@ -188,6 +188,50 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       setsText("bench", [{ w: 80, r: 5 }, { w: 82.5, r: 3 }]),
       "80 kg × 5, 82.5 kg × 3",
     );
+    legs();
+    const hint = () => document.getElementById("qhint").textContent;
+    T("With sets below, the line says so", hint(), "Exercise, weight, reps. Or tick the sets below.");
+    const leg = () => document.querySelector(".map .mus[data-m=quads]");
+    leg().focus();
+    T(
+      "The muscle reached by keyboard has a wide white line, in the light look too",
+      ["dark", "light"].map(look => {
+        const was = document.documentElement.dataset.look;
+        document.documentElement.dataset.look = look;
+        const s = getComputedStyle(leg().closest("svg").querySelector(".mfig-ring"));
+        const got = [s.stroke, s.strokeWidth];
+        document.documentElement.dataset.look = was;
+        return got;
+      }),
+      [["rgb(255, 255, 255)", "4px"], ["rgb(255, 255, 255)", "4px"]],
+    );
+    ui.wtab = "volume";
+    draw();
+    const bar = document.querySelector(".chart .col"),
+      tip = () => !!document.getElementById("tip");
+    T(
+      "Words over a bar outlast the scroll that brought it into view, a mouse's do not",
+      [
+        (bar.focus(), dispatchEvent(new Event("scroll")), tip()),
+        (bar.blur(), tip()),
+        (Tip.show(bar, "x"), dispatchEvent(new Event("scroll")), tip()),
+      ],
+      [true, false, false],
+    );
+    delete ui.wtab;
+    customEx("Zottman curl", () => 0);
+    T(
+      "Every kind of exercise fits its box on a phone",
+      asPhone(390, d => {
+        const seg = d.querySelector(".kinds .seg");
+        return seg.scrollWidth <= seg.clientWidth && getComputedStyle(seg).display;
+      }),
+      "grid",
+    );
+    Sheets[0].close();
+    reset();
+    draw();
+    T("Without a plan there are no sets to tick", hint(), "Exercise, weight, reps.");
     ui.page = "test";
     draw();
   });

@@ -371,8 +371,12 @@
   outline: none;
 }
 .map [data-m]:focus-visible {
-  outline: 2px solid var(--hi);
-  outline-offset: 3px;
+  outline: none;
+}
+.map .mfig-ring.key {
+  stroke: #fff; /* the figure is dark in both looks */
+  stroke-width: 4;
+  stroke-opacity: 1;
 }
 .map .capt {
   min-height: 42px;
@@ -830,7 +834,7 @@ mark {
     justify-content: flex-end;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 430px) {
   .kinds .seg {
     display: grid;
     grid-template-columns: 1fr 1fr;

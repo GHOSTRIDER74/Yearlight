@@ -801,6 +801,7 @@ dialog.bare .sheet-in {
   flex: none;
   width: 20px;
   height: 20px;
+  accent-color: var(--mint);
 }
 .cal-t {
   display: flex;

@@ -471,7 +471,9 @@ const YourYear = (() => {
     if (has.stars) {
       g.save();
       g.translate(60, 190);
-      paintYear(g, W - 120, 560, year, { unit: 1.7, line: 0.64, head: 6, foot: 6, face, picture: true });
+      /* without a year before there is nothing in the water, so the lights get its room */
+      const water = beforeKnown(year).some(m => m.some(v => v !== null));
+      paintYear(g, W - 120, 560, year, { unit: 1.7, line: water ? 0.64 : 0.88, head: 6, foot: 6, face, picture: true });
       g.restore();
       y = 790;
     }

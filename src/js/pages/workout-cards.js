@@ -567,7 +567,7 @@ Pages.workout = {
                   ? type.type === "time"
                     ? "Type the minutes, or use the button below."
                     : "Type the distance and time, or use the fields below."
-                  : "Exercise, weight, reps. Or tick the sets below.",
+                  : "Exercise, weight, reps." + (planned ? " Or tick the sets below." : ""),
             ),
             !planned
               ? h(
