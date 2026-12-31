@@ -744,10 +744,11 @@ const KeepFocus = (() => {
   let was = null;
   const check = () => {
     if (!was || was.el.isConnected) return;
-    const { all, up, at } = was;
+    const { all, up, at, home } = was;
     was = null;
     if (!lost()) return;
-    const root = Sheets.length ? Sheets[Sheets.length - 1].el : $("main"),
+    /* where the focus was. A dialog that is just closing counts for nothing. */
+    const root = home.isConnected ? home : Sheets.length ? Sheets[Sheets.length - 1].el : $("main"),
       near = up.find(p => p.isConnected && root && root !== p && root.contains(p) && all.some(x => p.contains(x)));
     const left = near ? all.map((x, i) => [x, i]).filter(([x]) => near.contains(x) && x.getClientRects().length) : [],
       last = left[left.length - 1],
@@ -764,9 +765,10 @@ const KeepFocus = (() => {
     if (lost() || (typing(el) && e.key !== "Enter" && e.key !== "Escape")) return;
     const root = el.closest("dialog") || $("main"),
       up = [];
+    if (!root) return;
     for (let p = el.parentElement; p && p !== root; p = p.parentElement) up.push(p);
-    const all = root ? reach(root) : [];
-    was = { el, up, all, at: all.findLastIndex(x => x === el || x.compareDocumentPosition(el) & 4) };
+    const all = reach(root);
+    was = { el, up, all, home: root, at: all.findLastIndex(x => x === el || x.compareDocumentPosition(el) & 4) };
   };
   addEventListener("keydown", note, true);
   addEventListener("keydown", () => setTimeout(check, 0));

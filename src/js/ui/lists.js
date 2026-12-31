@@ -295,4 +295,3 @@ const choice = (label, value, opts, pick, p = {}) => {
     icon("down", "chev"),
   );
 };
-

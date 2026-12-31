@@ -8,7 +8,11 @@ function heavyState(first, last) {
     pick = a => a[Math.floor(rnd() * a.length)],
     some = (a, b) => a + Math.floor(rnd() * (b - a + 1)),
     /* as long as a real uid */
-    nid = () => (1.8e12 + ++n * 7919).toString(36) + Math.floor(rnd() * 60466175).toString(36).padStart(5, "0");
+    nid = () =>
+      (1.8e12 + ++n * 7919).toString(36) +
+      Math.floor(rnd() * 60466175)
+        .toString(36)
+        .padStart(5, "0");
   /* Made-up words in the lengths and with the repeats of real writing, so the copies do not pack better than real ones would */
   const parts = "an be co de el fi ga ho in jo ka li mo ne ou pa qui ra so te un ve wa ye zo ing er th st".split(" "),
     words = Array.from({ length: 4000 }, () => Array.from({ length: some(1, 4) }, () => pick(parts)).join("")),
@@ -98,11 +102,14 @@ function heavyState(first, last) {
   return st;
 }
 Tests.add(({ T, group, at, mem }) => {
-  const LIMIT = 5e6, /* what browsers give a page, in characters */
+  const LIMIT = 5e6 /* what browsers give a page, in characters */,
     held = ls => sum([...ls.m], ([k, v]) => k.length + v.length),
     names = ls => [...ls.m.keys()].filter(k => k.startsWith("k.part.")),
     content = s => JSON.stringify([sorted(s.days), sorted(s.blocks), s.goals, s.habits, s.repeats]),
-    sorted = o => Object.keys(o).sort().map(k => [k, o[k]]),
+    sorted = o =>
+      Object.keys(o)
+        .sort()
+        .map(k => [k, o[k]]),
     fresh = (ls, vault) => {
       const x = makeStore("k", ls, vault);
       return [x.load(), x];
@@ -121,17 +128,22 @@ Tests.add(({ T, group, at, mem }) => {
   const shelfOf = (o = {}) => {
     const m = new Map(),
       logs = new Map(),
-      go = f => async (...a) => {
-        await null;
-        if (o.down) throw new Error("no vault");
-        return f(...a);
-      };
+      go =
+        f =>
+        async (...a) => {
+          await null;
+          if (o.down) throw new Error("no vault");
+          return f(...a);
+        };
     return {
       m,
       o,
       logs,
       log: go((pre, want = () => true) =>
-        [...logs].filter(([k]) => k.startsWith(pre)).sort().map(([k, v]) => [k, want(k) ? structuredClone(v) : undefined]),
+        [...logs]
+          .filter(([k]) => k.startsWith(pre))
+          .sort()
+          .map(([k, v]) => [k, want(k) ? structuredClone(v) : undefined]),
       ),
       note: go((rows, gone) => {
         for (const [k, v] of rows) logs.set(k, structuredClone(v));
@@ -189,24 +201,41 @@ Tests.add(({ T, group, at, mem }) => {
     at("2027-06-10", "21:00");
     const [ls, A] = filled(),
       want = content(A.s);
-    T("Months before the last one are packed", Object.keys(JSON.parse(ls.getItem("k")).parts), ["2027-01", "2027-02", "2027-03", "2027-04"]);
+    T("Months before the last one are packed", Object.keys(JSON.parse(ls.getItem("k")).parts), [
+      "2027-01",
+      "2027-02",
+      "2027-03",
+      "2027-04",
+    ]);
     T("The app gets all of it as one text", content(JSON.parse(A.raw("k"))) === want, true);
     let said = "";
     A.saved = t => (said = t);
     write(A, "2027-02-03", "Hello");
     A.save();
-    T("and hears every save whole", [JSON.parse(said).days["2027-02-03"].journal.text, "parts" in JSON.parse(said)], ["Hello", false]);
+    T(
+      "and hears every save whole",
+      [JSON.parse(said).days["2027-02-03"].journal.text, "parts" in JSON.parse(said)],
+      ["Hello", false],
+    );
     const ls2 = mem(),
       C = makeStore("k", ls2);
     ls2.max = said.length; /* the text itself no longer fits */
-    T("A file larger than the store can be put in place", [C.adopt(said, 70), C.load(), words(C, "2027-02-03"), C.s.rev >= 70], [true, "ok", "Hello", true]);
+    T(
+      "A file larger than the store can be put in place",
+      [C.adopt(said, 70), C.load(), words(C, "2027-02-03"), C.s.rev >= 70],
+      [true, "ok", "Hello", true],
+    );
 
     const id = Object.keys(A.s.blocks).find(k => A.s.blocks[k].day === "2027-01-05");
     A.act("move", t => t.set("blocks", id, "day", "2027-03-05"));
     A.save();
     const B = fresh(ls)[1],
       count = m => Object.values(B.s.blocks).filter(b => b.day.startsWith(m)).length;
-    T("A block moved between old months is in one of them", [B.s.blocks[id].day, count("2027-01"), count("2027-03")], ["2027-03-05", 31 * 12 - 1, 31 * 12 + 1]);
+    T(
+      "A block moved between old months is in one of them",
+      [B.s.blocks[id].day, count("2027-01"), count("2027-03")],
+      ["2027-03-05", 31 * 12 - 1, 31 * 12 + 1],
+    );
     A.undo();
     A.save();
     B.syncIn();
@@ -218,7 +247,14 @@ Tests.add(({ T, group, at, mem }) => {
     B.save();
     A.syncIn();
     const both = s => ["2027-02-10", "2027-02-11", "2027-04-11"].map(k => words(s, k));
-    T("Two tabs writing in the same old month are joined", [both(A), both(B)], [["from A", "from B", "B again"], ["from A", "from B", "B again"]]);
+    T(
+      "Two tabs writing in the same old month are joined",
+      [both(A), both(B)],
+      [
+        ["from A", "from B", "B again"],
+        ["from A", "from B", "B again"],
+      ],
+    );
     const old = new Map(ls.m);
     write(A, "2027-02-12", "same instant A");
     A.save();
@@ -235,7 +271,14 @@ Tests.add(({ T, group, at, mem }) => {
     B.syncIn();
     A.syncIn();
     const pair = s => ["2027-02-12", "2027-02-13"].map(k => words(s, k));
-    T("also when both save in the same instant", [pair(A), pair(B)], [["same instant A", "same instant B"], ["same instant A", "same instant B"]]);
+    T(
+      "also when both save in the same instant",
+      [pair(A), pair(B)],
+      [
+        ["same instant A", "same instant B"],
+        ["same instant A", "same instant B"],
+      ],
+    );
     for (let i = 0; i < 40; i++) {
       write(A, "2027-01-20", "typing " + i);
       A.save();
@@ -245,11 +288,19 @@ Tests.add(({ T, group, at, mem }) => {
     A.save();
     const stored = names(ls);
     A.replace(A.readSnap(A.snapshots()[0].key), "Before restoring");
-    T("Restoring a copy stores no month twice", names(ls).filter(n => !stored.includes(n)), []);
+    T(
+      "Restoring a copy stores no month twice",
+      names(ls).filter(n => !stored.includes(n)),
+      [],
+    );
     at("2027-07-01", "08:00");
     A.act("n", t => t.set("profile", "name", "July"));
     A.save();
-    T("A new month packs the one before the last", [Object.keys(JSON.parse(ls.getItem("k")).parts).pop(), content(fresh(ls)[1].s) === content(A.s)], ["2027-05", true]);
+    T(
+      "A new month packs the one before the last",
+      [Object.keys(JSON.parse(ls.getItem("k")).parts).pop(), content(fresh(ls)[1].s) === content(A.s)],
+      ["2027-05", true],
+    );
   });
 
   group("A save that is cut short", () => {
@@ -293,26 +344,50 @@ Tests.add(({ T, group, at, mem }) => {
       old = mem();
     old.setItem("k", text);
     old.setItem("k.rev", "9");
-    for (let i = 1; i < 4; i++) old.setItem(`k.snap.2027-06-0${i}`, JSON.stringify({ at: i, day: `2027-06-0${i}`, label: "", about: {} }) + "\n" + Zip.pack(text));
+    for (let i = 1; i < 4; i++)
+      old.setItem(
+        `k.snap.2027-06-0${i}`,
+        JSON.stringify({ at: i, day: `2027-06-0${i}`, label: "", about: {} }) + "\n" + Zip.pack(text),
+      );
     old.max = held(old) + 100;
     const [how, U] = fresh(old, shelfOf()),
       untouched = old.getItem("k") === text;
     write(U, "2027-06-10", "after the upgrade");
-    T("Version 2 data moves over in a nearly full store", [how, untouched, U.save(), content(fresh(old)[1].s) === content(U.s)], ["ok", true, true, true]);
-    T("and all the old copies are still there", U.snapshots().map(s => s.day.slice(8)), ["03", "02", "01"]);
+    T(
+      "Version 2 data moves over in a nearly full store",
+      [how, untouched, U.save(), content(fresh(old)[1].s) === content(U.s)],
+      ["ok", true, true, true],
+    );
+    T(
+      "and all the old copies are still there",
+      U.snapshots().map(s => s.day.slice(8)),
+      ["03", "02", "01"],
+    );
   });
 
   group("The first start after version 1.0.0", () => {
     const day = "2027-06-10",
       yoga = { id: "yoga", name: "Yoga", type: "time", order: 1, items: [], min: 45 },
-      did = (...secs) => ({ [day]: { workout: { split: "yoga", items: [], runs: [], timed: secs.map((sec, i) => ({ sec, at: i + 1, act: "yoga" })) } } }),
+      did = (...secs) => ({
+        [day]: {
+          workout: {
+            split: "yoga",
+            items: [],
+            runs: [],
+            timed: secs.map((sec, i) => ({ sec, at: i + 1, act: "yoga" })),
+          },
+        },
+      }),
       v2 = o => ({ ...blankState(), v: 2, profile: { name: "A", created: "2027-01-01" }, ...o }),
       seen = X => [X.s.days[day].workout.timed.map(r => r.sec), Object.keys(X.s.customDays), X.notices.map(n => n.id)];
     at(day, "21:00");
     const ls = mem(),
       copy = v2({ rev: 5, days: did(600), customDays: { yoga, old: { ...yoga, id: "old" } } }),
       now = v2({ rev: 6, days: did(600, 1800), customDays: { yoga } });
-    ls.setItem(`k.snap.${day}`, JSON.stringify({ at: 1, day, label: "", about: {} }) + "\n" + Zip.pack(JSON.stringify(copy)));
+    ls.setItem(
+      `k.snap.${day}`,
+      JSON.stringify({ at: 1, day, label: "", about: {} }) + "\n" + Zip.pack(JSON.stringify(copy)),
+    );
     ls.setItem("k", JSON.stringify(now));
     ls.setItem("k.rev", "6");
     const X = fresh(ls)[1];
@@ -327,7 +402,21 @@ Tests.add(({ T, group, at, mem }) => {
     const day = "2026-12-30";
     at(day, "20:00");
     const ls = mem(),
-      goal = { id: "g", name: "Read", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: 3, order: 1, created: "2026-12-05", year: 2028, from: "last" },
+      goal = {
+        id: "g",
+        name: "Read",
+        why: "",
+        steps: [],
+        target: null,
+        unit: "",
+        count: "none",
+        manual: 0,
+        month: 3,
+        order: 1,
+        created: "2026-12-05",
+        year: 2028,
+        from: "last",
+      },
       A = fresh(ls)[1];
     A.act("a", t => {
       t.set("profile", { name: "Asha", created: day });
@@ -335,26 +424,57 @@ Tests.add(({ T, group, at, mem }) => {
       t.set("years", "2027", { asked: true });
       t.set("settings", "theme", "light");
       t.set("blocks", "b", { id: "b", title: "Call", day, start: 60, end: 90, done: false, ics: "uid-1" });
-      t.set("repeats", "r", { id: "r", title: "Stand-up", type: "weekdays", from: day, start: 570, end: 585, ics: "uid-2" });
+      t.set("repeats", "r", {
+        id: "r",
+        title: "Stand-up",
+        type: "weekdays",
+        from: day,
+        start: 570,
+        end: 585,
+        ics: "uid-2",
+      });
     });
     A.save();
     /* What version 2 makes of it: all it does not know is gone */
     const two = { ...JSON.parse(ls.getItem("k")), v: 2, rev: 40, by: "old" };
-    for (const [o, ks] of [[two, ["years", "seen"]], [two.settings, ["theme"]], [two.goals.g, ["year", "from"]], [two.blocks.b, ["ics"]], [two.repeats.r, ["ics"]]]) for (const k of ks) delete o[k];
+    for (const [o, ks] of [
+      [two, ["years", "seen"]],
+      [two.settings, ["theme"]],
+      [two.goals.g, ["year", "from"]],
+      [two.blocks.b, ["ics"]],
+      [two.repeats.r, ["ics"]],
+    ])
+      for (const k of ks) delete o[k];
     two.goals.g.name = "Read more";
     const put = rev => (ls.setItem("k", JSON.stringify({ ...two, rev })), ls.setItem("k.rev", String(rev))),
-      parts = s => [s.goals.g.name, s.goals.g.year, s.goals.g.from, s.years, s.settings.theme, s.blocks.b.ics, s.repeats.r.ics],
+      parts = s => [
+        s.goals.g.name,
+        s.goals.g.year,
+        s.goals.g.from,
+        s.years,
+        s.settings.theme,
+        s.blocks.b.ics,
+        s.repeats.r.ics,
+      ],
       want = ["Read more", 2028, "last", { 2027: { asked: true } }, "light", "uid-1", "uid-2"];
     put(40);
     A.syncIn();
     T("Its work is taken, and what it has never heard of is put back", parts(A.s), want);
-    T("You are told to close it, and all of it is saved again", [A.notices.map(n => n.id), parts(JSON.parse(ls.getItem("k")))], [["old"], want]);
+    T(
+      "You are told to close it, and all of it is saved again",
+      [A.notices.map(n => n.id), parts(JSON.parse(ls.getItem("k")))],
+      [["old"], want],
+    );
     A.snapshot();
     put(60);
     T("The same from the latest copy, when it saved after this page was closed", parts(fresh(ls)[1].s), want);
     const C = makeStore("k", mem());
     C.adopt(JSON.stringify(two), 40);
-    T("A plain version 2 planner is brought up to date without a word", [C.load(), C.s.goals.g.year, C.notices.length], ["ok", 2027, 0]);
+    T(
+      "A plain version 2 planner is brought up to date without a word",
+      [C.load(), C.s.goals.g.year, C.notices.length],
+      ["ok", 2027, 0],
+    );
   });
 
   group("Copies in the vault", async () => {
@@ -371,10 +491,22 @@ Tests.add(({ T, group, at, mem }) => {
       [ls, A] = filled(vault);
     await days(A, 9);
     const here = () => [...ls.m.keys()].filter(k => /^k\.(copy|saved)\./.test(k));
-    T("The newest copy stays at hand, 7 days are in the vault", [here(), [...vault.m.keys()].filter(k => k.startsWith("k.copy.")).length], [["k.copy.2027-06-18"], 7]);
-    T("The list shows them all", A.snapshots().map(s => s.day.slice(8)), ["18", "17", "16", "15", "14", "13", "12"]);
+    T(
+      "The newest copy stays at hand, 7 days are in the vault",
+      [here(), [...vault.m.keys()].filter(k => k.startsWith("k.copy.")).length],
+      [["k.copy.2027-06-18"], 7],
+    );
+    T(
+      "The list shows them all",
+      A.snapshots().map(s => s.day.slice(8)),
+      ["18", "17", "16", "15", "14", "13", "12"],
+    );
     const got = await A.openCopy("k.copy.2027-06-12");
-    T("An old copy opens with the months of its day", [got.days["2027-01-03"].journal.text, got.days["2027-04-04"].journal.text === words(A, "2027-04-04")], ["day 2", true]);
+    T(
+      "An old copy opens with the months of its day",
+      [got.days["2027-01-03"].journal.text, got.days["2027-04-04"].journal.text === words(A, "2027-04-04")],
+      ["day 2", true],
+    );
     T("Its months no longer take room here", names(ls).length < 8, true);
 
     for (const o of [{ down: true }, { lossy: true }]) {
@@ -382,10 +514,22 @@ Tests.add(({ T, group, at, mem }) => {
       const v = shelfOf(o),
         [l, X] = filled(v);
       await days(X, 3);
-      T(`Nothing leaves localStorage if the vault ${o.down ? "is missing" : "does not keep what it gets"}`, [[...l.m.keys()].filter(k => k.startsWith("k.copy.")).length, X.snapshots().length, X.readSnap("k.copy.2027-06-10").days["2027-01-03"].journal.text], [3, 3, "day 0"]);
+      T(
+        `Nothing leaves localStorage if the vault ${o.down ? "is missing" : "does not keep what it gets"}`,
+        [
+          [...l.m.keys()].filter(k => k.startsWith("k.copy.")).length,
+          X.snapshots().length,
+          X.readSnap("k.copy.2027-06-10").days["2027-01-03"].journal.text,
+        ],
+        [3, 3, "day 0"],
+      );
       o.down = o.lossy = false;
       await X.tidy();
-      T("and it moves once the vault works", [[...l.m.keys()].filter(k => k.startsWith("k.copy.")).length, v.m.size], [1, 3]);
+      T(
+        "and it moves once the vault works",
+        [[...l.m.keys()].filter(k => k.startsWith("k.copy.")).length, v.m.size],
+        [1, 3],
+      );
     }
   });
 
@@ -399,11 +543,22 @@ Tests.add(({ T, group, at, mem }) => {
     /* What 1.0.0 does with its own names: today's copy, only 7 and 3 of them, and all but one gone when storage is full */
     at("2027-06-10", "22:00");
     const old = JSON.stringify({ ...blankState(), v: 2, profile: { name: "Old tab", created: "2027-01-01" } });
-    ls.setItem("k.snap.2027-06-10", JSON.stringify({ at: Clock.ms(), day: "2027-06-10", label: "", about: {} }) + "\n" + Zip.pack(old));
-    T("Its copy stands beside the new one", A.snapshots().map(s => A.readSnap(s.key).profile.name), ["Old tab", "Heavy"]);
+    ls.setItem(
+      "k.snap.2027-06-10",
+      JSON.stringify({ at: Clock.ms(), day: "2027-06-10", label: "", about: {} }) + "\n" + Zip.pack(old),
+    );
+    T(
+      "Its copy stands beside the new one",
+      A.snapshots().map(s => A.readSnap(s.key).profile.name),
+      ["Old tab", "Heavy"],
+    );
     await A.tidy();
     ls.setItem("k", "{");
-    T("and is not the one a damaged planner goes back to", [fresh(ls)[0], content(fresh(ls)[1].s) === want], ["restored", true]);
+    T(
+      "and is not the one a damaged planner goes back to",
+      [fresh(ls)[0], content(fresh(ls)[1].s) === want],
+      ["restored", true],
+    );
     ls.m.clear();
     const B = fresh(ls, vault)[1];
     await B.tidy();
@@ -427,31 +582,55 @@ Tests.add(({ T, group, at, mem }) => {
     ls.setItem(feb, ls.getItem(feb).slice(0, 900));
     const X = makeStore("k", ls, vault);
     T("The app is not told that a planner with a damaged month is whole", weigh(X.raw("k")), null);
-    T("A damaged month does not stop the rest", [X.load(), "2027-02-02" in X.s.days, "2027-03-02" in X.s.days, (X.notices[0]||{}).id], ["ok", false, true, "gap"]);
+    T(
+      "A damaged month does not stop the rest",
+      [X.load(), "2027-02-02" in X.s.days, "2027-03-02" in X.s.days, (X.notices[0] || {}).id],
+      ["ok", false, true, "gap"],
+    );
     X.act("n", t => t.set("later", "x", { id: "x", title: "meanwhile", len: 30, order: 1 }));
     X.save();
     await X.tidy();
-    T("The very same month comes back from the vault", [content(X.s) === want, X.s.later.x.title, content(fresh(ls)[1].s) === want], [true, "meanwhile", true]);
+    T(
+      "The very same month comes back from the vault",
+      [content(X.s) === want, X.s.later.x.title, content(fresh(ls)[1].s) === want],
+      [true, "meanwhile", true],
+    );
     feb = again();
     ls.removeItem(feb);
     const [how, Y] = fresh(ls);
     write(Y, "2027-06-10", "on we go");
     Y.save();
     const Z = fresh(ls)[1];
-    T("Without a vault you are told once, and it goes on", [how, (Y.notices[0]||{}).id, words(Z, "2027-06-10"), Z.notices.length], ["ok", "gap", "on we go", 0]);
+    T(
+      "Without a vault you are told once, and it goes on",
+      [how, (Y.notices[0] || {}).id, words(Z, "2027-06-10"), Z.notices.length],
+      ["ok", "gap", "on we go", 0],
+    );
     again();
     ls.setItem("k", '{"v":3,"days":{');
     const [how2, W] = fresh(ls);
-    T("A damaged planner comes back from the copy at hand, old months too", [how2, content(W.s) === want], ["restored", true]);
+    T(
+      "A damaged planner comes back from the copy at hand, old months too",
+      [how2, content(W.s) === want],
+      ["restored", true],
+    );
     ls.m.clear();
     const [how3, V] = fresh(ls, vault);
     await V.tidy();
-    T("An emptied localStorage comes back from the vault", [how3, content(V.s) === want, (V.notices[0]||{}).id, content(fresh(ls)[1].s) === want], ["new", true, "corrupt", true]);
+    T(
+      "An emptied localStorage comes back from the vault",
+      [how3, content(V.s) === want, (V.notices[0] || {}).id, content(fresh(ls)[1].s) === want],
+      ["new", true, "corrupt", true],
+    );
     ls.m.clear();
     const Q = fresh(ls, vault)[1];
     Q.act("n", t => t.set("profile", "name", "New start"));
     await Q.tidy();
-    T("but never over something that was begun anew", [Q.s.profile.name, Object.keys(Q.s.days).length], ["New start", 0]);
+    T(
+      "but never over something that was begun anew",
+      [Q.s.profile.name, Object.keys(Q.s.days).length],
+      ["New start", 0],
+    );
   });
 
   group("What never reached the disk", async () => {
@@ -463,7 +642,8 @@ Tests.add(({ T, group, at, mem }) => {
         for (const [k, v] of then) ls.m.set(k, v);
       },
       task = (s, id) => s.act(id, t => t.set("later", id, { id, title: id, len: 30, order: 1 })),
-      sip = (s, ml) => s.act("w", t => t.set("days", D.today(), "water", (s.s.days[D.today()].water || []).concat({ ml, at: ml }))),
+      sip = (s, ml) =>
+        s.act("w", t => t.set("days", D.today(), "water", (s.s.days[D.today()].water || []).concat({ ml, at: ml }))),
       drinks = s => s.s.days[D.today()].water.map(w => w.ml).filter(x => x < 100),
       later = s => Object.keys(s.s.later).sort().join(" ");
     const vault = shelfOf(),
@@ -488,8 +668,16 @@ Tests.add(({ T, group, at, mem }) => {
     const [how, B] = fresh(ls, vault);
     T("After the browser was killed the planner opens as the disk has it", [how, later(B)], ["ok", "gone"]);
     await B.tidy();
-    T("and a moment later nothing is missing, not even what was deleted", content(B.s) === content(A.s) && later(B), "t1 t2 t3 t4 t5");
-    T("It is saved again, and nobody is alarmed", [content(fresh(ls)[1].s) === content(A.s), B.notices.length], [true, 0]);
+    T(
+      "and a moment later nothing is missing, not even what was deleted",
+      content(B.s) === content(A.s) && later(B),
+      "t1 t2 t3 t4 t5",
+    );
+    T(
+      "It is saved again, and nobody is alarmed",
+      [content(fresh(ls)[1].s) === content(A.s), B.notices.length],
+      [true, 0],
+    );
     const [, C] = fresh(ls, vault);
     await C.tidy();
     C.act("d", t => t.del("later", "t1"));
@@ -506,9 +694,13 @@ Tests.add(({ T, group, at, mem }) => {
     sip(X, 6);
     write(X, "2027-06-10", "Written meanwhile");
     await Promise.all([X.tidy(), Y.tidy()]);
-    for (const s of [X, Y, X, Y]) s.save(), s.syncIn();
+    for (const s of [X, Y, X, Y]) (s.save(), s.syncIn());
     const all = "mine t2 t3 t4 t5";
-    T("What is done before the log is read stays, on top", [later(X), drinks(X), words(X, "2027-06-10")], [all, [6, 1, 2, 3, 4, 5], "Written meanwhile"]);
+    T(
+      "What is done before the log is read stays, on top",
+      [later(X), drinks(X), words(X, "2027-06-10")],
+      [all, [6, 1, 2, 3, 4, 5], "Written meanwhile"],
+    );
     T("Two tabs opened again together agree", [later(Y), drinks(Y).length], [all, 6]);
 
     killed(ls, disk);
@@ -521,7 +713,11 @@ Tests.add(({ T, group, at, mem }) => {
     killed(ls, disk);
     const [, J] = fresh(ls, vault);
     await J.tidy();
-    T("An import that never reached the disk comes back whole, with the work after it", [J.s.profile.name, later(J), Object.keys(J.s.days).length], ["Imported", "after", 0]);
+    T(
+      "An import that never reached the disk comes back whole, with the work after it",
+      [J.s.profile.name, later(J), Object.keys(J.s.days).length],
+      ["Imported", "after", 0],
+    );
 
     killed(ls, disk);
     const [, E] = fresh(ls, vault);
@@ -529,7 +725,11 @@ Tests.add(({ T, group, at, mem }) => {
     await E.tidy();
     const [, E2] = fresh(ls, vault);
     await E2.tidy();
-    T("An import made before the log was read is not touched by it, now or at the next start", [E.s.profile.name, later(E), E2.s.profile.name, later(E2)], ["Early", "", "Early", ""]);
+    T(
+      "An import made before the log was read is not touched by it, now or at the next start",
+      [E.s.profile.name, later(E), E2.s.profile.name, later(E2)],
+      ["Early", "", "Early", ""],
+    );
     killed(ls, disk);
     const [, I2] = fresh(ls, vault);
     await I2.tidy();
@@ -541,7 +741,11 @@ Tests.add(({ T, group, at, mem }) => {
     ls.m.clear();
     const [, N] = fresh(ls, vault);
     await N.tidy();
-    T("An emptied store comes back from the copy, and then up to the last save", [N.s.profile.name, later(N)], ["Imported", "after"]);
+    T(
+      "An emptied store comes back from the copy, and then up to the last save",
+      [N.s.profile.name, later(N)],
+      ["Imported", "after"],
+    );
 
     const new1 = shelfOf(),
       none = mem(),
@@ -586,7 +790,11 @@ Tests.add(({ T, group, at, mem }) => {
     long.logs.set("k.log.9998.x", null);
     const [, R] = fresh(pl, long);
     const fine = await R.tidy();
-    T("A damaged log changes nothing, and stops nothing", [fine, later(R), Object.keys(R.s.days).length > 100], [true, "q", true]);
+    T(
+      "A damaged log changes nothing, and stops nothing",
+      [fine, later(R), Object.keys(R.s.days).length > 100],
+      [true, "q", true],
+    );
   });
 
   group("The log over many visits, with no room, and while writing", async () => {
@@ -615,12 +823,16 @@ Tests.add(({ T, group, at, mem }) => {
         write(V, day, "version " + i);
         V.save();
         await rest();
-        if (open) A.clash(), A.syncIn(), V.clash(), V.syncIn();
+        if (open) (A.clash(), A.syncIn(), V.clash(), V.syncIn());
         if (words(V, day) !== "version " + i) wrong.push(i);
       }
       const [, Z] = fresh(ls, vault);
       await Z.tidy();
-      T(`65 visits${open ? " beside a tab left open" : ""}: the last words stand`, [wrong, words(Z, day)], [[], "version 65"]);
+      T(
+        `65 visits${open ? " beside a tab left open" : ""}: the last words stand`,
+        [wrong, words(Z, day)],
+        [[], "version 65"],
+      );
     }
 
     const sets = s => s.s.days[day].workout.items[0].sets.length,
@@ -637,7 +849,9 @@ Tests.add(({ T, group, at, mem }) => {
       },
       vault = shelfOf(),
       [ls, F] = await begin(vault);
-    F.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    F.act("w", t =>
+      t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }),
+    );
     F.save();
     await F.tidy();
     noRoom(ls);
@@ -674,12 +888,18 @@ Tests.add(({ T, group, at, mem }) => {
     await rest();
     const [, J] = fresh(room, vault);
     await J.tidy();
-    T("With room again it is saved, and nothing doubles", [sets(J), J.dirty, JSON.parse(room.getItem("k")).days[day].workout.items[0].sets.length], [7, false, 7]);
+    T(
+      "With room again it is saved, and nothing doubles",
+      [sets(J), J.dirty, JSON.parse(room.getItem("k")).days[day].workout.items[0].sets.length],
+      [7, false, 7],
+    );
 
     /* The text got in, only the small number beside it did not */
     const half = shelfOf(),
       [hl, K] = await begin(half);
-    K.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    K.act("w", t =>
+      t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }),
+    );
     K.save();
     await K.tidy();
     const set = hl.setItem;
@@ -709,14 +929,14 @@ Tests.add(({ T, group, at, mem }) => {
       await step();
     }
     T("Sixty saves of one text are few rows in the log", long.logs.size - rows <= 2, true);
-    for (const v of [4, 2, 4]) mood(v), await step();
-    write(W, day, "x"), await step();
-    write(W, day, "Dear diary, again"), await step();
-    write(W, day, "x"), await step();
+    for (const v of [4, 2, 4]) (mood(v), await step());
+    (write(W, day, "x"), await step());
+    (write(W, day, "Dear diary, again"), await step());
+    (write(W, day, "x"), await step());
     lift1a();
     await step();
-    for (const v of [2, 4]) mood(v), await step();
-    write(W, day, "The end"), await step();
+    for (const v of [2, 4]) (mood(v), await step());
+    (write(W, day, "The end"), await step());
     function lift1a() {
       W.act("w", t => t.set("days", day, "water", (W.s.days[day].water || []).concat({ ml: 100, at: 1 })));
     }
@@ -759,7 +979,14 @@ Tests.add(({ T, group, at, mem }) => {
     back(disk);
     const [, M2] = fresh(bl, both);
     await M2.tidy();
-    T("Nor is the first of two saves in one row lost when the second was overwritten", [now1, [M2.s.days[day].journal.mood, words(M2, day), !!M2.s.later.o]], [[3, "Both", true], [3, "Both", true]]);
+    T(
+      "Nor is the first of two saves in one row lost when the second was overwritten",
+      [now1, [M2.s.days[day].journal.mood, words(M2, day), !!M2.s.later.o]],
+      [
+        [3, "Both", true],
+        [3, "Both", true],
+      ],
+    );
     let read = 0;
     const log = long.log;
     long.log = async (pre, want1) => {
@@ -796,7 +1023,7 @@ Tests.add(({ T, group, at, mem }) => {
         }),
         tabs = views.map(v => fresh(v, vault)[1]),
         deliver = n => {
-          for (; n-- > 0 && way.length; ) {
+          for (; n-- > 0 && way.length;) {
             const [me, k, x] = way.shift(),
               other = 1 - me;
             views[me].mine.set(k, views[me].mine.get(k) - 1);
@@ -822,12 +1049,16 @@ Tests.add(({ T, group, at, mem }) => {
           s = tabs[n],
           what = rnd(6),
           id = "x" + i;
-        if (what < 2) s.act("w", t => t.set("days", day, "water", ((s.s.days[day] || {}).water || []).concat({ ml: i, at: i }))), want.water.add(i);
-        else if (what < 4) s.act("l", t => t.set("later", id, { id, title: id, len: 30, order: i })), want.later.add(id);
+        if (what < 2)
+          (s.act("w", t => t.set("days", day, "water", ((s.s.days[day] || {}).water || []).concat({ ml: i, at: i }))),
+            want.water.add(i));
+        else if (what < 4)
+          (s.act("l", t => t.set("later", id, { id, title: id, len: 30, order: i })), want.later.add(id));
         else if (what === 4) {
           const k = [...want.later].find(k => s.s.later[k]);
-          if (k) s.act("d", t => t.del("later", k)), want.later.delete(k);
-        } else if (n === 0) s.act("j", t => t.set("days", "2027-02-03", "journal", { text: "w" + i, at: i }), { merge: "j" });
+          if (k) (s.act("d", t => t.del("later", k)), want.later.delete(k));
+        } else if (n === 0)
+          s.act("j", t => t.set("days", "2027-02-03", "journal", { text: "w" + i, at: i }), { merge: "j" });
         if (rnd(3) === 0) s.save();
         if (rnd(3) === 0) deliver(rnd(9));
         if (rnd(9) === 0) await new Promise(done => setTimeout(done));
@@ -846,7 +1077,11 @@ Tests.add(({ T, group, at, mem }) => {
       await C.tidy();
       got.push([two[0].startsWith(all.slice(0, -1)), two[0] === two[1], plain(C) === two[0]]);
     }
-    T("Nothing is lost or doubled, both show the same, and so does a start after a power cut", got, Array(6).fill([true, true, true]));
+    T(
+      "Nothing is lost or doubled, both show the same, and so does a start after a power cut",
+      got,
+      Array(6).fill([true, true, true]),
+    );
   });
 
   group("The vault itself", async () => {
@@ -856,9 +1091,26 @@ Tests.add(({ T, group, at, mem }) => {
       text = "x\ud800y\u8000 " + "z".repeat(5000);
     await V.put("a", { at: 1 }, text);
     T("IndexedDB gives back what it got", [(await V.get("a")) === text, await V.list()], [true, [["a", { at: 1 }]]]);
-    await V.note([["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }], ["k.log.1", 1], ["other", 1]], []);
+    await V.note(
+      [
+        ["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }],
+        ["k.log.1", 1],
+        ["other", 1],
+      ],
+      [],
+    );
     await V.note([], ["other"]);
-    T("The log is read in order, and is no copy", [await V.log("k.log."), (await V.list()).length], [[["k.log.1", 1], ["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }]], 1]);
+    T(
+      "The log is read in order, and is no copy",
+      [await V.log("k.log."), (await V.list()).length],
+      [
+        [
+          ["k.log.1", 1],
+          ["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }],
+        ],
+        1,
+      ],
+    );
     await V.del(["a"]);
     T("and forgets what it should", await V.list(), []);
     const says = async idb => {
@@ -875,10 +1127,16 @@ Tests.add(({ T, group, at, mem }) => {
     const ask = r => () => ({ open: () => r }),
       late = {};
     setTimeout(() => late.onerror && late.onerror(), 5);
-      T("Blocked: the page goes on without it", await says(() => { throw new Error("SecurityError"); }), [false, true, 1, 3]);
-      T("Missing", await says(() => undefined), [false, true, 1, 3]);
-      T("Refused", await says(ask(late)), [false, true, 1, 3]);
-      T("Never answers", await says(ask({})), [false, true, 1, 3]);
+    T(
+      "Blocked: the page goes on without it",
+      await says(() => {
+        throw new Error("SecurityError");
+      }),
+      [false, true, 1, 3],
+    );
+    T("Missing", await says(() => undefined), [false, true, 1, 3]);
+    T("Refused", await says(ask(late)), [false, true, 1, 3]);
+    T("Never answers", await says(ask({})), [false, true, 1, 3]);
     await new Promise(ok => {
       const r = indexedDB.deleteDatabase(name);
       r.onsuccess = r.onerror = r.onblocked = ok;

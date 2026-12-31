@@ -301,7 +301,11 @@ const LightYear = (() => {
     const c = Sky.canvas;
     if (!c || c.width < 2) return;
     const shore = shoreOf(c.width, c.height),
-      s = Math.max(W / c.width, (H * line) / (c.height * (shore - 0.017)), (H * (1 - line)) / (c.height * (0.997 - shore))),
+      s = Math.max(
+        W / c.width,
+        (H * line) / (c.height * (shore - 0.017)),
+        (H * (1 - line)) / (c.height * (0.997 - shore)),
+      ),
       hy = c.height * shore * s;
     g.save();
     g.globalAlpha = 1;
@@ -342,11 +346,19 @@ const LightYear = (() => {
         g.globalCompositeOperation = "source-over";
         g.globalAlpha = clamp(D2 / (c.height * s * 0.06) - 0.67, 0, 1); /* near the shore it is behind the land */
         const water = waterBeside(c, su.x, shore + (shore - su.y) * 0.92);
-        pool(r, [[0, `rgba(${water},1)`], [0.5, `rgba(${water},.97)`], [1, `rgba(${water},0)`]]);
+        pool(r, [
+          [0, `rgba(${water},1)`],
+          [0.5, `rgba(${water},.97)`],
+          [1, `rgba(${water},0)`],
+        ]);
         g.globalAlpha = su.k;
         g.scale(1.6, 0.8);
         g.globalCompositeOperation = "lighter";
-        pool(r * 1.3, [[0, "rgba(255,164,88,.3)"], [0.3, "rgba(255,150,80,.17)"], [1, "rgba(255,140,70,0)"]]);
+        pool(r * 1.3, [
+          [0, "rgba(255,164,88,.3)"],
+          [0.3, "rgba(255,150,80,.17)"],
+          [1, "rgba(255,140,70,0)"],
+        ]);
       }
       g.restore();
       g.save();

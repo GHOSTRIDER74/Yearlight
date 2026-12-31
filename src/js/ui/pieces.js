@@ -59,4 +59,3 @@ const days7 = (value, flip) =>
     ),
   );
 const title = (text, ...rest) => h("div", { class: "head" }, h("h1", { class: "title", tabindex: -1 }, text), rest);
-

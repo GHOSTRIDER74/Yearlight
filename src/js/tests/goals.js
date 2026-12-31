@@ -96,8 +96,12 @@ Tests.add(({ T, group, at, reset, lift }) => {
             const e = d.querySelector(".steps .plain"),
               x = d.querySelector(".steps .ib").getBoundingClientRect(),
               goal = d.querySelector(".goal.open").getBoundingClientRect();
-            return [e.value, e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight,
-              d.querySelectorAll(".steps .plain")[1].offsetHeight, x.right <= goal.right - 8];
+            return [
+              e.value,
+              e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight,
+              d.querySelectorAll(".steps .plain")[1].offsetHeight,
+              x.right <= goal.right - 8,
+            ];
           }),
         [long, true, wide > 820 ? 34 : 44, true],
       );
@@ -115,11 +119,7 @@ Tests.add(({ T, group, at, reset, lift }) => {
     T("Deleting a step goes to the next one", press("Delete the step Step a"), "Step b");
     T("Deleting the last step stays on its goal", press("Delete the step Step b").startsWith("Goal g"), true);
     T("Deleting a goal goes to the next one", press("Delete goal").startsWith("Goal z"), true);
-    T(
-      "At the last year the focus goes to the other arrow",
-      press("Goals of 2028"),
-      "Goals of 2027",
-    );
+    T("At the last year the focus goes to the other arrow", press("Goals of 2028"), "Goals of 2027");
     show("year", { year: 2027, month: 2, star: null });
     T("Closing a month goes to the chart", press("Whole year").startsWith("2027, one light"), true);
     ui.goal = null;
@@ -222,7 +222,21 @@ Tests.add(({ T, group, at, reset, lift }) => {
 
   group("The day a goal was finished", () => {
     at("2027-06-10", "09:00");
-    const goal = o => ({ id: "g", name: "G", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: null, year: 2027, order: 1, created: "2027-01-01", ...o }),
+    const goal = o => ({
+        id: "g",
+        name: "G",
+        why: "",
+        steps: [],
+        target: null,
+        unit: "",
+        count: "none",
+        manual: 0,
+        month: null,
+        year: 2027,
+        order: 1,
+        created: "2027-01-01",
+        ...o,
+      }),
       step = (id, done) => ({ id, text: id, done }),
       put = (k, v, o) => goalDo("g", "x", t => t.set("goals", "g", k, v), o),
       day = () => (S().goals.g.doneAt ? D.at(S().goals.g.doneAt).day : null);
@@ -230,7 +244,11 @@ Tests.add(({ T, group, at, reset, lift }) => {
     put("manual", 3);
     T("Its number alone is not all of it", day(), null);
     put("steps", [step("a", true), step("b", true)]);
-    T("The last step finishes it, and the comparison knows the day", [day(), Compare.goalDay("g")], ["2027-06-10", "2027-06-10"]);
+    T(
+      "The last step finishes it, and the comparison knows the day",
+      [day(), Compare.goalDay("g")],
+      ["2027-06-10", "2027-06-10"],
+    );
     at("2027-06-20", "09:00");
     put("manual", 5);
     put("name", "Better");

@@ -194,7 +194,10 @@ const Ics = (() => {
           l = rules
             .filter(s => s.rule.until === null || s.rule.until >= lo)
             .flatMap(s => starts(s, lo, (n + 1) * YEAR + 2 * DAY).list.map(w => [w - s.from, s.to]));
-        years.set(n, l.reverse().sort((a, b) => a[0] - b[0])); /* of two at one moment the first in the file counts */
+        years.set(
+          n,
+          l.reverse().sort((a, b) => a[0] - b[0]),
+        ); /* of two at one moment the first in the file counts */
       }
       return years.get(n);
     };
@@ -471,7 +474,17 @@ const Ics = (() => {
   );
   /* The calendar as lists of raw properties. It yields now and then, so whoever runs it can let the page breathe. */
   function* scan(text) {
-    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0, clocks: 0 };
+    const cal = {
+      found: false,
+      name: "",
+      prodid: "",
+      method: "",
+      zones: new Map(),
+      events: [],
+      todos: 0,
+      lost: 0,
+      clocks: 0,
+    };
     if (!text.includes("\n")) text = text.replace(/\r/g, "\n");
     const stack = [];
     let ev = null,
@@ -641,7 +654,11 @@ const Ics = (() => {
     };
     const spend = n => (owed += n / OPS);
     const described = def => {
-      if (def.big) return Object.assign(zoneOf(def.id, () => 0), { over: true });
+      if (def.big)
+        return Object.assign(
+          zoneOf(def.id, () => 0),
+          { over: true },
+        );
       spend(def.n * 10);
       const subs = [];
       for (const s of def.subs) {
@@ -759,8 +776,7 @@ const Ics = (() => {
         all.push(read(raw));
         yield* breathe(2);
       }
-      const
-        master = all.find(e => !e.raw["RECURRENCE-ID"]),
+      const master = all.find(e => !e.raw["RECURRENCE-ID"]),
         moved = all.filter(e => e.raw["RECURRENCE-ID"]),
         lead = master || moved[0],
         title = lead.title || "Event without a name";
@@ -1101,7 +1117,10 @@ const Ics = (() => {
 
   /* What a file that is no calendar probably is, and what to do about it */
   const instead = text => {
-    const head = text.replace(/^\ufeff/, "").trimStart().slice(0, 400);
+    const head = text
+      .replace(/^\ufeff/, "")
+      .trimStart()
+      .slice(0, 400);
     if (!head) return "This file is empty.";
     if (head.startsWith("PK\u0003\u0004"))
       return "This is a zip file. Google Calendar packs its export like this. Open the zip first, then choose the .ics file inside it.";

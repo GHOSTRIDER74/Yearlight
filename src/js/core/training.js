@@ -250,4 +250,3 @@ const bestOf = (ex, before = "9999") => {
     if (d.day < before) for (const s of d.sets) if (better(s, b)) b = { w: s.w, r: s.r, day: d.day };
   return b;
 };
-

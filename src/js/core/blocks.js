@@ -133,4 +133,3 @@ const waterStreak = memo(today => {
   for (let k = D.add(today, -1); waterMet(k); k = D.add(k, -1)) n++;
   return n;
 });
-

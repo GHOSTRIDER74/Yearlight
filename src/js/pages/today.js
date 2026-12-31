@@ -244,6 +244,8 @@ function leadRow(b, now, today) {
   );
 }
 const lenWords = m => (m < 60 ? `${m} min` : D.len(m));
+/* Letters in the longest word. The styles use it to make a large name smaller rather than break a word in two. */
+const longest = name => Math.max(...name.split(/[\s/-]+/).map(w => [...w].length));
 function leadCard(k) {
   const today = k === D.today(),
     now = Clock.min(),
@@ -320,10 +322,16 @@ function leadCard(k) {
       h("p", { class: "l-k on num" }, h("i"), "Now"),
       h(
         "h2",
-        { class: "l-t clip2" },
+        { class: "l-t clip2", style: { "--letters": longest(cur.title) } },
         h("button", { onclick: () => editBlock(cur.id), title: "Edit " + cur.title }, cur.title),
       ),
-      h("p", { class: "l-m num" }, h("b", `${lenWords(cur.end - now)} left`), " ", h("span", { class: "nw" }, D.span(cur.start, cur.end))),
+      h(
+        "p",
+        { class: "l-m num" },
+        h("b", `${lenWords(cur.end - now)} left`),
+        " ",
+        h("span", { class: "nw" }, D.span(cur.start, cur.end)),
+      ),
       h(
         "div",
         { class: "l-p", "aria-hidden": "true" },
@@ -460,7 +468,7 @@ function workoutCard(k) {
         "div",
         { class: "txt" },
         h("div", { class: "card-h" }, h("h2", "Workout")),
-        h("div", { class: "big clip2", style: { "--long": Math.max(...name.split(/[\s-]+/).map(w => w.length)) } }, name),
+        h("div", { class: "big clip2", style: { "--letters": longest(name) } }, name),
         h("p", { class: "muted num", style: "margin-top:4px" }, line),
         h("div", { class: "sp" }),
         h(
@@ -794,6 +802,8 @@ const Wave = (() => {
     vt = 0,
     amp = 0,
     last = 0,
+    flow = 0,
+    calmAt = 0,
     on = false,
     rests = false;
   /* the sun on the water, one row for each ripple: shift, width, strength */
@@ -879,9 +889,13 @@ const Wave = (() => {
       if (still) {
         tilt = vt = amp = 0;
       }
-      /* Nothing left to move: an empty glass, a still sky, or a computer without graphics help, where every frame is hard work */
-      paint(still ? 0 : t);
-      if (Math.abs(want - lvl) < 0.001 && (still || ((rests || lvl < 0.004) && Math.abs(tilt) < 0.2 && amp < 0.05))) {
+      /* The ripples die down some seconds after the last drink. Then nothing is painted any more, and the computer rests too.
+         Without graphics help, where every frame is hard work, they stop at once. */
+      const pace = still || rests ? 0 : clamp((calmAt - t) / 4000, 0, 1);
+      flow += dt * 1000 * pace;
+      paint(flow);
+      if (Math.abs(want - lvl) < 0.001 && !pace && (still || (Math.abs(tilt) < 0.2 && amp < 0.05))) {
+        lvl = want;
         on = false;
         return;
       }
@@ -891,6 +905,7 @@ const Wave = (() => {
     requestAnimationFrame(step);
   }
   const run = () => {
+    calmAt = performance.now() + 9000;
     if (!on && el) {
       on = true;
       requestAnimationFrame(step);
@@ -912,14 +927,17 @@ const Wave = (() => {
         H = c.clientHeight;
         c.width = Math.round(W * r);
         c.height = Math.round(H * r);
-        paint(last);
+        paint(flow);
         run();
       }).observe(c);
     },
     level(x) {
-      want = Math.max(0, x);
+      const to = Math.max(0, x);
+      if (to === want && lvl === want) return;
+      want = to;
       run();
     },
+    retint: run /* the other look has other water */,
     slosh(ml) {
       vt += clamp(ml / 3, -190, 190);
       amp = Math.min(5, amp + 2.6);

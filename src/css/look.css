@@ -166,6 +166,9 @@ body:not([data-page="today"]) #sky::after {
   grid-template-columns: 116px 1fr;
   gap: 20px;
 }
+.t-deck .t-work .big {
+  --fs: 25px;
+}
 .t-deck .t-work .fig svg {
   height: 296px;
   bottom: -8px;
@@ -203,8 +206,20 @@ body:not([data-page="today"]) #sky::after {
   background: var(--mint);
   box-shadow: 0 0 12px var(--mint);
 }
+/* A large name gets smaller until its longest word fits: "Workout" is not to be read as "Worko" and "ut" */
+.l-now,
+.t-deck .t-work .txt {
+  container-type: inline-size;
+}
+.l-t,
+.t-deck .t-work .big {
+  font-size: clamp(16px, calc(170cqw / var(--letters, 1)), var(--fs));
+}
 .l-t {
-  font: 300 39px/1.08 var(--font-d);
+  --fs: 39px;
+  font-family: var(--font-d);
+  font-weight: 300;
+  line-height: 1.08;
   letter-spacing: -0.03em;
   margin-top: 8px;
   padding-bottom: 3px;
@@ -312,8 +327,8 @@ body:not([data-page="today"]) #sky::after {
   margin-left: auto;
   margin-right: -8px;
 }
-.lead.bare .l-now {
-  max-width: 460px;
+.lead.bare .l-m {
+  max-width: 420px;
 }
 .strip .d b {
   font-size: 19px;
@@ -384,8 +399,11 @@ body[data-page="year"] #sky canvas.scene {
   .t-deck .t-work .fig svg {
     height: 272px;
   }
+  .t-deck .t-work .big {
+    --fs: 22px;
+  }
   .l-t {
-    font-size: 32px;
+    --fs: 32px;
   }
 }
 @media (max-width: 1240px) and (min-width: 821px) {
@@ -448,20 +466,18 @@ body[data-page="year"] #sky canvas.scene {
     padding: 0;
   }
   /* half a screen each: the figure stands beside its words */
-  .t-deck .t-work,
-  .t-deck .t-water {
-    height: 224px;
-  }
   .t-deck .t-work {
-    grid-template-columns: 60px minmax(0, 1fr);
-    gap: 12px;
+    height: 224px;
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 10px;
+    margin: 0 -6px 0 -9px;
   }
   .t-deck .t-work .fig svg {
-    height: 172px;
-    bottom: 26px;
+    height: 148px;
+    bottom: 34px;
   }
   .t-deck .t-work .big {
-    font-size: 21px;
+    --fs: 21px;
   }
   .t-deck .t-water .big {
     font-size: 24px;
@@ -478,7 +494,7 @@ body[data-page="year"] #sky canvas.scene {
     padding: 18px 18px 16px;
   }
   .l-t {
-    font-size: 36px;
+    --fs: 36px;
   }
   .l-b {
     margin-top: 6px;
@@ -513,6 +529,44 @@ body[data-page="year"] #sky canvas.scene {
   }
   .horizon canvas {
     height: 780px;
+  }
+}
+/* the narrowest phones: one card under the other, and three buttons that fit their half */
+@media (max-width: 360px) {
+  .t-deck > .card {
+    width: 100%;
+  }
+  .t-deck > .t-water {
+    height: 210px;
+  }
+  .t-deck .t-work {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .dials .minis {
+    width: 100%;
+  }
+  .dials .minis button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+/* a finger needs 44 px */
+@media (max-width: 820px) {
+  .btn,
+  .btn.sm {
+    min-height: 44px;
+  }
+}
+/* a phone with everything twice as big: words before pictures */
+@media (max-width: 260px) {
+  .title {
+    overflow-wrap: anywhere;
+  }
+  .t-deck .t-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-deck .t-work .fig {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

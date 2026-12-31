@@ -188,7 +188,10 @@ Tests.add(({ T, group, at, reset, mem }) => {
     let got = 0;
     const box = document.createElement("div");
     document.body.appendChild(box);
-    VDOM.render(box, numField("Water goal", "2500", "ml", 100, 20000, v => (got = v)));
+    VDOM.render(
+      box,
+      numField("Water goal", "2500", "ml", 100, 20000, v => (got = v)),
+    );
     const el = box.querySelector("input");
     el.focus();
     el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

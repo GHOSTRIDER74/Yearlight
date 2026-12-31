@@ -484,6 +484,11 @@ mark {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.chart .col span.end {
+  left: auto;
+  right: 0;
+  transform: translateY(-4px);
+}
 .chart .axis {
   display: flex;
   gap: 6px;

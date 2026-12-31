@@ -164,8 +164,7 @@ const Desk =
                 text: "“2027 Planner” had been used more recently than Yearlight, so its planner was copied here. What was here before is kept beside the planner file.",
                 act: null,
               });
-            if (got.apart)
-              Store.addNotice(apartNotice(got.other, DESK.other));
+            if (got.apart) Store.addNotice(apartNotice(got.other, DESK.other));
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });
             if (!Store.frozen && laterThan(weigh(Store.raw(KEY)), there)) DESK.save(Store.raw(KEY));
             Store.sub(why => {

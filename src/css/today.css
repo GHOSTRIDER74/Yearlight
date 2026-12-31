@@ -171,23 +171,6 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-/* The longest word of the day's name fits on its line; only a very long one is broken */
-.t-work .txt {
-  container-type: inline-size;
-}
-.t-deck .t-work .txt .big {
-  font-size: clamp(16px, calc(100cqw / (var(--long, 1) * 0.55)), var(--name, 27px));
-}
-@media (max-width: 1380px) {
-  .t-work {
-    --name: 22px;
-  }
-}
-@media (max-width: 820px) {
-  .t-work {
-    --name: 21px;
-  }
-}
 /* The water of the day lies in the card like a lake; the words stand in front of it */
 .t-water canvas {
   position: absolute;
@@ -217,6 +200,10 @@
 }
 .t-water .big {
   font-variant-numeric: tabular-nums;
+}
+/* the undo button comes and goes, the heading stays where it is */
+.t-water .card-h .ib {
+  margin: -12px -6px -12px 0;
 }
 .t-water .muted {
   color: var(--ink);
@@ -513,8 +500,7 @@
   .say .btn {
     min-height: 44px;
   }
-  .t-work,
-  .t-water {
+  .t-work {
     height: 190px;
   }
   .t-work .fig svg {

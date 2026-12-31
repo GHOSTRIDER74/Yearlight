@@ -14,7 +14,9 @@ const goalsLeft = y => goalsIn(y).filter(g => goalInfo(g.id).frac < 1 - 1e-9 && 
    says which books. */
 const goalNameIn = (g, to) =>
   g.name.replace(/(\S+)( (?:in|during) )(20\d\d)(\.?)$/i, (all, word, by, y, dot) =>
-    +y !== goalYear(g) || /(ed|written|made|taken|bought|born|begun|sold|held|won|built|sent)$/i.test(word) ? all : word + by + to + dot,
+    +y !== goalYear(g) || /(ed|written|made|taken|bought|born|begun|sold|held|won|built|sent)$/i.test(word)
+      ? all
+      : word + by + to + dot,
   );
 /* Copies unfinished goals into a later year. Steps and numbers counted by hand go on from where they were; numbers that
    count by themselves start again, because they belong to their year. The old goal stays as it ended. */
@@ -26,7 +28,15 @@ function carryGoals(ids, to) {
       if (!g.id || goalNext(id)) continue; /* gone, or already carried over in another tab */
       const n = uid(),
         gone = to === now[0] && g.month && g.month < now[1];
-      t.set("goals", n, { ...g, id: n, name: goalNameIn(g, to), year: to, month: gone ? null : g.month, created: D.today(), from: id });
+      t.set("goals", n, {
+        ...g,
+        id: n,
+        name: goalNameIn(g, to),
+        year: to,
+        month: gone ? null : g.month,
+        created: D.today(),
+        from: id,
+      });
     }
   });
 }
@@ -186,7 +196,10 @@ function goalFrom(text) {
     const to = y && which(y[2]) - (/^before$/i.test(y[1]) && !/end of/i.test(y[0]) ? 1 : 0);
     if (y && to >= now) {
       out.year = to;
-      s = /^(in|for|during)$/i.test(y[1]) && /^2/.test(y[2]) && !/end of/i.test(y[0]) ? s.replace(/\.$/, "") : s.slice(0, y.index);
+      s =
+        /^(in|for|during)$/i.test(y[1]) && /^2/.test(y[2]) && !/end of/i.test(y[0])
+          ? s.replace(/\.$/, "")
+          : s.slice(0, y.index);
     }
   }
   const cash = new RegExp(`(?:^| )(${MONEY}) ?(${NUMBER})(k\\b)?(?= |$)`, "i").exec(s),

@@ -61,7 +61,15 @@ const barChart = (name, rows, none) => {
           h("i", { style: r.value ? { height: Math.max(2, (r.value / top) * 100) + "%" } : {} }),
           r.value > 0 &&
             (i === hi || r.now) &&
-            h("span", { style: { bottom: (r.value / top) * 100 + "%", transform: "translate(-50%, -4px)" } }, r.text),
+            /* the words over the last two bars end with their bar, or they would stick out of the card */
+            h(
+              "span",
+              {
+                class: i > rows.length - 3 && rows.length > 4 ? "end" : "",
+                style: { bottom: (r.value / top) * 100 + "%" },
+              },
+              r.text,
+            ),
         ),
       ),
     ),
@@ -590,7 +598,11 @@ function exCard(k, i, it, open) {
       "div",
       { class: "ex-h" },
       h("h3", { tabindex: -1 }, x.name),
-      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day).replace(/ /g, "\u00a0")}` : "First time"),
+      h(
+        "span",
+        { class: "best" },
+        best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day).replace(/ /g, "\u00a0")}` : "First time",
+      ),
       more,
     ),
     up &&

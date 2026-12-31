@@ -195,4 +195,3 @@ const skipHabit = (hb, k, on) =>
     else if (n) t.set("days", k, "habits", hb.id, { n });
     else t.del("days", k, "habits", hb.id);
   });
-

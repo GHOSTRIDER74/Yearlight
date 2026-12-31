@@ -73,8 +73,17 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
               split: "legs",
               runs: [],
               items: [
-                lift("squat", 5, [[110, 5], [110, 5], [110, 5], [110, 4]]),
-                lift("rdl", 8, [[97.5, 8], [97.5, 8], [97.5, 7]]),
+                lift("squat", 5, [
+                  [110, 5],
+                  [110, 5],
+                  [110, 5],
+                  [110, 4],
+                ]),
+                lift("rdl", 8, [
+                  [97.5, 8],
+                  [97.5, 8],
+                  [97.5, 7],
+                ]),
               ],
             },
           },
@@ -150,7 +159,13 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       "The weekday strip counts one set as one set",
       (() => {
         act("m", t => {
-          t.set("customDays", "one", { id: "one", name: "One", type: "sets", order: 1, items: [{ ex: "curl", sets: 1, reps: 5 }] });
+          t.set("customDays", "one", {
+            id: "one",
+            name: "One",
+            type: "sets",
+            order: 1,
+            items: [{ ex: "curl", sets: 1, reps: 5 }],
+          });
           t.set("days", D.today(), "split", "one");
         });
         draw();
@@ -167,10 +182,8 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         () =>
           asPhone(wide, d => [
             [...d.querySelectorAll(".ex-row .nm .clip")].filter(cut).map(e => e.textContent),
-            box(d.querySelector(".set.on .step .ib:last-child")).right >
-              box(d.querySelector(".set.on .set-ok")).left &&
-              box(d.querySelector(".set.on .step .ib:last-child")).bottom >
-                box(d.querySelector(".set.on .set-ok")).top,
+            box(d.querySelector(".set.on .step .ib:last-child")).right > box(d.querySelector(".set.on .set-ok")).left &&
+              box(d.querySelector(".set.on .step .ib:last-child")).bottom > box(d.querySelector(".set.on .set-ok")).top,
             d.documentElement.scrollWidth > wide,
           ]),
         [[], false, false],
@@ -185,15 +198,19 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     );
     T(
       "Last time stands above the sets there",
-      () => asPhone(390, d => {
-        const e = d.querySelector(".last-line");
-        return e.offsetHeight > 0 && e.textContent;
-      }),
+      () =>
+        asPhone(390, d => {
+          const e = d.querySelector(".last-line");
+          return e.offsetHeight > 0 && e.textContent;
+        }),
       "Last time: 110 kg × 5, 5, 5, 4",
     );
     T(
       "Different weights are each written out",
-      setsText("bench", [{ w: 80, r: 5 }, { w: 82.5, r: 3 }]),
+      setsText("bench", [
+        { w: 80, r: 5 },
+        { w: 82.5, r: 3 },
+      ]),
       "80 kg × 5, 82.5 kg × 3",
     );
     legs();
@@ -211,7 +228,10 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         document.documentElement.dataset.look = was;
         return got;
       }),
-      [["rgb(255, 255, 255)", "4px"], ["rgb(255, 255, 255)", "4px"]],
+      [
+        ["rgb(255, 255, 255)", "4px"],
+        ["rgb(255, 255, 255)", "4px"],
+      ],
     );
     ui.wtab = "volume";
     draw();
@@ -253,7 +273,10 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     T(
       "Typing the missing name takes the message away, in a new exercise and in a new day",
       [told(() => customEx("", () => 0)), told(() => dayBuilder())],
-      [["Give the exercise a name.", ""], ["Give the day a name.", ""]],
+      [
+        ["Give the exercise a name.", ""],
+        ["Give the day a name.", ""],
+      ],
     );
     reset();
     draw();
@@ -265,10 +288,24 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
   group("Quick log, the ways people write it", () => {
     at("2026-12-30", "18:00");
     reset();
-    act("m", t => t.set("customDays", "bike", { id: "bike", name: "Cycling", type: "distance", km: 20, min: 48, items: [], order: 1 }));
+    act("m", t =>
+      t.set("customDays", "bike", {
+        id: "bike",
+        name: "Cycling",
+        type: "distance",
+        km: 20,
+        min: 48,
+        items: [],
+        order: 1,
+      }),
+    );
     const read = text => {
       const r = quickLog(text, []);
-      return !r.ok ? `no: ${r.hint}` : r.sets ? r.sets.map(x => `${U.num(x.w)}x${x.r}`).join(" ") : `${U.trim(r.km, 3)} km ${r.sec} s`;
+      return !r.ok
+        ? `no: ${r.hint}`
+        : r.sets
+          ? r.sets.map(x => `${U.num(x.w)}x${x.r}`).join(" ")
+          : `${U.trim(r.km, 3)} km ${r.sec} s`;
     };
     for (const [text, want] of [
       ["squat 4x5 80", "80x5 80x5 80x5 80x5"],
@@ -320,7 +357,15 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       T(text, () => read(text), want);
     T(
       "What a hint suggests can be typed as it stands",
-      ["curl 3x12 10", "squat 80 5x4", "squat 4x5 80 80", "run 5k 5:00", "run 30 min", "run 400m", "pull ups 3x8 5"].map(text => {
+      [
+        "curl 3x12 10",
+        "squat 80 5x4",
+        "squat 4x5 80 80",
+        "run 5k 5:00",
+        "run 30 min",
+        "run 400m",
+        "pull ups 3x8 5",
+      ].map(text => {
         const say = quickLog(text, []).hint;
         return quickLog(/(?:like|write) ((?:curl|squat|run|pull ups).*)$/.exec(say)[1], []).ok;
       }),

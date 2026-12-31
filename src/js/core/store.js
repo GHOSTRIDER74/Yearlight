@@ -282,7 +282,9 @@ function makeStore(key, ls, vault = null) {
         twin = [known[m], before[m]].find(n => n && get(partKey(n)) === z);
       if (twin) index[m] = twin; /* a restored copy or an undo: it is stored already */
       else if (Zip.unpack(z) === text) made[(index[m] = `${m}.${uid()}`)] = z;
-      else for (const k of ["days", "blocks"]) Object.assign(open[k], old[m][k]); /* never trust a bad copy: leave it open */
+      else
+        for (const k of ["days", "blocks"])
+          Object.assign(open[k], old[m][k]); /* never trust a bad copy: leave it open */
     }
     for (const m of Object.keys(gaps)) if (!old[m]) index[m] = gaps[m]; /* still looking for it */
     const more = Object.keys(index).length ? { parts: index } : {};
@@ -414,7 +416,8 @@ function makeStore(key, ls, vault = null) {
       ["blocks", ["ics"]],
       ["repeats", ["ics"]],
     ])
-      for (const id of Object.keys(next[part])) if (S[part][id]) for (const k of names) back(next[part][id], k, S[part][id][k]);
+      for (const id of Object.keys(next[part]))
+        if (S[part][id]) for (const k of names) back(next[part][id], k, S[part][id][k]);
     back(next, "years", S.years);
     back(next.settings, "theme", S.settings.theme);
     if (!some) return next;
@@ -543,7 +546,10 @@ function makeStore(key, ls, vault = null) {
     if (same(a, c) || [a, b, c].some(Array.isArray)) return false;
     if (![a, b, c].some(isObj)) return true;
     const of = (o, k) => (isObj(o) ? o[k] : undefined);
-    return [a, b, c].every(v => v === undefined || isObj(v)) && Object.keys({ ...a, ...b, ...c }).every(k => skips(of(a, k), of(b, k), of(c, k)));
+    return (
+      [a, b, c].every(v => v === undefined || isObj(v)) &&
+      Object.keys({ ...a, ...b, ...c }).every(k => skips(of(a, k), of(b, k), of(c, k)))
+    );
   };
   /* The changes of the last row and these as one, or null */
   const onward = (from, steps) =>
@@ -582,7 +588,10 @@ function makeStore(key, ls, vault = null) {
       } catch (e) {
         /* the next save tries again */
         spent = old.concat(spent);
-        jots = rows.filter(([k]) => !spent.includes(k)).concat(jots).slice(-300);
+        jots = rows
+          .filter(([k]) => !spent.includes(k))
+          .concat(jots)
+          .slice(-300);
         break;
       }
     }
@@ -599,12 +608,17 @@ function makeStore(key, ls, vault = null) {
     if (frozen || checked) return;
     checked = true;
     const steps1 = l => Array.isArray(l) && l.every(x => Array.isArray(x) && Array.isArray(x[0])),
-      good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || steps1(e.steps));
+      good = ([, e]) =>
+        isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || steps1(e.steps));
     const found = rows.filter(r => good(r) && !inside(r[1].by, r[1].rev)),
-      again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
+      again = new Set(
+        found.flatMap(([, e]) => e.over || []),
+      ) /* put back once before, by a start that was lost as well */,
       lost = found
         .filter(([k]) => !again.has(k))
-        .map(([k, e]) => (e.steps ? { ...e, steps: e.steps.map(([p, was, now, src], i) => [p, was, now, src || `${k} ${i}`]) } : e));
+        .map(([k, e]) =>
+          e.steps ? { ...e, steps: e.steps.map(([p, was, now, src], i) => [p, was, now, src || `${k} ${i}`]) } : e,
+        );
     jotted = rows.map(([k, e]) => [k, (e && e.at) || +partsOf(k)[2] || 0]).concat(jotted);
     const mine = early;
     early = [];
@@ -640,7 +654,8 @@ function makeStore(key, ls, vault = null) {
       }
       for (const e of lost.slice(full + 1))
         /* what they have done here since the start is newer still */
-        for (const [p, was, now, src] of e.steps) put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))), src);
+        for (const [p, was, now, src] of e.steps)
+          put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))), src);
       if (full >= 0) for (const [p, was, now] of mine) put1(p, was, now, true);
       const { rev } = S;
       S = { ...sanitize(S), rev };
@@ -701,7 +716,10 @@ function makeStore(key, ls, vault = null) {
   /* Oldest first. What follows the name is the day or the time. */
   const tail = k => k.slice(key.length).split(".")[2],
     oldFirst = ks => ks.sort((a, b) => (tail(a) < tail(b) ? -1 : tail(a) > tail(b) ? 1 : 0)),
-    kinds = (a, b) => (all = keys(key + ".")) => oldFirst([a, b].flatMap(x => all.filter(k => k.startsWith(key + x)))),
+    kinds =
+      (a, b) =>
+      (all = keys(key + ".")) =>
+        oldFirst([a, b].flatMap(x => all.filter(k => k.startsWith(key + x)))),
     dailies = kinds(".snap.", ".copy."),
     extras = kinds(".extra.", ".saved.");
   const copies = () => dailies().concat(extras());
@@ -711,8 +729,7 @@ function makeStore(key, ls, vault = null) {
     const { text, index, made } = cut(S, parts),
       day = D.today(),
       head = JSON.stringify({ at: Clock.ms(), day, label: label || "", about: about(S), parts: index }),
-      ok =
-        lay(made) && put(label ? `${key}.saved.${Clock.ms()}` : `${key}.copy.${day}`, head + "\n" + Zip.pack(text));
+      ok = lay(made) && put(label ? `${key}.saved.${Clock.ms()}` : `${key}.copy.${day}`, head + "\n" + Zip.pack(text));
     making = [];
     lastSnap = Date.now();
     const old = dailies().slice(0, -7).concat(extras().slice(0, -3));
@@ -1258,7 +1275,10 @@ function makeStore(key, ls, vault = null) {
       const here = [key, key + ".rev", ...keys(partKey("")), ...copies(), ...keys(key + ".corrupt.")];
       return (
         sum(here, k => (get(k) === null ? 0 : k.length + get(k).length)) +
-        sum([...shelf].filter(([k]) => get(k) === null), ([, h]) => h.size)
+        sum(
+          [...shelf].filter(([k]) => get(k) === null),
+          ([, h]) => h.size,
+        )
       );
     },
     sub: f => {

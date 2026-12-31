@@ -83,4 +83,3 @@ function sheet(title, view, o = {}) {
   }
   return s;
 }
-

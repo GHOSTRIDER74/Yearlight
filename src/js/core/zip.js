@@ -122,4 +122,3 @@ const Zip = {
     return new TextDecoder("utf-8", { fatal: true }).decode(out);
   },
 };
-

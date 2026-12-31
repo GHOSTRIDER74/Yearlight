@@ -26,7 +26,8 @@ const CalendarFiles = (() => {
   const find = uid => {
     const m = known().get(uid) || { reps: [], blks: new Map() },
       id = uid.endsWith(Ics.OWN) ? uid.slice(0, -Ics.OWN.length) : "",
-      own = list => (id && Object.hasOwn(list, id) ? list[id] : null) /* the id comes from the file: it may be "constructor" */,
+      own = list =>
+        id && Object.hasOwn(list, id) ? list[id] : null /* the id comes from the file: it may be "constructor" */,
       r = own(S().repeats),
       b = own(S().blocks);
     return {
@@ -89,8 +90,7 @@ const CalendarFiles = (() => {
       seen = new Set(),
       keys = new Set(ev.over); /* a day that is over is still in the file, and may have been put off here */
     const mark = key => Ics.idOf(uid, key);
-    const daysAfter = (rid, k) =>
-      (daysOfRepeat().get(rid) || []).filter(b => b.id.slice(b.id.indexOf("@") + 1) >= k);
+    const daysAfter = (rid, k) => (daysOfRepeat().get(rid) || []).filter(b => b.id.slice(b.id.indexOf("@") + 1) >= k);
     const stop = (r, k) => {
       for (const b of daysAfter(r.id, k)) if (!b.done) set("blocks", b.id);
       if (r.from >= k) set("repeats", r.id);

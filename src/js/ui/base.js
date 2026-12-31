@@ -169,4 +169,3 @@ const undoLast = () => {
   }
   toast(x ? `Undid: ${x.label}` : "Nothing to undo", x ? { action: ["Redo", () => Store.redo()] } : {});
 };
-

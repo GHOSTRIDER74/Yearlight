@@ -21,7 +21,8 @@ const Sky = (() => {
     film = null,
     turn = 0;
   const instant = MODE === "test"; /* the checks wait for nothing */
-  const FADE = 1600;
+  const FADE = 1600,
+    MINUTE = 2400;
   const winNow = () => (hour === null ? Clock.min() / 60 : hour);
   const doyOf = k => D.num(k) - D.num(k.slice(0, 4) + "-01-01") + 1;
   const moonAge = k => ((((D.num(k) - 10962.75) / 29.530588) % 1) + 1) % 1; /* 6 January 2000 was a new moon */
@@ -101,7 +102,8 @@ const Sky = (() => {
     if (still || instant || !ms) c.style.opacity = "1";
     else {
       void c.offsetWidth;
-      c.style.transition = `opacity ${ms}ms linear`;
+      /* From one minute to the next hardly anything changes, so a few steps are enough. A smooth fade redraws the window at every frame. */
+      c.style.transition = `opacity ${ms}ms ${ms === MINUTE ? "steps(12)" : "linear"}`;
       c.style.opacity = "1";
     }
     clearTimeout(turn);
@@ -157,10 +159,15 @@ const Sky = (() => {
       };
     if (baked === key) go();
     else
-      run(Scene.bake(w, h, { quick: rough }), id, () => {
-        baked = key;
-        go();
-      }, slice);
+      run(
+        Scene.bake(w, h, { quick: rough }),
+        id,
+        () => {
+          baked = key;
+          go();
+        },
+        slice,
+      );
   }
   function clean() {
     for (const c of [...host.querySelectorAll("canvas.scene")])
@@ -269,6 +276,7 @@ const Sky = (() => {
     },
     retint() {
       if (lastQ) tint(lastQ);
+      Wave.retint();
     },
     setStill(b) {
       still = !!b;
@@ -284,7 +292,7 @@ const Sky = (() => {
         D.today() !== shown.split(",")[2] ||
         Math.abs(hr - last) > (force ? 1 / 90 : away ? 1 / 6 : 1 / 61)
       )
-        repaint(still ? 0 : 2400);
+        repaint(still ? 0 : MINUTE);
     },
     hour(h) {
       hour = h === null || h === undefined || !isFinite(h) ? null : ((+h % 24) + 24) % 24;

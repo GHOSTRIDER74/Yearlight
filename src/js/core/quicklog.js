@@ -92,7 +92,9 @@ function readFar(typed, out, word) {
   const d = FAR.exec(r);
   if (!d)
     return no(
-      t ? `Add the distance, like ${word} ${U.d === "mi" ? "3 mi" : "5k"} ${t.m[0].trim()}` : `Add the distance and time, like ${like}`,
+      t
+        ? `Add the distance, like ${word} ${U.d === "mi" ? "3 mi" : "5k"} ${t.m[0].trim()}`
+        : `Add the distance and time, like ${like}`,
     );
   const metres = /^m(?!i)/.test(d[2] || ""),
     km = metres ? d[1] / 1000 : d[1] * unit(d[2]);
@@ -209,14 +211,17 @@ function quickLog(text, first, on) {
   const rep = (n, w, r) => Array.from({ length: Math.min(+n, 99) }, () => ({ w, r: +r }));
   let m;
   if (body && (m = /^\d+(?:[\s,]+\d+)*$/.exec(rest))) return done(list(rest).map(r => ({ w: 0, r })));
-  if (body && (m = /^(\d+)\s*x\s*(\d+)$/.exec(rest))) return done(rep(Math.min(m[1], m[2]), 0, Math.max(m[1], m[2]))); /* 3x12 and 12x3 are both three sets of twelve */
+  if (body && (m = /^(\d+)\s*x\s*(\d+)$/.exec(rest)))
+    return done(rep(Math.min(m[1], m[2]), 0, Math.max(m[1], m[2]))); /* 3x12 and 12x3 are both three sets of twelve */
   if (body && !rest) return { ...out, hint: `Add the reps, like ${said} 12` };
   /* 82,5 is a weight, 5,5,4 are the reps of three sets */
   const load = rest
       .replace(/^\+\s*/, "")
       .replace(/^(\d+),(\d{1,2})(?![\d,.])/, "$1.$2")
       .replace(/((?:@|at)\s*\d+),(\d{1,2})(?=\D*$)/, "$1.$2")
-      .replace(/^(\d+\s*x\s*\d+\s+\+?\d+),(\d{1,2})(?=\D*$)/, (all, x, y) => (parseInt(x, 10) <= 10 ? `${x}.${y}` : all)),
+      .replace(/^(\d+\s*x\s*\d+\s+\+?\d+),(\d{1,2})(?=\D*$)/, (all, x, y) =>
+        parseInt(x, 10) <= 10 ? `${x}.${y}` : all,
+      ),
     plus = body ? "+" : "";
   /* "4x5 80" is four sets of five with 80, as people write it. "80x5 5" is two sets with 80. */
   if ((m = new RegExp(`^(\\d+)\\s*x\\s*(\\d+)\\s+(\\+?)${N}${UN}$`).exec(load))) {
@@ -227,7 +232,10 @@ function quickLog(text, first, on) {
       return { ...out, hint: `Which one is the weight? Write it like ${said} ${plus}${w} x ${r} x ${n}` };
   }
   if ((m = new RegExp(`^${N}${UN}\\s+(\\d+)\\s*x\\s*(\\d+)$`).exec(load)))
-    return { ...out, hint: `Write weight, reps, sets, like ${said} ${plus}${m[1]}${m[2] || ""} x ${Math.max(m[3], m[4])} x ${Math.min(m[3], m[4])}` };
+    return {
+      ...out,
+      hint: `Write weight, reps, sets, like ${said} ${plus}${m[1]}${m[2] || ""} x ${Math.max(m[3], m[4])} x ${Math.min(m[3], m[4])}`,
+    };
   if ((m = new RegExp(`^${N}${UN}\\s*x\\s*(\\d+)\\s*x\\s*(\\d+)$`).exec(load)))
     return done(rep(m[4], kg(m[1], m[2]), m[3]));
   if ((m = new RegExp(`^(\\d+)\\s*x\\s*(\\d+)\\s*(?:@|at)\\s*${N}${UN}$`).exec(load)))
@@ -277,4 +285,3 @@ const plateMath = (total, barW, unit) => {
     }
   return { side, made: barW + 2 * sum(side), off: Math.max(0, left * 2) };
 };
-

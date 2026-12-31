@@ -498,7 +498,12 @@ const myDaysList = () =>
               e.currentTarget,
               [
                 { label: "Duplicate", icon: "copy", run: () => copyDay(c.id) },
-                { label: "Delete", icon: "trash", danger: true, run: () => (dropDay(c.id), handOn("[data-new]", "#main h1")) },
+                {
+                  label: "Delete",
+                  icon: "trash",
+                  danger: true,
+                  run: () => (dropDay(c.id), handOn("[data-new]", "#main h1")),
+                },
               ],
               c.name,
             ),
@@ -712,4 +717,3 @@ function planSheet(tab = "week") {
     );
   });
 }
-

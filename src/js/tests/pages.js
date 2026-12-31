@@ -159,7 +159,11 @@ Tests.add(({ T, group, at, reset }) => {
       [all(".strip [aria-current] .dots i").length, all(".strip [aria-current] .dots i.on").length],
       [5, 4],
     );
-    T("Today counts the habits that are due, as the Habits page does", one("[aria-label='Habits'] .r").textContent, "0 of 1");
+    T(
+      "Today counts the habits that are due, as the Habits page does",
+      one("[aria-label='Habits'] .r").textContent,
+      "0 of 1",
+    );
     act("shut", t => {
       addBlock(t, { title: "Old", day: "2027-01-04", start: 600, end: 660 });
       t.set("days", "2027-01-04", "closed", true);
@@ -192,13 +196,19 @@ Tests.add(({ T, group, at, reset }) => {
     act("light", t => t.set("settings", "theme", "light"));
     applyLook();
     const bright = e => {
-      const c = getComputedStyle(e).color.match(/[\d.]+/g).map(Number);
+      const c = getComputedStyle(e)
+        .color.match(/[\d.]+/g)
+        .map(Number);
       return (c[0] + c[1] + c[2]) / 3 > 128;
     };
     show("habits");
     T("In the light look the words below the habits are light on the dark sky", bright(one(".key li")), true);
     closeDay();
-    T("In the light look what you did today is dark on a pale chip", bright(document.querySelector(".close .chip")), false);
+    T(
+      "In the light look what you did today is dark on a pale chip",
+      bright(document.querySelector(".close .chip")),
+      false,
+    );
     const sheet = document.querySelector("dialog[open]");
     if (sheet) sheet.close();
     act("dark", t => t.set("settings", "theme", "dark"));
@@ -219,7 +229,9 @@ Tests.add(({ T, group, at, reset }) => {
     show("habits");
     T(
       "No month name runs out of the 12-month map",
-      all(".heat").every(x => all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width)),
+      all(".heat").every(x =>
+        all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width),
+      ),
       true,
     );
   });
@@ -276,14 +288,22 @@ Tests.add(({ T, group, at, reset }) => {
           created: day,
         }),
       );
-      T(`${day}, a goal typed again opens the goal`, Cmd.find("goal read 12 books")[0].label, "Open the goal Read 12 books");
+      T(
+        `${day}, a goal typed again opens the goal`,
+        Cmd.find("goal read 12 books")[0].label,
+        "Open the goal Read 12 books",
+      );
     }
     reset();
     addParsed(Parser.parse("deep work 10 to 12", parseCtx()));
     show("today");
     one(".dials button.go").click();
     const f = Focus.cur() || {};
-    T("Focus started from Today belongs to the block of now", [f.label, f.bid === blocksOn(D.today())[0].id], ["Deep work", true]);
+    T(
+      "Focus started from Today belongs to the block of now",
+      [f.label, f.bid === blocksOn(D.today())[0].id],
+      ["Deep work", true],
+    );
     if (f.id) Focus.end(false);
 
     at("2027-01-04", "21:30");
@@ -306,7 +326,11 @@ Tests.add(({ T, group, at, reset }) => {
     reset();
     addParsed(Parser.parse("essay at 6pm", parseCtx()));
     carry(leftovers(D.today()), "2027-01-11", "Closed");
-    T("A block that moved out of the week stays in its template", weekOwn("2027-01-04").map(b => b.title), ["Essay"]);
+    T(
+      "A block that moved out of the week stays in its template",
+      weekOwn("2027-01-04").map(b => b.title),
+      ["Essay"],
+    );
 
     at("2027-01-04", "07:10");
     reset();
@@ -328,7 +352,11 @@ Tests.add(({ T, group, at, reset }) => {
     write(one(".later input"), "call the plumber");
     closePlan();
     openPlan(D.today());
-    T("What was typed for later is still there after the timeline closed", one(".later input").value, "call the plumber");
+    T(
+      "What was typed for later is still there after the timeline closed",
+      one(".later input").value,
+      "call the plumber",
+    );
     one(".later form").requestSubmit();
     await soon();
     T(
@@ -389,7 +417,11 @@ Tests.add(({ T, group, at, reset }) => {
     T("The evening sheet open over midnight says today", top(".cl p").textContent, "Today at 6:00 PM");
     top("form").requestSubmit();
     await soon();
-    T("And so does its note", note.lastChild.querySelector("span").textContent, "Monday closed. 1 block moved to today");
+    T(
+      "And so does its note",
+      note.lastChild.querySelector("span").textContent,
+      "Monday closed. 1 block moved to today",
+    );
     shut();
   });
 

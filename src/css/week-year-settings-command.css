@@ -639,7 +639,7 @@ dialog.bare .sheet-in {
   .rv td {
     white-space: nowrap;
   }
-  @media (max-width: 385px) {
+  @media (max-width: 440px) {
     .rv table {
       font-size: 13px;
     }

@@ -396,11 +396,7 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     const g = row(pair(2026, 2025), "goals");
     T(
       "Goals finished on an unknown day are in the total, in no month, and that is said",
-      [
-        g.a,
-        g.by.map(m => m[0].v),
-        /count in the total and in no month: 3 in 2026, 0 in 2025\./.test(card(2026)),
-      ],
+      [g.a, g.by.map(m => m[0].v), /count in the total and in no month: 3 in 2026, 0 in 2025\./.test(card(2026))],
       ["3", Array(12).fill(null), true],
     );
     goal("now", { year: 2027, steps: [{ id: "s", text: "s", done: true }] });
@@ -423,7 +419,13 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     reset();
     act("x", t => {
       for (const n of [1, 2, 3])
-        t.set("blocks", "b" + n, { id: "b" + n, title: "Plan " + n, day: "2026-06-16", start: n * 60, end: n * 60 + 30 });
+        t.set("blocks", "b" + n, {
+          id: "b" + n,
+          title: "Plan " + n,
+          day: "2026-06-16",
+          start: n * 60,
+          end: n * 60 + 30,
+        });
       t.set("days", "2026-06-16", "water", water(200));
       t.set("days", "2025-06-16", "journal", { mood: 4, at: 1 });
     });
@@ -436,11 +438,7 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
       [false, false, true, true],
     );
     act("x", t => t.set("days", "2026-06-16", "habits", "walk", { n: 1 }));
-    T(
-      "With one habit kept only that is said",
-      [/1 of 2 habits/.test(text()), /0 of 3/.test(text())],
-      [true, false],
-    );
+    T("With one habit kept only that is said", [/1 of 2 habits/.test(text()), /0 of 3/.test(text())], [true, false]);
     act("x", t => t.del("days", "2025-06-16"));
     act("x", t => t.del("days", "2026-06-16", "habits"));
     T("And with nothing left there is no card", OnThisDay("2027-06-16"), null);
@@ -457,9 +455,19 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     act("r", t => addBlock(t, { title: "x", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily" } }));
     const endless = next();
     act("r", t =>
-      addBlock(t, { title: "y", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily", until: "2028-03-01" } }),
+      addBlock(t, {
+        title: "y",
+        day: "2027-11-01",
+        start: 60,
+        end: 90,
+        repeat: { type: "daily", until: "2028-03-01" },
+      }),
     );
-    T("Next year is there when a plan reaches into it, not for a repeat without an end", [endless, next()], [false, true]);
+    T(
+      "Next year is there when a plan reaches into it, not for a repeat without an end",
+      [endless, next()],
+      [false, true],
+    );
 
     /* Exercises that are gone, and names of emoji */
     reset();
@@ -696,7 +704,11 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
           nums = ids.map(id => ten[id]).filter(x => x && x.num),
           l = spots(ten),
           at = nums.map(x => l.findIndex(y => y.t === x.num));
-        return [nums.length, at.every(i => l[i + 1].y - l[i + 1].size * 0.75 >= l[i].y + l[i].size * 0.2 + 4), new Set(at.map(i => l[i].y)).size];
+        return [
+          nums.length,
+          at.every(i => l[i + 1].y - l[i + 1].size * 0.75 >= l[i].y + l[i].size * 0.2 + 4),
+          new Set(at.map(i => l[i].y)).size,
+        ];
       })(),
       [10, true, 3],
     );
@@ -752,14 +764,21 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
         put("canvas", sky);
         put("sun", { x: 0.5, y: shore - 0.15, k });
         LightYear.backdrop(g, 1200, 600, 0.62);
-        return look(g, at, (Math.max(1200 / w, (600 * 0.62) / (h * (shore - 0.017)), (600 * 0.38) / (h * (0.997 - shore))) * h) / 600);
+        return look(
+          g,
+          at,
+          (Math.max(1200 / w, (600 * 0.62) / (h * (shore - 0.017)), (600 * 0.38) / (h * (0.997 - shore))) * h) / 600,
+        );
       } finally {
         for (const [k, d] of real) Object.defineProperty(Sky, k, d);
       }
     };
     T(
       "The shore stands on the line, from a tall window and from a wide one",
-      [[390, 844, 0.451], [1440, 900, 0.517]].map(x => behind(...x, (g, at) => at.toFixed(2))),
+      [
+        [390, 844, 0.451],
+        [1440, 900, 0.517],
+      ].map(x => behind(...x, (g, at) => at.toFixed(2))),
       ["0.62", "0.62"],
     );
     T(
@@ -772,14 +791,25 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     );
     T(
       "The sun in the water is warm, and no lump with an edge, also when it has hardly any fire yet",
-      [1, 0.03].map(k => behind(1440, 900, 0.517, (g, at, tall) => {
-        const px = y => [...g.getImageData(600, Math.round(y * 600), 1, 1).data],
-          mid = 0.62 + 0.138 * tall,
-          [r, green, b] = px(mid),
-          edge = Math.abs(px(mid + 0.015 * tall)[1] - px(mid + 0.021 * tall)[1]);
-        return [r > green && green > b, edge < 12];
-      }, k)),
-      [[true, true], [false, true]],
+      [1, 0.03].map(k =>
+        behind(
+          1440,
+          900,
+          0.517,
+          (g, at, tall) => {
+            const px = y => [...g.getImageData(600, Math.round(y * 600), 1, 1).data],
+              mid = 0.62 + 0.138 * tall,
+              [r, green, b] = px(mid),
+              edge = Math.abs(px(mid + 0.015 * tall)[1] - px(mid + 0.021 * tall)[1]);
+            return [r > green && green > b, edge < 12];
+          },
+          k,
+        ),
+      ),
+      [
+        [true, true],
+        [false, true],
+      ],
     );
     T(
       "The year is not saved while the sky is still a sketch",

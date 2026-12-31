@@ -20,8 +20,9 @@ const CHECK = {
   updateLast: x => num(x, 0, 1e14),
   updateFound: x => x === "" || VERSION.test(x),
   version: x => x === null || VERSION.test(x),                 /* the last one whose news was shown. Version 1.0.0 did not write it. */
+  moved: x => typeof x === "boolean",                          /* the planner came from 2027 Planner, and nobody has been told yet */
 };
-const DEFAULTS = { bounds: null, maximized: false, zoom: 0, tray: null, notify: true, shortcut: null, updateAuto: null, updateLast: 0, updateFound: "", version: null };
+const DEFAULTS = { bounds: null, maximized: false, zoom: 0, tray: null, notify: true, shortcut: null, updateAuto: null, updateLast: 0, updateFound: "", version: null, moved: false };
 /* On the first start the first of these that no other app has taken becomes the shortcut */
 const FIRST_KEYS = ["Control+Alt+P", "Control+Alt+N", "Control+Alt+Space", "Control+Shift+Space"];
 

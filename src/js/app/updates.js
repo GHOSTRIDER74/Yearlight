@@ -191,14 +191,11 @@ const Updates = (() => {
       h(
         "div",
         { class: "row wrap", key: "do" },
-        v.state === "downloading" && h("button", { class: "btn sm", key: "stop", onclick: () => a.ask("stop") }, "Stop"),
+        v.state === "downloading" &&
+          h("button", { class: "btn sm", key: "stop", onclick: () => a.ask("stop") }, "Stop"),
         !works &&
           v.how === "install" &&
-          h(
-            "button",
-            { class: "btn primary", key: "now", onclick: once(() => a.ask("install")) },
-            "Update now",
-          ),
+          h("button", { class: "btn primary", key: "now", onclick: once(() => a.ask("install")) }, "Update now"),
         !works &&
           h(
             "button",

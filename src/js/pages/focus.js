@@ -442,9 +442,7 @@ let tapAt = -1e9;
 const once = f => e => {
   const now = performance.now(),
     quick = now - tapAt < 400,
-    again =
-      e.detail > 1 ||
-      (e.pointerType ? e.pointerType !== "mouse" && quick : !e.detail && e.isTrusted && quick);
+    again = e.detail > 1 || (e.pointerType ? e.pointerType !== "mouse" && quick : !e.detail && e.isTrusted && quick);
   if (again && !e.pointerType && !e.detail) tapAt = now;
   if (again) return;
   tapAt = now;
