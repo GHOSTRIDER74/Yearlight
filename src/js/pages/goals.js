@@ -1,5 +1,5 @@
 /* ==================================================================
-   GOALS: what you want from a year, one year at a time
+   GOALS: one year at a time
    ================================================================== */
 let goalDraft = "",
   goalEl = null;
@@ -580,7 +580,7 @@ Pages.goals = {
       h("input", {
         class: "field",
         "aria-label": "Add a goal",
-        placeholder: "Add a goal, like: read 12 books",
+        placeholder: "Add a goal, like: swim 40 km by September",
         autocomplete: "off",
         enterkeyhint: "done",
         maxlength: 200,
@@ -598,7 +598,7 @@ Pages.goals = {
       h(
         "div",
         { class: "head", key: "head" },
-        h("h1", { class: "title", tabindex: -1 }, `What you ${past ? "wanted" : "want"} from ${y}`),
+        h("h1", { class: "title", tabindex: -1 }, `Your goals for ${y}`),
         all.length > 0 && h("span", { class: "aside num" }, `${done} of ${plural(all.length, "goal")} done`),
         h(
           "div",

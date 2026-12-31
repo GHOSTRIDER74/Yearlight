@@ -22,7 +22,7 @@ function demoState() {
     first = demoFirst(y),
     began = demoBegan(y),
     all = D.range(first, today),
-    /* The week turns so that June 16, the day the sample opens on, is always a push day */
+    /* The week turns so that June 16, the day the sample opens on, is always a leg day */
     turn = D.dow(`${y}-06-16`) - 3,
     onDow = w => ((w - 1 + turn + 7) % 7) + 1,
     week = Object.fromEntries(Object.entries(STARTER).map(([w, x]) => [onDow(+w), x])),
@@ -303,14 +303,14 @@ function demoState() {
         ...o,
       };
     };
-  goal("app", "Launch the app", 1, {
-    why: "It has been in my head for three years. I want to see someone use it.",
-    steps: steps(["*Finish the design", "*Build the first version", "*Test with ten people", "Open it to everyone"]),
+  goal("hut", "Walk from hut to hut in the Alps", 1, {
+    why: "Five days with only what fits in a rucksack. I have wanted this since the photo in Dad's hallway.",
+    steps: steps(["*Choose the route", "*Walk 20 km in one day", "*Break in the new boots", "Book the four huts"]),
     month: 7,
-    from: "app0",
+    from: "hut0",
   });
-  goal("half", "Run a half marathon", 2, {
-    steps: steps(["*Buy proper shoes", "*Run 5 km without stopping", "Run 15 km", "Sign up for the race"]),
+  goal("run", "Run 600 km", 2, {
+    steps: steps(["*Run 5 km without stopping", "*Run before work once a week", "Run 15 km", "Run along the whole river"]),
     target: 600,
     count: "distance",
     month: 10,
@@ -389,7 +389,7 @@ function demoBefore(st, y) {
     "First warm evening. Sat outside until dark.",
     "Tidied one drawer and felt like a new person.",
     "A slow day, and that was fine.",
-    "Lunch with Maya. We talked about the app again.",
+    "Lunch with Maya. We talked about the mountains again.",
     "Tired, but I went for the run anyway.",
     "Found the old photos and called Dad.",
   ];
@@ -469,11 +469,11 @@ function demoBefore(st, y) {
       };
     },
     step = (id, text, done) => ({ id, text, done });
-  goal("app0", "Launch the app", 1, {
+  goal("hut0", "Walk from hut to hut in the Alps", 1, {
     steps: [
-      step("a", "Write down what it should do", true),
-      step("b", "Finish the design", false),
-      step("c", "Open it to everyone", false),
+      step("a", "Ask Sam how it was", true),
+      step("b", "Choose the route", false),
+      step("c", "Book the huts", false),
     ],
     month: 11,
   });

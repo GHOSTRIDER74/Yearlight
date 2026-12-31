@@ -135,7 +135,7 @@ function sayBar(day, o = {}) {
       h("input", {
         class: "field",
         "aria-label": o.label || "Type your day in one sentence",
-        placeholder: o.label || "Type your day in one sentence",
+        placeholder: o.label || "Write your day: run at 7, report 9 to 12, call Dad",
         autocomplete: "off",
         enterkeyhint: "done",
         maxlength: 600,
@@ -541,42 +541,38 @@ function waterCard(k) {
     has = (dayRec(k).water || []).length > 0;
   return h(
     "section",
-    { class: "card glass", "aria-label": "Water" },
+    { class: "card glass t-water", "aria-label": "Water" },
+    h("canvas", {
+      opaque: true,
+      role: "img",
+      "aria-label": `${U.water(ml)} of ${U.water(goal)}`,
+      ref: el => Wave.mount(el),
+      upd: () => Wave.level(ml / goal),
+    }),
     h(
       "div",
-      { class: "t-water" },
-      h("canvas", {
-        opaque: true,
-        role: "img",
-        "aria-label": `${U.water(ml)} of ${U.water(goal)}`,
-        ref: el => Wave.mount(el),
-        upd: () => Wave.level(ml / goal),
-      }),
+      { class: "txt" },
       h(
         "div",
-        { class: "txt" },
+        { class: "card-h" },
+        h("h2", "Water"),
+        h("span", { class: "r" }, has && ib("undo", "Take back the last drink", () => undoWater(k), "sm")),
+      ),
+      h("div", { class: "big" }, U.waterNum(ml)),
+      h("p", { class: "muted num small", style: "margin-top:3px" }, `of ${U.water(goal)}`),
+      n > 0 && h("p", { class: "muted small num" }, `${n} day streak`),
+      h("div", { class: "sp" }),
+      k <= D.today() &&
         h(
           "div",
-          { class: "card-h" },
-          h("h2", "Water"),
-          h("span", { class: "r" }, has && ib("undo", "Take back the last drink", () => undoWater(k), "sm")),
-        ),
-        h("div", { class: "big" }, U.waterNum(ml)),
-        h("p", { class: "muted num small", style: "margin-top:3px" }, `of ${U.water(goal)}`),
-        n > 0 && h("p", { class: "muted small num" }, `${n} day streak`),
-        h("div", { class: "sp" }),
-        k <= D.today() &&
+          { class: "row", style: "gap:4px" },
           h(
-            "div",
-            { class: "row", style: "gap:4px" },
-            h(
-              "button",
-              { class: "btn sm water num", style: "flex:1;padding:0 6px", onclick: () => pourWater(U.sip, k) },
-              `+${U.water(U.sip)}`,
-            ),
-            ib("more", "Other amounts", e => waterMenu(e, k), "sm solid", { "aria-haspopup": "menu" }),
+            "button",
+            { class: "btn sm water num", style: "flex:1;padding:0 6px", onclick: () => pourWater(U.sip, k) },
+            `+${U.water(U.sip)}`,
           ),
-      ),
+          ib("more", "Other amounts", e => waterMenu(e, k), "sm solid", { "aria-haspopup": "menu" }),
+        ),
     ),
   );
 }
@@ -664,8 +660,8 @@ function focusCard() {
   return h(
     "section",
     { class: "card glass t-ring", "aria-label": "Focus" },
-    ring(
-      f ? (Focus.left(f) * 1000) / f.dur : 1,
+    sunPath(
+      f ? 1 - (Focus.left(f) * 1000) / f.dur : 0,
       f
         ? h(
             "button",
@@ -783,9 +779,12 @@ function dayStrip() {
 }
 
 /* ---- the water glass: a spring-driven surface on a small canvas ---- */
+/* The water of the day fills its card like a lake at first light. The canvas is as big as the card. */
 const Wave = (() => {
   let el = null,
     g = null,
+    W = 0,
+    H = 0,
     lvl = 0,
     want = 0,
     tilt = 0,
@@ -794,77 +793,72 @@ const Wave = (() => {
     last = 0,
     on = false,
     rests = false;
-  const W = 88,
-    H = 214;
+  /* the sun on the water, one row for each ripple: shift, width, strength */
+  const GLINTS = [
+    [0, 34, 0.42],
+    [-11, 15, 0.3],
+    [9, 25, 0.3],
+    [-3, 9, 0.22],
+    [13, 14, 0.18],
+    [-6, 7, 0.12],
+  ];
   function paint(t) {
-    const r = el.width / W;
+    if (!W || !H) return;
+    const r = el.width / W,
+      light = document.documentElement.dataset.look === "light";
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, W, H);
-    const top = 6,
-      bot = H - 5,
-      x0 = 5,
-      x1 = W - 5,
-      in2 = 7,
-      edge = y => (in2 * (y - top)) / (bot - top),
-      glass = () => {
-        g.beginPath();
-        g.moveTo(x0, top);
-        g.lineTo(x0 + in2, bot - 8);
-        g.quadraticCurveTo(x0 + in2 + 1, bot, x0 + in2 + 9, bot);
-        g.lineTo(x1 - in2 - 9, bot);
-        g.quadraticCurveTo(x1 - in2 - 1, bot, x1 - in2, bot - 8);
-        g.lineTo(x1, top);
-      };
-    const y0 = bot - 4 - (bot - top - 16) * clamp(lvl, 0, 1.03),
+    if (lvl <= 0.004) return;
+    /* a full day leaves a strip of sky, a first sip already shows */
+    const y0 = H - 6 - (H - 30) * clamp(lvl, 0, 1),
       surf = (x, ph, k) =>
         y0 +
         (tilt * (x - W / 2)) / (W / 2) +
-        Math.sin(x * 0.115 + t * 0.0021 * k + ph) * (1.1 + amp) +
-        Math.sin(x * 0.06 - t * 0.0014 * k + ph) * (0.8 + amp * 0.6);
-    if (lvl > 0.004) {
-      g.save();
-      glass();
-      g.closePath();
-      g.clip();
-      for (const [ph, k, a] of [
-        [1.7, -1, 0.5],
-        [0, 1, 1],
-      ]) {
-        g.beginPath();
-        g.moveTo(0, H);
-        for (let x = 0; x <= W; x += 2) g.lineTo(x, surf(x, ph, k));
-        g.lineTo(W, H);
-        g.closePath();
-        const q = g.createLinearGradient(0, y0 - 6, 0, bot);
-        q.addColorStop(0, `rgba(126,203,255,${a * 0.95})`);
-        q.addColorStop(0.25, `rgba(66,160,248,${a * 0.92})`);
-        q.addColorStop(1, `rgba(24,92,196,${a * 0.95})`);
-        g.fillStyle = q;
-        g.fill();
-      }
+        Math.sin(x * 0.042 + t * 0.0013 * k + ph) * (1.5 + amp) +
+        Math.sin(x * 0.023 - t * 0.0009 * k + ph) * (1.2 + amp * 0.6);
+    for (const [ph, k, top, deep] of light
+      ? [
+          [1.7, -1, "rgba(120,186,226,.5)", "rgba(92,160,212,.5)"],
+          [0, 1, "rgba(150,206,238,.72)", "rgba(96,164,214,.8)"],
+        ]
+      : [
+          [1.7, -1, "rgba(74,150,214,.4)", "rgba(20,64,120,.5)"],
+          [0, 1, "rgba(38,104,166,.8)", "rgba(8,34,74,.92)"],
+        ]) {
       g.beginPath();
-      for (let x = 0; x <= W; x += 2) g[x ? "lineTo" : "moveTo"](x, surf(x, 0, 1));
-      g.strokeStyle = "rgba(226,245,255,.9)";
-      g.lineWidth = 1.3;
-      g.stroke();
-      g.restore();
+      g.moveTo(0, H);
+      for (let x = 0; x <= W + 3; x += 4) g.lineTo(x, surf(x, ph, k) - (k < 0 ? 4 : 0));
+      g.lineTo(W, H);
+      g.closePath();
+      const q = g.createLinearGradient(0, y0 - 6, 0, Math.max(y0 + 90, H));
+      q.addColorStop(0, top);
+      q.addColorStop(1, deep);
+      g.fillStyle = q;
+      g.fill();
     }
-    glass();
-    g.lineWidth = 1.6;
-    g.strokeStyle = "rgba(226,240,250,.62)";
-    g.stroke();
+    /* the light of the horizon lies on the water, brightest on one side */
     g.beginPath();
-    g.ellipse(W / 2, top, (x1 - x0) / 2, 2.6, 0, 0, 7);
-    g.lineWidth = 1.2;
-    g.strokeStyle = "rgba(240,250,255,.8)";
+    for (let x = 0; x <= W + 3; x += 4) g[x ? "lineTo" : "moveTo"](x, surf(x, 0, 1));
+    const s = g.createLinearGradient(0, 0, W, 0);
+    s.addColorStop(0, "rgba(255,214,160,.25)");
+    s.addColorStop(0.72, light ? "rgba(255,250,240,.95)" : "rgba(255,226,184,.95)");
+    s.addColorStop(1, "rgba(255,214,160,.35)");
+    g.strokeStyle = s;
+    g.lineWidth = 1.5;
     g.stroke();
-    g.beginPath();
-    g.moveTo(x0 + 7 + edge(20), 20);
-    g.lineTo(x0 + 7 + edge(bot - 26), bot - 26);
-    g.lineWidth = 3;
+    g.lineWidth = 1.4;
     g.lineCap = "round";
-    g.strokeStyle = "rgba(255,255,255,.20)";
-    g.stroke();
+    GLINTS.forEach(([dx, w, a], i) => {
+      const y = y0 + 8 + i * 7 + i * i * 1.1;
+      if (y > H - 4) return;
+      const wide = w + Math.sin(t * 0.0011 + i * 1.9) * 4,
+        x = W * 0.72 + dx + Math.sin(t * 0.0007 + i * 2.3) * 4;
+      g.strokeStyle = `rgba(${light ? "255,252,244" : "255,220,172"},${a})`;
+      g.beginPath();
+      g.moveTo(x - wide / 2, y);
+      g.lineTo(x + wide / 2, y);
+      g.stroke();
+    });
   }
   function step(t) {
     if (!el || !el.isConnected) {
@@ -906,12 +900,18 @@ const Wave = (() => {
     },
     mount(c) {
       el = c;
-      const r = Math.min(3, devicePixelRatio || 1);
-      c.width = W * r;
-      c.height = H * r;
       g = c.getContext("2d");
       lvl = want;
-      run();
+      new ResizeObserver(() => {
+        const r = Math.min(2, devicePixelRatio || 1);
+        if (el !== c || !c.clientWidth) return;
+        W = c.clientWidth;
+        H = c.clientHeight;
+        c.width = Math.round(W * r);
+        c.height = Math.round(H * r);
+        paint(last);
+        run();
+      }).observe(c);
     },
     level(x) {
       want = Math.max(0, x);

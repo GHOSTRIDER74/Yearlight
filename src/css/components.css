@@ -137,12 +137,12 @@ a.btn {
   flex: none;
 }
 .btn.primary {
-  background: var(--white);
-  color: var(--on-white);
+  background: linear-gradient(180deg, var(--sun), var(--sun-2));
+  color: var(--on-sun);
   box-shadow: 0 1px 14px rgba(0, 0, 0, 0.3);
 }
 .btn.primary:hover {
-  background: var(--hi);
+  background: var(--sun);
 }
 .btn.sm {
   min-height: 30px;
@@ -460,7 +460,7 @@ input[type="date"].field {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: #fff;
+  background: var(--sun);
   transform-origin: left;
   transition:
     width var(--slow) var(--ease),

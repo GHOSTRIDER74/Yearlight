@@ -246,4 +246,4 @@ function plateSheet(kg) {
     );
   });
 }
-const STARTER = { 1: "legs", 2: "run", 3: "push", 4: "rest", 5: "pull", 6: "rest", 7: "run" };
+const STARTER = { 1: "pull", 2: "run", 3: "legs", 4: "rest", 5: "push", 6: "run", 7: "rest" };
