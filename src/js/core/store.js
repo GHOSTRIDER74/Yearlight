@@ -117,10 +117,18 @@ function makeVault(name, idb, wait = 8000) {
   const range = pre => IDBKeyRange.bound(pre, pre + "\uffff");
   return {
     get,
-    /* The last saves, each with what it changed. They have no head, so they are never taken for a copy. */
-    async log(pre) {
-      const [ks, vs] = await run("readonly", (_, texts) => [texts.getAllKeys(range(pre)), texts.getAll(range(pre))]);
-      return ks.map((k, i) => [k, vs[i]]);
+    /* The last saves, each with what it changed. They have no head, so they are never taken for a copy. Only those with a
+       name that is wanted are read, the others come without a value. */
+    async log(pre, want = () => true) {
+      const found = new Map();
+      const [ks] = await run("readonly", (_, texts) => {
+        const all = texts.getAllKeys(range(pre));
+        all.onsuccess = () => {
+          for (const k of all.result.filter(want)) texts.get(k).onsuccess = e => found.set(k, e.target.result);
+        };
+        return [all];
+      });
+      return ks.map(k => [k, found.get(k)]);
     },
     note: (rows, gone) =>
       run("readwrite", (_, texts) => rows.map(([k, v]) => texts.put(v, k)).concat(gone.map(k => texts.delete(k)))),
@@ -147,7 +155,7 @@ function makeVault(name, idb, wait = 8000) {
      key.snap.DAY, key.extra.TIME   the same, made by version 1.0.0. An old tab may still write, replace or drop these, so
                       it must never meet the new ones under its own names
    All of this is written at once, also while the tab closes. The vault holds the copies, with their months inside, and
-     key.log.REV.TAB  what one save changed. Browsers write localStorage to the disk late, a big planner only after many
+     key.log.REV.TAB.TIME  what one save changed, or a run of them that wrote on in one text. Browsers write localStorage to the disk late, a big planner only after many
                       minutes, and lose the rest when they are killed or the power fails. These are on the disk at once.
                       The next start puts back whatever is missing. `seen` in key says which saves are in it.
    Version 1.0.0 of this page sees data of a newer version under key, says so and writes nothing over it. */
@@ -183,17 +191,23 @@ function makeStore(key, ls, vault = null) {
   const held = new Map(),
     ours = new Set();
   const TAB = uid();
-  /* seen: the last save of each tab that is in here, { tab: rev }. "*" stands for all of them, up to that rev.
+  /* seen: the last save of each tab that is in here, { tab: rev }. "*" stands for all of them, up to that rev: only the
+     latest 60 tabs are named.
      news: what this tab changed since its last save, as it came out. early: what it changed before the log was read.
-     over: earlier saves that news holds once more. anew: what is there now was chosen on purpose, so the log adds nothing.
-     jots, jotted: rows of the log that wait for the vault, and [name, time] of those in it. */
+     over: earlier saves that news holds once more. refused: those of them that this tab could not save. run: its last row in
+     the log, which goes on while one text is being written. anew: what is there now was chosen on purpose, so the log adds nothing.
+     jots, spent, jotted: rows of the log that wait for the vault, names of rows a later one replaced, and [name, time] of
+     those in it. */
   let seen = {},
     news = [],
     early = [],
     over = [],
+    refused = [],
+    run = null,
     anew = false,
     checked = false,
     jots = [],
+    spent = [],
     jotting = null,
     jotted = [];
   const undoStack = [],
@@ -242,8 +256,10 @@ function makeStore(key, ls, vault = null) {
     return { open, old };
   }
   const seenBy = rev => {
-    const all = Object.entries({ ...seen, [TAB]: rev }).sort((a, b) => b[1] - a[1]);
-    return Object.fromEntries(all.filter(([tab], i) => i < 60 || tab === "*"));
+    const { "*": floor = 0, ...tabs } = { ...seen, [TAB]: rev },
+      all = Object.entries(tabs).sort((a, b) => b[1] - a[1]),
+      most = Math.max(floor, all[60] ? all[60][1] : 0); /* the latest one that is no longer named */
+    return { ...Object.fromEntries(all.slice(0, 60)), ...(most ? { "*": most } : {}) };
   };
   const learn = x => {
     seen = {};
@@ -467,7 +483,7 @@ function makeStore(key, ls, vault = null) {
     S.savedAt = Clock.ms();
     const index = commit(S, parts),
       ok = !!index && put(key + ".rev", String(S.rev));
-    jot();
+    const name = jot(!!index);
     if (after) after(JSON.stringify({ ...S, by: TAB, seen: seenBy(S.rev) }));
     if (index) {
       const moved = !same(index, parts);
@@ -475,16 +491,21 @@ function makeStore(key, ls, vault = null) {
       parts = index;
       stale.clear();
       if (moved) sweep();
-    }
-    if (ok) {
-      const all = whole;
-      dirty = whole = false;
-      base = S.rev;
-      sent.push({ rev: S.rev, name: logName(), steps: all ? null : pending });
+      /* The data is in, even if the number beside it was refused */
+      sent.push({ rev: S.rev, name, steps: whole ? null : pending });
       if (sent.length > 200) sent.shift();
+      whole = false;
       pending = [];
       news = [];
       over = [];
+      refused = [];
+    } else if (name) {
+      over = over.concat(name); /* the next row holds all of this one again */
+      refused.push(name);
+    }
+    if (ok) {
+      dirty = false;
+      base = S.rev;
       dropNotice("full");
     } else
       addNotice({
@@ -498,36 +519,69 @@ function makeStore(key, ls, vault = null) {
   /* ---- the log of the last hours ---- */
   const LOG = key + ".log.",
     HOURS = 3 * 36e5; /* the longest a browser may take, with room to spare */
-  const logName = () => `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}`;
-  /* Several changes to one thing, such as typing, become one */
+  const logName = () => `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}.${Date.now()}`;
+  /* Whether a save is in what is stored here, by its number and tab, or by the name of its row */
+  const inside = (by, rev) => by === TAB || Math.max(seen[by] || 0, seen["*"] || 0) >= rev,
+    partsOf = k => k.slice(LOG.length).split("."),
+    insideRow = k => inside(partsOf(k)[1], +partsOf(k)[0]);
+  /* Several changes to one thing, such as typing, become one. src: the row and step a change was put back from. It stays, so
+     that two tabs which put back the same work do not count as two pieces of work. */
   const brief = steps => {
     const out = [];
-    for (const [p, was, now] of steps) {
+    for (const [p, was, now, src] of steps) {
       const last = out[out.length - 1];
-      if (last && same(last[0], p)) last[2] = now;
-      else out.push([p, was, now]);
+      if (last && last[3] === src && same(last[0], p)) last[2] = now;
+      else out.push(src ? [p, was, now, src] : [p, was, now]);
     }
     return out;
   };
-  function jot() {
-    if (!vault) return;
-    jots.push([
-      logName(),
-      { rev: S.rev, by: TAB, at: Date.now(), over, ...(whole ? { text: JSON.stringify(S) } : { steps: brief(news) }) },
-    ]);
+  /* Whether a -> b -> c may be told as a -> c to a planner that has a, b or c. Not when something is back at what it was:
+     a -> a would leave b standing. Nor with lists that changed, which are joined piece by piece. */
+  const skips = (a, b, c) => {
+    if (same(b, c)) return true;
+    if (same(a, c) || [a, b, c].some(Array.isArray)) return false;
+    if (![a, b, c].some(isObj)) return true;
+    const of = (o, k) => (isObj(o) ? o[k] : undefined);
+    return [a, b, c].every(v => v === undefined || isObj(v)) && Object.keys({ ...a, ...b, ...c }).every(k => skips(of(a, k), of(b, k), of(c, k)));
+  };
+  /* The changes of the last row and these as one, or null */
+  const onward = (from, steps) =>
+    from &&
+    from.length === steps.length &&
+    from.every(([p, a, b], i) => same(p, steps[i][0]) && same(b, steps[i][1]) && skips(a, b, steps[i][2]))
+      ? from.map(([p, a], i) => [p, a, steps[i][2]])
+      : null;
+  /* Writes a row for this save. Writing on in one text replaces the row before, or an hour of it would fill the log with
+     thousands of copies of that text. Returns the name of the row, or null if it also holds earlier saves. */
+  function jot(stored) {
+    if (!vault) return null;
+    const name = logName(),
+      steps = whole ? null : brief(news),
+      more = stored && steps && run ? onward(run.steps, steps) : null,
+      row = { rev: S.rev, by: TAB, at: Date.now(), over: more ? [...new Set(run.over.concat(over))] : over };
+    spent = spent.concat(refused, more ? run.name : []);
+    refused = [];
+    jots = jots.filter(([k]) => !spent.includes(k));
+    jots.push([name, { ...row, ...(steps ? { steps: more || steps } : { text: JSON.stringify(S) }) }]);
+    if (stored) run = steps && { name, over: row.over, steps: more || steps };
     jotting = jotting || write1();
+    return more ? null : name;
   }
   async function write1() {
     await null; /* until this save is over, so it is known whether it worked */
     while (jots.length) {
-      const rows = jots;
+      const rows = jots,
+        old = spent;
       jots = [];
-      const gone = dirty ? [] : jotted.filter(([, at]) => at < Date.now() - HOURS).map(([k]) => k);
+      spent = [];
+      const gone = old.concat(dirty ? [] : jotted.filter(([, at]) => at < Date.now() - HOURS).map(([k]) => k));
       try {
         await vault.note(rows, gone);
         jotted = jotted.filter(([k]) => !gone.includes(k)).concat(rows.map(([k, e]) => [k, e.at]));
       } catch (e) {
-        jots = rows.concat(jots).slice(-300); /* the next save tries again */
+        /* the next save tries again */
+        spent = old.concat(spent);
+        jots = rows.filter(([k]) => !spent.includes(k)).concat(jots).slice(-300);
         break;
       }
     }
@@ -535,16 +589,21 @@ function makeStore(key, ls, vault = null) {
   }
   /* After a start: puts back what was saved but never reached the disk, and goes on from there */
   async function catchUp() {
-    const rows = await vault.log(LOG);
-    syncIn(); /* another tab may have done it already */
+    let rows;
+    for (let tries = 0; tries < 3; tries++) {
+      rows = await vault.log(LOG, k => !insideRow(k));
+      syncIn(); /* another tab may have done it already */
+      if (rows.every(([k, e]) => e !== undefined || insideRow(k))) break;
+    }
     if (frozen || checked) return;
     checked = true;
-    const inside = e => e.by === TAB || Math.max(seen[e.by] || 0, seen["*"] || 0) >= e.rev,
-      good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || Array.isArray(e.steps));
-    const found = rows.filter(r => good(r) && !inside(r[1])),
+    const good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || (Array.isArray(e.steps) && e.steps.every(x => Array.isArray(x) && Array.isArray(x[0]))));
+    const found = rows.filter(r => good(r) && !inside(r[1].by, r[1].rev)),
       again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
-      lost = found.filter(([k]) => !again.has(k)).map(r => r[1]);
-    jotted = rows.map(([k, e]) => [k, (e && e.at) || 0]).concat(jotted);
+      lost = found
+        .filter(([k]) => !again.has(k))
+        .map(([k, e]) => (e.steps ? { ...e, steps: e.steps.map(([p, was, now, src], i) => [p, was, now, src || `${k} ${i}`]) } : e));
+    jotted = rows.map(([k, e]) => [k, (e && e.at) || +partsOf(k)[2] || 0]).concat(jotted);
     const mine = early;
     early = [];
     if (!lost.length) return;
@@ -558,13 +617,16 @@ function makeStore(key, ls, vault = null) {
     lost.sort((a, b) => a.rev - b.rev || a.at - b.at);
     const full = lost.findLastIndex(e => e.text),
       top = lost[lost.length - 1].rev,
-      put1 = (p, was, now, over) => {
+      back = new Set(),
+      put1 = (p, was, now, over, src) => {
+        if (back.has(src)) return;
+        if (src) back.add(src);
         const cur = clone(read(p)),
           v = clone(join(cur, was, now, over));
         if (same(cur, v)) return;
         write(p, v);
-        pending.push([p, cur, clone(v)]);
-        news.push([p, cur, clone(v)]);
+        pending.push([p, cur, clone(v), src]);
+        news.push([p, cur, clone(v), src]);
       };
     const old = clone({ ...S }),
       was = [pending.length, news.length];
@@ -576,7 +638,7 @@ function makeStore(key, ls, vault = null) {
       }
       for (const e of lost.slice(full + 1))
         /* what they have done here since the start is newer still */
-        for (const [p, was, now] of e.steps) put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))));
+        for (const [p, was, now, src] of e.steps) put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))), src);
       if (full >= 0) for (const [p, was, now] of mine) put1(p, was, now, true);
       const { rev } = S;
       S = { ...sanitize(S), rev };
@@ -586,7 +648,7 @@ function makeStore(key, ls, vault = null) {
       [pending.length, news.length] = was;
       return;
     }
-    over = found.map(([k]) => k);
+    over = over.concat(found.map(([k]) => k));
     for (const [, e] of found) seen[e.by] = Math.max(seen[e.by] || 0, e.rev);
     S.rev = Math.max(S.rev, old.rev, top);
     absent = "";
@@ -960,15 +1022,15 @@ function makeStore(key, ls, vault = null) {
     S.rev = Math.max(S.rev, rev);
     if (gone.length) {
       sent = sent.filter(e => !gone.includes(e));
-      over = over.concat(gone.map(e => e.name));
+      over = over.concat(gone.map(e => e.name).filter(Boolean));
       pending = changes = gone.flatMap(e => e.steps).concat(changes);
       dirty = true;
     }
-    news = changes.map(([p, was, now]) => {
+    news = changes.map(([p, was, now, src]) => {
       const cur = clone(read(p)),
         v = clone(join(cur, was, now, true));
       write(p, v);
-      return [p, cur, clone(v)];
+      return [p, cur, clone(v), src];
     });
     emit("sync");
   }
@@ -1007,7 +1069,7 @@ function makeStore(key, ls, vault = null) {
     dirty = true;
     return save();
   }
-  const missing = x => (isObj(x.seen) ? sent.filter(e => e.rev > (+x.seen[TAB] || 0)) : []);
+  const missing = x => (isObj(x.seen) ? sent.filter(e => e.rev > Math.max(+x.seen[TAB] || 0, +x.seen["*"] || 0)) : []);
 
   /* ---- changes: every write goes through set(path, value), which records how to undo it ---- */
   const read = p => {
@@ -1235,6 +1297,10 @@ function makeStore(key, ls, vault = null) {
       held.clear();
       dirty = whole = false;
       pending = [];
+      news = [];
+      over = [];
+      refused = [];
+      run = null;
       sent = [];
       last = null;
       undoStack.length = redoStack.length = 0;

@@ -130,7 +130,9 @@ Tests.add(({ T, group, at, mem }) => {
       m,
       o,
       logs,
-      log: go(pre => [...logs].filter(([k]) => k.startsWith(pre)).sort().map(([k, v]) => [k, structuredClone(v)])),
+      log: go((pre, want = () => true) =>
+        [...logs].filter(([k]) => k.startsWith(pre)).sort().map(([k, v]) => [k, want(k) ? structuredClone(v) : undefined]),
+      ),
       note: go((rows, gone) => {
         for (const [k, v] of rows) logs.set(k, structuredClone(v));
         for (const k of gone) logs.delete(k);
@@ -569,7 +571,11 @@ Tests.add(({ T, group, at, mem }) => {
     const long = shelfOf(),
       [pl, P] = filled(long);
     await P.tidy();
-    for (const [k, e] of long.logs) long.logs.set(k, { ...e, at: e.at - 4 * 36e5 });
+    for (const [k, e] of [...long.logs]) {
+      const at = e.at - 4 * 36e5;
+      long.logs.delete(k);
+      long.logs.set(k.replace(/\d+$/, at), { ...e, at });
+    }
     const [, Q] = fresh(pl, long);
     await Q.tidy();
     task(Q, "q");
@@ -579,8 +585,191 @@ Tests.add(({ T, group, at, mem }) => {
     long.logs.set("k.log.9999.x", { rev: 9999, by: "x", at: 1, steps: [["later"], 5, null] });
     long.logs.set("k.log.9998.x", null);
     const [, R] = fresh(pl, long);
-    await R.tidy();
-    T("A damaged log changes nothing", [later(R), Object.keys(R.s.days).length > 100], ["q", true]);
+    const fine = await R.tidy();
+    T("A damaged log changes nothing, and stops nothing", [fine, later(R), Object.keys(R.s.days).length > 100], [true, "q", true]);
+  });
+
+  group("The log over many visits, with no room, and while writing", async () => {
+    at("2027-06-10", "21:00");
+    const day = "2027-06-10",
+      rest = () => new Promise(done => setTimeout(done, 3)),
+      begin = async vault => {
+        const ls = mem(),
+          [, A] = fresh(ls, vault);
+        A.act("p", t => t.set("profile", { name: "Asha", created: day }));
+        write(A, day, "OLD");
+        A.save();
+        await rest();
+        return [ls, A];
+      };
+    /* 65 visits, each a new tab. open: the first tab stays open all the time. The log is empty at each visit, as days later. */
+    for (const open of [false, true]) {
+      const vault = shelfOf(),
+        [ls, A] = await begin(vault),
+        wrong = [];
+      for (let i = 1; i <= 65; i++) {
+        if (open) vault.logs.clear();
+        const [, V] = fresh(ls, vault);
+        await V.tidy();
+        if (words(V, day) !== (i > 1 ? "version " + (i - 1) : "OLD")) wrong.push(i);
+        write(V, day, "version " + i);
+        V.save();
+        await rest();
+        if (open) A.clash(), A.syncIn(), V.clash(), V.syncIn();
+        if (words(V, day) !== "version " + i) wrong.push(i);
+      }
+      const [, Z] = fresh(ls, vault);
+      await Z.tidy();
+      T(`65 visits${open ? " beside a tab left open" : ""}: the last words stand`, [wrong, words(Z, day)], [[], "version 65"]);
+    }
+
+    const sets = s => s.s.days[day].workout.items[0].sets.length,
+      lift1 = s =>
+        s.act("set", t => {
+          const w = clone(s.s.days[day].workout);
+          w.items[0].sets.push({ w: 40, r: 8, done: false });
+          t.set("days", day, "workout", w);
+        }),
+      noRoom = ls => {
+        ls.setItem = () => {
+          throw new Error("full");
+        };
+      },
+      vault = shelfOf(),
+      [ls, F] = await begin(vault);
+    F.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    F.save();
+    await F.tidy();
+    noRoom(ls);
+    for (let i = 0; i < 4; i++) {
+      lift1(F);
+      F.save();
+      await rest();
+    }
+    const [, G] = fresh(ls, vault);
+    await G.tidy();
+    T("Four equal sets that a full store refused are four after a new start", sets(G), 4);
+    lift1(G);
+    G.save();
+    await rest();
+    const [, H] = fresh(ls, vault);
+    await H.tidy();
+    T("and one more makes five", sets(H), 5);
+    const [, H1] = fresh(ls, vault),
+      [, H2] = fresh(ls, vault);
+    await Promise.all([H1.tidy(), H2.tidy()]);
+    lift1(H1);
+    H1.save();
+    H2.save();
+    await rest();
+    const [, H3] = fresh(ls, vault);
+    await H3.tidy();
+    T("Two tabs opened together put the same work back once, not twice", [sets(H1), sets(H2), sets(H3)], [6, 5, 6]);
+    delete ls.setItem;
+    const room = Object.assign(mem(), { m: ls.m }),
+      [, I] = fresh(room, vault);
+    await I.tidy();
+    lift1(I);
+    I.save();
+    await rest();
+    const [, J] = fresh(room, vault);
+    await J.tidy();
+    T("With room again it is saved, and nothing doubles", [sets(J), J.dirty, JSON.parse(room.getItem("k")).days[day].workout.items[0].sets.length], [7, false, 7]);
+
+    /* The text got in, only the small number beside it did not */
+    const half = shelfOf(),
+      [hl, K] = await begin(half);
+    K.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    K.save();
+    await K.tidy();
+    const set = hl.setItem;
+    hl.setItem = function (k, v) {
+      if (k === "k.rev") throw new Error("full");
+      set.call(this, k, v);
+    };
+    lift1(K);
+    const told = K.save();
+    lift1(K);
+    K.save();
+    await rest();
+    hl.setItem = set;
+    const [, K2] = fresh(hl, half);
+    await K2.tidy();
+    T("Half refused: still nothing twice", [told, sets(K2)], [false, 2]);
+
+    /* Writing for a long time. disks: what the disk may have had when the power went, from every moment. */
+    const long = shelfOf(),
+      [wl, W] = await begin(long),
+      mood = v => W.act("j", t => t.set("days", day, "journal", { ...W.s.days[day].journal, mood: v })),
+      disks = [[...wl.m]],
+      step = async () => (W.save(), await rest(), disks.push([...wl.m]));
+    const rows = long.logs.size;
+    for (let i = 1; i <= 60; i++) {
+      write(W, day, "Dear diary ".repeat(200) + i);
+      await step();
+    }
+    T("Sixty saves of one text are few rows in the log", long.logs.size - rows <= 2, true);
+    for (const v of [4, 2, 4]) mood(v), await step();
+    write(W, day, "x"), await step();
+    write(W, day, "Dear diary, again"), await step();
+    write(W, day, "x"), await step();
+    lift1a();
+    await step();
+    for (const v of [2, 4]) mood(v), await step();
+    write(W, day, "The end"), await step();
+    function lift1a() {
+      W.act("w", t => t.set("days", day, "water", (W.s.days[day].water || []).concat({ ml: 100, at: 1 })));
+    }
+    const want = sanitize(clone({ ...W.s })).days[day],
+      kept = [...long.logs],
+      off = [];
+    for (const [i, d] of disks.entries()) {
+      long.logs.clear();
+      for (const [k, v] of kept) long.logs.set(k, v);
+      const dl = mem();
+      for (const [k, v] of d) dl.m.set(k, v);
+      const [, X] = fresh(dl, long);
+      await X.tidy();
+      const got = X.s.days[day];
+      if (!same(got, want)) off.push(i);
+    }
+    T("Whatever moment the disk is from, the last words come back", off, []);
+    /* A row that holds two saves, of which another tab has overwritten one in the same instant, and then the power goes */
+    const both = shelfOf(),
+      [bl, M] = await begin(both),
+      back = m => {
+        bl.m.clear();
+        for (const [k, v] of m) bl.m.set(k, v);
+      },
+      disk = [...bl.m];
+    M.act("j", t => t.set("days", day, "journal", { ...M.s.days[day].journal, mood: 3 }));
+    M.save();
+    await rest();
+    const between = [...bl.m],
+      [, O] = fresh(bl, both);
+    M.act("j", t => t.set("days", day, "journal", { ...M.s.days[day].journal, text: "Both" }));
+    M.save();
+    await rest();
+    back(between);
+    O.act("l", t => t.set("later", "o", { id: "o", title: "o", len: 30, order: 1 }));
+    O.save();
+    M.clash();
+    await rest();
+    const now1 = [M.s.days[day].journal.mood, words(M, day), !!M.s.later.o];
+    back(disk);
+    const [, M2] = fresh(bl, both);
+    await M2.tidy();
+    T("Nor is the first of two saves in one row lost when the second was overwritten", [now1, [M2.s.days[day].journal.mood, words(M2, day), !!M2.s.later.o]], [[3, "Both", true], [3, "Both", true]]);
+    let read = 0;
+    const log = long.log;
+    long.log = async (pre, want1) => {
+      const l = await log(pre, want1);
+      read = l.filter(([, v]) => v !== undefined).length;
+      return l;
+    };
+    const [, Y] = fresh(wl, long);
+    await Y.tidy();
+    T("Rows that are saved already are not read again", [read, long.logs.size > 0], [0, true]);
   });
 
   group("Two tabs doing anything at all", async () => {
