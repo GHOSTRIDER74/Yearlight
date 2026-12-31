@@ -532,6 +532,18 @@ body[data-page="year"] #sky canvas.scene {
     min-width: 0;
   }
 }
+/* a phone with everything twice as big: words before pictures */
+@media (max-width: 260px) {
+  .title {
+    overflow-wrap: anywhere;
+  }
+  .t-deck .t-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-deck .t-work .fig {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #sky canvas.scene {
     transition: none !important;
