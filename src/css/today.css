@@ -187,6 +187,10 @@
 .t-water .big {
   font-variant-numeric: tabular-nums;
 }
+/* the undo button comes and goes, the heading stays where it is */
+.t-water .card-h .ib {
+  margin: -12px -6px -12px 0;
+}
 .t-water .muted {
   color: var(--ink);
 }
@@ -454,8 +458,7 @@
   .say .btn {
     min-height: 44px;
   }
-  .t-work,
-  .t-water {
+  .t-work {
     height: 190px;
   }
   .t-work .fig svg {

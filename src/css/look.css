@@ -448,17 +448,15 @@ body[data-page="year"] #sky canvas.scene {
     padding: 0;
   }
   /* half a screen each: the figure stands beside its words */
-  .t-deck .t-work,
-  .t-deck .t-water {
-    height: 224px;
-  }
   .t-deck .t-work {
-    grid-template-columns: 60px minmax(0, 1fr);
-    gap: 12px;
+    height: 224px;
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 10px;
+    margin: 0 -6px 0 -9px;
   }
   .t-deck .t-work .fig svg {
-    height: 172px;
-    bottom: 26px;
+    height: 148px;
+    bottom: 34px;
   }
   .t-deck .t-work .big {
     font-size: 21px;
@@ -513,6 +511,25 @@ body[data-page="year"] #sky canvas.scene {
   }
   .horizon canvas {
     height: 780px;
+  }
+}
+/* the narrowest phones: one card under the other, and three buttons that fit their half */
+@media (max-width: 360px) {
+  .t-deck > .card {
+    width: 100%;
+  }
+  .t-deck > .t-water {
+    height: 210px;
+  }
+  .t-deck .t-work {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .dials .minis {
+    width: 100%;
+  }
+  .dials .minis button {
+    flex: 1;
+    min-width: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

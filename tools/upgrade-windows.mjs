@@ -464,9 +464,12 @@ async function allThere(app, room) {
   same("and in the page", entered(JSON.parse(await app.run("JSON.stringify(S())"))), want);
   check("the page greets by name", (await app.text()).includes(want.name));
   check("the daily copies of the browser part are there", await app.run("Store.snapshots().length > 0"));
+  /* names only: some of these files cannot be read while the app is open */
   same(
     "no half copy is left",
-    prints(p.new).filter(x => /\.(moving|tmp) /.test(x)),
+    readdirSync(p.new, { recursive: true })
+      .map(String)
+      .filter(x => /\.(moving|tmp)$/.test(x)),
     [],
   );
   check("moved.json says so", movedFrom(room));
