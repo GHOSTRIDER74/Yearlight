@@ -5,7 +5,7 @@ Tick each step off. If something differs from "Expect", stop and write down what
 
 ## First, the page in a real browser
 
-The new look was built on a computer without a browser. In the project folder:
+In the project folder:
 
     node build.mjs --check
     node tools/check.mjs
