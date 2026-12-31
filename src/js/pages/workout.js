@@ -74,6 +74,12 @@ const own = (t, k) => {
   }
 };
 const liftText = (ex, s) => (exOf(ex).type === "bodyweight" && !s.w ? `${s.r} reps` : U.lift(s.w, s.r));
+/* "80 kg × 5, 5, 4", or each set with its own weight */
+const setsText = (ex, sets) => {
+  const reps = sets.map(s => s.r).join(", ");
+  if (sets.some(s => s.w !== sets[0].w)) return sets.map(s => liftText(ex, s)).join(", ");
+  return sets[0].w > 0 ? `${U.weight(sets[0].w)} × ${reps}` : `${reps} reps`;
+};
 let flash = null;
 const Rest = {
   get on() {
@@ -176,12 +182,18 @@ function tickSet(k, i, j) {
   });
   ui.row = null;
   if (on) {
+    const was = document.activeElement,
+      here = !!was && !!was.closest(".set"),
+      keys = here && was.matches(":focus-visible");
     say(`Set ${j + 1} done, ${liftText(it.ex, s0)}`);
     const n = workoutOn(k),
       next = n.items[i].sets.every(x => x.done) ? n.items.findIndex(x => x.sets.some(y => !y.done)) : i;
     if (next >= 0) ui.ex = next;
     logged(k, it.ex, [s0], before);
-    render();
+    draw();
+    /* The focus goes on to the next set. On the one just ticked, a second Enter would take the tick away again. */
+    const set = here && document.querySelector(".set.on .set-ok");
+    if (set) set.focus({ preventScroll: !keys });
   }
 }
 /* A new weight or rep count also moves the sets below that had the same number */
@@ -317,7 +329,10 @@ function setRow(k, i, it, s, j, on, last) {
     e = exOf(it.ex),
     body = e.type === "bodyweight",
     n = j + 1,
-    tk = tick(s.done, `${e.name}, set ${n}, ${liftText(it.ex, s)}`, () => tickSet(k, i, j)),
+    tk = tick(s.done, `${e.name}, set ${n}, ${liftText(it.ex, s)}`, e2 => {
+      /* The second half of a double click lands here, where the button was, and must not take the tick away again */
+      if (!(s.done && e2.detail > 1)) tickSet(k, i, j);
+    }),
     before = l ? liftText(it.ex, l) : "–";
   if (!on)
     return h(
@@ -357,10 +372,13 @@ function setRow(k, i, it, s, j, on, last) {
       render();
     },
     enter = e2 => {
-      if (e2.key === "Enter") {
-        e2.preventDefault();
-        e2.currentTarget.blur();
-      }
+      if (e2.key !== "Enter") return;
+      e2.preventDefault();
+      const row = e2.currentTarget.closest(".set");
+      e2.currentTarget.blur();
+      draw();
+      const ok = row.querySelector(".set-ok, .tick");
+      if (ok) ok.focus({ preventScroll: true });
     };
   return h(
     "li",
@@ -601,6 +619,7 @@ function exCard(k, i, it, open) {
             )
           : it.sets[0].r > last.reps &&
             h("p", { class: "coach" }, icon("up"), "You hit every rep last time, so this is one more rep.")),
+    last && h("p", { class: "last-line num" }, `Last time: ${setsText(it.ex, last.sets)}`),
     h(
       "ol",
       { class: "sets" },

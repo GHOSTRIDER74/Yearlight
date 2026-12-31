@@ -68,6 +68,13 @@ function dropDay(id) {
     },
   );
 }
+/* After an exercise moved, the focus goes along with it. At the end of the list that arrow is off, so it takes the other. */
+function toMove(box, i, dir) {
+  const row = box.querySelectorAll(".pl-ex:not(.pl-cap)")[i],
+    on = row ? [...row.querySelectorAll("button:not(:disabled)")] : [],
+    b = on.find(x => x.dataset.dir === dir) || on.find(x => x.dataset.dir) || on[0];
+  if (b) b.focus();
+}
 /* o: id (edit it), where ("Friday" or "today"), save(t, id) runs in the same step, draft (go on with what was typed) */
 function dayBuilder(o = {}) {
   const old = o.id && dayType(o.id),
@@ -154,9 +161,7 @@ function dayBuilder(o = {}) {
   const swap = (i, j) => {
     [f.items[i], f.items[j]] = [f.items[j], f.items[i]];
     s.draw();
-    const b = s.el.querySelectorAll(".pl-ex:not(.pl-cap)")[j],
-      y = b && [...b.querySelectorAll("button")].find(x => !x.disabled && x.dataset.dir === (j < i ? "up" : "down"));
-    if (y) y.focus();
+    toMove(s.el, j, j < i ? "up" : "down");
   };
   const count = (i, key, max, label) =>
     h("input", {
@@ -317,6 +322,7 @@ function dayBuilder(o = {}) {
                         const was = f.items.slice();
                         f.items.splice(i, 1);
                         me.draw();
+                        me.el.querySelector("[data-add]").focus();
                         toast(`Removed ${exOf(x.ex).name}`, {
                           action: [
                             "Undo",
@@ -341,6 +347,7 @@ function dayBuilder(o = {}) {
               err && err[0] === "items" && h("p", { class: "err", role: "alert" }, err[1]),
               h(
                 "div",
+                { key: "add" } /* the same button before and after, so the focus can come back to it */,
                 h(
                   "button",
                   {
@@ -643,10 +650,12 @@ function planSheet(tab = "week") {
                           const a = items.slice();
                           [a[i - 1], a[i]] = [a[i], a[i - 1]];
                           save(a);
+                          me.draw();
+                          toMove(me.el, i - 1, "up");
                         }
                       },
                       "sm",
-                      { disabled: !i },
+                      { disabled: !i, "data-dir": "up" },
                     ),
                     ib(
                       "x",
@@ -656,6 +665,8 @@ function planSheet(tab = "week") {
                           items.filter((_, n) => n !== i),
                           `Removed ${exOf(x.ex).name}`,
                         );
+                        me.draw();
+                        me.el.querySelector("[data-add]").focus();
                         toast(`Removed ${exOf(x.ex).name}`, { undo: u });
                       },
                       "sm danger",
@@ -671,6 +682,7 @@ function planSheet(tab = "week") {
                 "button",
                 {
                   class: "btn",
+                  "data-add": true,
                   onclick: () =>
                     pickEx("Add to " + d.name, id => save(dayType(tab).items.concat({ ex: id, sets: 3, reps: 10 }))),
                 },

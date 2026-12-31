@@ -231,7 +231,7 @@ function goalBody(g) {
     g.steps.length > 0 &&
       h(
         "ul",
-        { class: "steps" },
+        { class: "steps todo" },
         g.steps.map((s, i) =>
           h(
             "li",

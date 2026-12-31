@@ -73,7 +73,13 @@ function pickEx(title2, done) {
 function customEx(name, done) {
   const f = { name: cap(name.trim()), type: "machine", m: {} };
   let err = "";
-  sheet("New exercise", me =>
+  /* What was missing is being filled in, so the message goes */
+  const fixed = () => {
+    if (!err) return;
+    err = "";
+    s.draw();
+  };
+  const s = sheet("New exercise", me =>
     h(
       "form",
       {
@@ -105,6 +111,7 @@ function customEx(name, done) {
           "data-focus": true,
           oninput: e => {
             f.name = e.currentTarget.value;
+            fixed();
           },
         }),
       ),
@@ -143,6 +150,7 @@ function customEx(name, done) {
                 "aria-label": `${Figure.MUSCLES[m].label}, ${["not used", "main", "helping"][f.m[m] || 0]}`,
                 onclick: () => {
                   f.m[m] = ((f.m[m] || 0) + 1) % 3;
+                  err = "";
                   me.draw();
                 },
               },

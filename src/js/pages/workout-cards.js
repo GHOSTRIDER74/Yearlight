@@ -251,9 +251,10 @@ function weekCard(k) {
           did = trained(d),
           off = isRest(s),
           name = s ? workName(d) : did ? workName(d) : "Open",
-          sub =
-            didFar(w) ||
-            (off ? "" : w.total ? (w.done ? `${w.done} of ${w.total} sets` : `${w.total} sets`) : usual(dayType(s)));
+          far = didFar(w),
+          sub = w.done
+            ? [`${w.done} of ${plural(w.total, "set")}`, far].filter(Boolean).join(", ")
+            : far || (off ? "" : w.total ? plural(w.total, "set") : usual(dayType(s)));
         return h(
           "button",
           {

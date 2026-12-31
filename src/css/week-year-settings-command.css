@@ -737,6 +737,9 @@ dialog.bare .sheet-in {
   padding: 6px 10px 6px 0;
   font-weight: 400;
 }
+.yy-t small {
+  white-space: nowrap;
+}
 .yy-p {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -756,6 +759,13 @@ dialog.bare .sheet-in {
   .yy-p {
     grid-template-columns: 1fr;
   }
+}
+/* The steps of a goal have ticks. The numbered steps of the app's help share the class. */
+.steps.todo li {
+  padding-left: 0;
+}
+.steps.todo li::before {
+  content: none;
 }
 /* ---- CALENDAR FILES ---- */
 .cal-l {
