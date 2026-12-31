@@ -237,6 +237,24 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       "grid",
     );
     Sheets[0].close();
+    const told = open => {
+      open();
+      const s = Sheets[Sheets.length - 1],
+        words = () => (s.el.querySelector(".err") || { textContent: "" }).textContent;
+      s.el.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      const first = words(),
+        f = s.el.querySelector("input.field");
+      f.value = "Something new";
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+      const then = words();
+      s.close();
+      return [first, then];
+    };
+    T(
+      "Typing the missing name takes the message away, in a new exercise and in a new day",
+      [told(() => customEx("", () => 0)), told(() => dayBuilder())],
+      [["Give the exercise a name.", ""], ["Give the day a name.", ""]],
+    );
     reset();
     draw();
     T("Without a plan there are no sets to tick", hint(), "Exercise, weight, reps.");
