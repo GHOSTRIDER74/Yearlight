@@ -42,6 +42,12 @@ test("the first start brings the planner, settings and backups across and leaves
   assert.deepEqual(files(r.dir).filter(f => /\.(?:moving|tmp)/.test(path.relative(r.dir, f))), []);
 });
 
+test("a planner that was begun afresh here counts as used, though it has saved less often than the old one", t => {
+  const r = room(t); old(r); assert.deepEqual(r.data(), { did: "copied" });
+  write(r.planner, planner(20, "Begun afresh", 9e6)); write(path.join(r.from, "planner.json"), planner(51, "Asha", 9e6 + 1));
+  assert.deepEqual(r.data(), { did: "apart" }); assert.equal(nameIn(r.planner), "Begun afresh");
+});
+
 test("a second start changes nothing, also after the new app has saved", async t => {
   const r = room(t); old(r); r.data(); await r.backups(); const first = print(r.to).concat(print(r.docsTo));
   assert.deepEqual(r.data(), { did: "nothing" }); assert.deepEqual(await r.backups(), { copied: 0, missed: 0 }); assert.deepEqual(print(r.to).concat(print(r.docsTo)), first);

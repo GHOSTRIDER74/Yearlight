@@ -48,7 +48,7 @@ const Sky = (() => {
       const t = performance.now();
       let r;
       do r = gen.next();
-      while (!r.done && (instant || performance.now() - t < ms));
+      while (!r.done && performance.now() - t < ms);
       if (r.done) done();
       else setTimeout(go, 6);
     };

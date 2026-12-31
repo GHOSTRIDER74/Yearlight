@@ -16,6 +16,12 @@ The planner is now called **Yearlight**. Data from 1.0.0 is brought across, and 
 ### Changed
 - The source is split into readable files in `src/`, joined by `node build.mjs`.
 - The sky no longer redraws all the time. It repaints about once a minute and rests in between.
+- The page now carries a rule that makes the browser refuse every connection. [PRIVACY.md](PRIVACY.md) says what is stored and where.
+
+### Safer
+- A browser that is killed, or a power cut, no longer loses the last minutes.
+- Two tabs that save at the same moment both keep their work.
+- Your planner is backed up before every update, and the installer cannot be swapped between its check and its start.
 
 ## 1.0.0
 

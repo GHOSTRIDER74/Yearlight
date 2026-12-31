@@ -51,7 +51,7 @@ const NewYear = (() => {
         await look();
       });
     } catch (e) {
-      if (free()) open(y); /* no such names here: better twice than never */
+      if (due() === y && free()) open(y); /* no such names here: better twice than never */
     }
   };
   function open(y, done = () => {}) {

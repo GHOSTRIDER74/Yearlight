@@ -6,8 +6,10 @@ Thank you for looking. Small, clear changes are the easiest to accept.
 
 You need Node 22 or newer, and Chrome or Edge for the self-test.
 
-    node build.mjs            # joins src/ into planner.html
-    node tools/check.mjs      # must say that all checks passed
+    node build.mjs                # joins src/ into planner.html
+    node tools/check.mjs          # must say that all checks passed
+    node tools/check-offline.mjs  # no network code may slip in
+    node tools/tabs.mjs           # after a change to storage: real tabs, a power cut, a full store
 
 Open `planner.html?demo` to try your change on sample data. It never touches a real planner.
 
@@ -18,7 +20,7 @@ Open `planner.html?demo` to try your change on sample data. It never touches a r
 - `src/js/pages/` has one file or a few for each page, and `src/css/` the styles.
 - `src/js/tests/` holds the checks. `desktop/` holds the Windows and Linux app.
 
-All files share one scope and run in the order listed in `build.mjs`.
+All files share one scope and run in the order listed in `build.mjs`. What is easy to get wrong is in [docs/NOTES.md](docs/NOTES.md).
 
 ## Rules that keep it safe
 

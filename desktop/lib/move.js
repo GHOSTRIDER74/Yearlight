@@ -61,7 +61,7 @@ function putStorage(from, to, io, must = false) {
       else if (x.isFile() && x.name !== "LOCK") put(path.join(b, x.name), fs.readFileSync(path.join(a, x.name)), io);
     }
   };
-  try { walk(path.join(from, STORAGE), tmp); fs.renameSync(tmp, target); }
+  try { walk(path.join(from, STORAGE), tmp); renameNow(tmp, target); }
     catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (must) throw e; }   /* otherwise the planner file holds the same planner */
 }
 
@@ -88,7 +88,9 @@ function moveData({ from, to, now = Date.now, io, open = inUse }) {
   const newer = (a, b) => !!a && (!b || (a.used !== b.used ? a.used : later(a, b)));   /* an empty planner never wins over one with something in it */
   /* A planner.json that cannot be read counts as used, whatever its previous copy says: that one is as old as the last start, and
      right after the move it is the copied planner itself. The work finds its own way back: files.js, and the page's own storage. */
-  const used = here && !lookAt(here) ? true : !!mine && mine.used && !(mine.rev <= note.rev + LOOKED);
+  /* Fewer saves than the copy that came here means that this one was begun afresh, and somebody has worked on it since. */
+  const looked = mine && mine.rev <= note.rev + LOOKED && !(here && mine.rev < note.rev);
+  const used = here && !lookAt(here) ? true : !!mine && mine.used && !looked;
   const wins = here ? newer(old, mine) : !newer(mine, old);
   if (!wins || used) { addNote(to, { seen, at: now(), backups: false }); return { did: wins ? "apart" : "kept" }; }
   closed();

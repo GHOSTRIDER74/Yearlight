@@ -155,9 +155,10 @@ function makeVault(name, idb, wait = 8000) {
      key.snap.DAY, key.extra.TIME   the same, made by version 1.0.0. An old tab may still write, replace or drop these, so
                       it must never meet the new ones under its own names
    All of this is written at once, also while the tab closes. The vault holds the copies, with their months inside, and
-     key.log.REV.TAB.TIME  what one save changed, or a run of them that wrote on in one text. Browsers write localStorage to the disk late, a big planner only after many
-                      minutes, and lose the rest when they are killed or the power fails. These are on the disk at once.
-                      The next start puts back whatever is missing. `seen` in key says which saves are in it.
+     key.log.REV.TAB.TIME  what one save changed, or a run of them that wrote on in one text. Browsers write localStorage to
+                      the disk late, a big planner only after many minutes, and lose the rest when they are killed or the
+                      power fails. These are on the disk at once. The next start puts back whatever is missing. `seen` in
+                      key says which saves are in it.
    Version 1.0.0 of this page sees data of a newer version under key, says so and writes nothing over it. */
 function makeStore(key, ls, vault = null) {
   let S = blankState(),

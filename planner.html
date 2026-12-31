@@ -6170,13 +6170,16 @@ function joinLists(cur, from, to, mine) {
       if (j >= 0) out.splice(j, 1);
     }
   }
-  for (const v of came) if (typeof v === "object" || !out.includes(v)) put(out, v, to.indexOf(v));
+  /* What carries a time happened once, however often it is told */
+  const once = v => (v && typeof v === "object" ? v.at > 0 && at(out, v) >= 0 : out.includes(v));
+  for (const v of came) if (!once(v)) put(out, v, to.indexOf(v));
   return out;
 }
 
 /* Where the copies live once they are safe there: IndexedDB, which has far more room than localStorage. The planner itself is
-   never only in here. Every step may fail or hang (private windows, blocked storage, a damaged profile), so each has a time
-   limit, and a copy counts as stored only after it was read back and found the same. */
+   never only in here, but for the changes of the last hours, which the browser may not have put on the disk yet. Every step
+   may fail or hang (private windows, blocked storage, a damaged profile), so each has a time limit, and a copy counts as
+   stored only after it was read back and found the same. */
 function makeVault(name, idb, wait = 8000) {
   const STORES = ["heads", "texts"];
   let db = null;
@@ -6225,8 +6228,24 @@ function makeVault(name, idb, wait = 8000) {
     );
   };
   const get = async k => (await run("readonly", (_, texts) => [texts.get(k)]))[0];
+  const range = pre => IDBKeyRange.bound(pre, pre + "\uffff");
   return {
     get,
+    /* The last saves, each with what it changed. They have no head, so they are never taken for a copy. Only those with a
+       name that is wanted are read, the others come without a value. */
+    async log(pre, want = () => true) {
+      const found = new Map();
+      const [ks] = await run("readonly", (_, texts) => {
+        const all = texts.getAllKeys(range(pre));
+        all.onsuccess = () => {
+          for (const k of all.result.filter(want)) texts.get(k).onsuccess = e => found.set(k, e.target.result);
+        };
+        return [all];
+      });
+      return ks.map(k => [k, found.get(k)]);
+    },
+    note: (rows, gone) =>
+      run("readwrite", (_, texts) => rows.map(([k, v]) => texts.put(v, k)).concat(gone.map(k => texts.delete(k)))),
     /* [[key, head]] without reading the copies themselves */
     async list() {
       const [ks, vs] = await run("readonly", heads => [heads.getAllKeys(), heads.getAll()]);
@@ -6249,20 +6268,27 @@ function makeVault(name, idb, wait = 8000) {
      key.copy.DAY, key.saved.TIME   copies to go back to: a head, the packed key, and the names of the months they share with it
      key.snap.DAY, key.extra.TIME   the same, made by version 1.0.0. An old tab may still write, replace or drop these, so
                       it must never meet the new ones under its own names
-   All of this is written at once, also while the tab closes. The vault only holds copies, with their months inside.
+   All of this is written at once, also while the tab closes. The vault holds the copies, with their months inside, and
+     key.log.REV.TAB.TIME  what one save changed, or a run of them that wrote on in one text. Browsers write localStorage to
+                      the disk late, a big planner only after many minutes, and lose the rest when they are killed or the
+                      power fails. These are on the disk at once. The next start puts back whatever is missing. `seen` in
+                      key says which saves are in it.
    Version 1.0.0 of this page sees data of a newer version under key, says so and writes nothing over it. */
 function makeStore(key, ls, vault = null) {
   let S = blankState(),
     base = 0,
     dirty = false,
     timer = 0,
+    saved1 = 0,
     gen = 0,
     seq = 0,
     frozen = false,
     lastSnap = 0;
-  /* Changes not saved yet, and those of the last save. They are replayed if another tab saved at the same moment. */
+  /* Changes not saved yet, and the last saves of this tab, [{ rev, name, steps }]. They are replayed if another tab saved at
+     the same moment. last: the text under key as this tab wrote or read it, so it notices when somebody else has been there. */
   let pending = [],
-    recent = [],
+    sent = [],
+    last = null,
     whole = false,
     carried = false,
     after = null;
@@ -6280,6 +6306,25 @@ function makeStore(key, ls, vault = null) {
   const held = new Map(),
     ours = new Set();
   const TAB = uid();
+  /* seen: the last save of each tab that is in here, { tab: rev }. "*" stands for all of them, up to that rev: only the
+     latest 60 tabs are named.
+     news: what this tab changed since its last save, as it came out. early: what it changed before the log was read.
+     over: earlier saves that news holds once more. refused: those of them that this tab could not save. run: its last row in
+     the log, which goes on while one text is being written. anew: what is there now was chosen on purpose, so the log adds nothing.
+     jots, spent, jotted: rows of the log that wait for the vault, names of rows a later one replaced, and [name, time] of
+     those in it. */
+  let seen = {},
+    news = [],
+    early = [],
+    over = [],
+    refused = [],
+    run = null,
+    anew = false,
+    checked = false,
+    jots = [],
+    spent = [],
+    jotting = null,
+    jotted = [];
   const undoStack = [],
     redoStack = [],
     subs = new Set(),
@@ -6325,6 +6370,17 @@ function makeStore(key, ls, vault = null) {
     for (const id of Object.keys(x.blocks)) home(String(x.blocks[id].day)).blocks[id] = x.blocks[id];
     return { open, old };
   }
+  const seenBy = rev => {
+    const { "*": floor = 0, ...tabs } = { ...seen, [TAB]: rev },
+      all = Object.entries(tabs).sort((a, b) => b[1] - a[1]),
+      most = Math.max(floor, all[60] ? all[60][1] : 0); /* the latest one that is no longer named */
+    return { ...Object.fromEntries(all.slice(0, 60)), ...(most ? { "*": most } : {}) };
+  };
+  const learn = x => {
+    seen = {};
+    for (const [tab, rev] of Object.entries(isObj(x.seen) ? x.seen : { "*": x.rev })) if (rev > 0) seen[tab] = +rev;
+    if (typeof x.by === "string" && x.by) seen[x.by] = Math.max(seen[x.by] || 0, +x.rev || 0);
+  };
   /* The text for key, the names of its months, and the months that have to be written first */
   function cut(x, known) {
     const { open, old } = deal(x),
@@ -6344,7 +6400,7 @@ function makeStore(key, ls, vault = null) {
     }
     for (const m of Object.keys(gaps)) if (!old[m]) index[m] = gaps[m]; /* still looking for it */
     const more = Object.keys(index).length ? { parts: index } : {};
-    return { text: JSON.stringify({ ...x, ...open, ...more, by: TAB }), index, made };
+    return { text: JSON.stringify({ ...x, ...open, ...more, by: TAB, seen: seenBy(x.rev) }), index, made };
   }
   const unmake = made => Object.keys(made).forEach(n => ls.removeItem(partKey(n)));
   function lay(made) {
@@ -6358,6 +6414,7 @@ function makeStore(key, ls, vault = null) {
     const { text, index, made } = cut(x, known),
       ok = lay(made) && (put(key, text) || (unmake(made), false));
     making = [];
+    if (ok) last = text;
     return ok ? index : null;
   }
   /* Removes months nothing points at. Another tab may be between writing its months and writing key, so young ones stay. */
@@ -6429,36 +6486,61 @@ function makeStore(key, ls, vault = null) {
 
   function read1(raw, find, lost) {
     const [x, index] = whole1(raw, find, lost);
-    return [sanitize(upgrade(x)), index, x.v];
+    return [sanitize(upgrade(x)), index, x.v, x];
   }
   /* Takes what is stored under key as the state. live: another tab wrote it just now, so months it did not touch are the ones here */
   function take(raw, live) {
-    let next, index, v;
+    let next, index, v, x;
     const mine = live && deal(S).old;
     if (live)
-      [next, index, v] = read1(
+      [next, index, v, x] = read1(
         raw,
         (n, m) => (parts[m] === n && !stale.has(m) && mine[m]) || get(partKey(n)),
         (m, n) => gaps[m] === n,
       );
     else
-      [next, index, v] = read1(raw, undefined, (m, n) => {
+      [next, index, v, x] = read1(raw, undefined, (m, n) => {
         gaps[m] = n;
         return true;
       });
-    if (live && v < CUSTOM) next = carry(next);
+    if (live && v < VERSION) next = carry(next, v);
+    learn(x);
+    last = raw;
     before = parts;
     parts = index;
     stale.clear();
     return next;
   }
   /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back.
-     Only for data from before version 2: a later copy knows these parts, so what it left out was taken out on purpose. */
+     v is the version of that copy: what it did know and left out was taken out on purpose. */
   const CUSTOM = 2;
-  function carry(next) {
-    const mine = JSON.stringify(Object.keys(S.customDays)),
-      uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
-    if (mine === "[]") return next;
+  function carry(next, v) {
+    let some = v < CUSTOM && Object.keys(S.customDays).length > 0;
+    if (some) carryDays(next);
+    /* Version 2 would file every goal of 2028 under 2027 */
+    const back = (to, k, x) => {
+      if (x === undefined || same(to[k], x)) return;
+      to[k] = clone(x);
+      some = true;
+    };
+    for (const [part, names] of [
+      ["goals", ["year", "from"]],
+      ["blocks", ["ics"]],
+      ["repeats", ["ics"]],
+    ])
+      for (const id of Object.keys(next[part])) if (S[part][id]) for (const k of names) back(next[part][id], k, S[part][id][k]);
+    back(next, "years", S.years);
+    back(next.settings, "theme", S.settings.theme);
+    if (!some) return next;
+    addNotice({
+      id: "old",
+      text: "An older copy of this planner is open in another tab. Close or reload that tab, so both can save the same things.",
+    });
+    carried = true;
+    return next;
+  }
+  function carryDays(next) {
+    const uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
     next.customDays = { ...S.customDays, ...next.customDays };
     if (uses(S) && !uses(next)) next.weekPlans = S.weekPlans;
     for (const k of Object.keys(S.days)) {
@@ -6468,12 +6550,6 @@ function makeStore(key, ls, vault = null) {
       if (w && (S.customDays[w.split] || w.timed || w.runs.some(r => r.act)))
         next.days[k] = { ...next.days[k], workout: w };
     }
-    addNotice({
-      id: "old",
-      text: "An older copy of this planner is open in another tab. Close or reload that tab, so both can save the same things.",
-    });
-    carried = true;
-    return next;
   }
   /* A newer copy saved while this one was open. Nothing more is written here, or its data would be cut down to what this copy knows. */
   function outgrown() {
@@ -6509,29 +6585,42 @@ function makeStore(key, ls, vault = null) {
     clearTimeout(timer);
     timer = 0;
     if (!dirty || frozen) return true;
-    if (!whole && revOf() > base)
+    saved1 = Date.now();
+    const there = get(key);
+    if (!whole && there !== null && (revOf() > base || there !== last))
       try {
-        rebase(get(key), pending);
+        rebase(there, pending);
       } catch (e) {
-        if (e.newer) return outgrown(); /* or theirs is unreadable, so ours stands */
+        if (e.newer) return outgrown();
+        whole = true; /* theirs is unreadable, so ours stands */
       }
     S.rev = Math.max(S.rev, revOf()) + 1;
     S.savedAt = Clock.ms();
     const index = commit(S, parts),
       ok = !!index && put(key + ".rev", String(S.rev));
-    if (after) after(JSON.stringify({ ...S, by: TAB }));
+    const name = jot(!!index);
+    if (after) after(JSON.stringify({ ...S, by: TAB, seen: seenBy(S.rev) }));
     if (index) {
       const moved = !same(index, parts);
       before = parts;
       parts = index;
       stale.clear();
       if (moved) sweep();
+      /* The data is in, even if the number beside it was refused */
+      sent.push({ rev: S.rev, name, steps: whole ? null : pending });
+      if (sent.length > 200) sent.shift();
+      whole = false;
+      pending = [];
+      news = [];
+      over = [];
+      refused = [];
+    } else if (name) {
+      over = over.concat(name); /* the next row holds all of this one again */
+      refused.push(name);
     }
     if (ok) {
-      dirty = whole = false;
+      dirty = false;
       base = S.rev;
-      recent = pending;
-      pending = [];
       dropNotice("full");
     } else
       addNotice({
@@ -6541,9 +6630,152 @@ function makeStore(key, ls, vault = null) {
       });
     return ok;
   }
+
+  /* ---- the log of the last hours ---- */
+  const LOG = key + ".log.",
+    HOURS = 3 * 36e5; /* the longest a browser may take, with room to spare */
+  const logName = () => `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}.${Date.now()}`;
+  /* Whether a save is in what is stored here, by its number and tab, or by the name of its row */
+  const inside = (by, rev) => by === TAB || Math.max(seen[by] || 0, seen["*"] || 0) >= rev,
+    partsOf = k => k.slice(LOG.length).split("."),
+    insideRow = k => inside(partsOf(k)[1], +partsOf(k)[0]);
+  /* Several changes to one thing, such as typing, become one. src: the row and step a change was put back from. It stays, so
+     that two tabs which put back the same work do not count as two pieces of work. */
+  const brief = steps => {
+    const out = [];
+    for (const [p, was, now, src] of steps) {
+      const last = out[out.length - 1];
+      if (last && last[3] === src && same(last[0], p)) last[2] = now;
+      else out.push(src ? [p, was, now, src] : [p, was, now]);
+    }
+    return out;
+  };
+  /* Whether a -> b -> c may be told as a -> c to a planner that has a, b or c. Not when something is back at what it was:
+     a -> a would leave b standing. Nor with lists that changed, which are joined piece by piece. */
+  const skips = (a, b, c) => {
+    if (same(b, c)) return true;
+    if (same(a, c) || [a, b, c].some(Array.isArray)) return false;
+    if (![a, b, c].some(isObj)) return true;
+    const of = (o, k) => (isObj(o) ? o[k] : undefined);
+    return [a, b, c].every(v => v === undefined || isObj(v)) && Object.keys({ ...a, ...b, ...c }).every(k => skips(of(a, k), of(b, k), of(c, k)));
+  };
+  /* The changes of the last row and these as one, or null */
+  const onward = (from, steps) =>
+    from &&
+    from.length === steps.length &&
+    from.every(([p, a, b], i) => same(p, steps[i][0]) && same(b, steps[i][1]) && skips(a, b, steps[i][2]))
+      ? from.map(([p, a], i) => [p, a, steps[i][2]])
+      : null;
+  /* Writes a row for this save. Writing on in one text replaces the row before, or an hour of it would fill the log with
+     thousands of copies of that text. Returns the name of the row, or null if it also holds earlier saves. */
+  function jot(stored) {
+    if (!vault) return null;
+    const name = logName(),
+      steps = whole ? null : brief(news),
+      more = stored && steps && run ? onward(run.steps, steps) : null,
+      row = { rev: S.rev, by: TAB, at: Date.now(), over: more ? [...new Set(run.over.concat(over))] : over };
+    spent = spent.concat(refused, more ? run.name : []);
+    refused = [];
+    jots = jots.filter(([k]) => !spent.includes(k));
+    jots.push([name, { ...row, ...(steps ? { steps: more || steps } : { text: JSON.stringify(S) }) }]);
+    if (stored) run = steps && { name, over: row.over, steps: more || steps };
+    jotting = jotting || write1();
+    return more ? null : name;
+  }
+  async function write1() {
+    await null; /* until this save is over, so it is known whether it worked */
+    while (jots.length) {
+      const rows = jots,
+        old = spent;
+      jots = [];
+      spent = [];
+      const gone = old.concat(dirty ? [] : jotted.filter(([, at]) => at < Date.now() - HOURS).map(([k]) => k));
+      try {
+        await vault.note(rows, gone);
+        jotted = jotted.filter(([k]) => !gone.includes(k)).concat(rows.map(([k, e]) => [k, e.at]));
+      } catch (e) {
+        /* the next save tries again */
+        spent = old.concat(spent);
+        jots = rows.filter(([k]) => !spent.includes(k)).concat(jots).slice(-300);
+        break;
+      }
+    }
+    jotting = null;
+  }
+  /* After a start: puts back what was saved but never reached the disk, and goes on from there */
+  async function catchUp() {
+    let rows;
+    for (let tries = 0; tries < 3; tries++) {
+      rows = await vault.log(LOG, k => !insideRow(k));
+      syncIn(); /* another tab may have done it already */
+      if (rows.every(([k, e]) => e !== undefined || insideRow(k))) break;
+    }
+    if (frozen || checked) return;
+    checked = true;
+    const steps1 = l => Array.isArray(l) && l.every(x => Array.isArray(x) && Array.isArray(x[0])),
+      good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || steps1(e.steps));
+    const found = rows.filter(r => good(r) && !inside(r[1].by, r[1].rev)),
+      again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
+      lost = found
+        .filter(([k]) => !again.has(k))
+        .map(([k, e]) => (e.steps ? { ...e, steps: e.steps.map(([p, was, now, src], i) => [p, was, now, src || `${k} ${i}`]) } : e));
+    jotted = rows.map(([k, e]) => [k, (e && e.at) || +partsOf(k)[2] || 0]).concat(jotted);
+    const mine = early;
+    early = [];
+    if (!lost.length) return;
+    if (anew) {
+      for (const [, e] of found) seen["*"] = Math.max(seen["*"] || 0, e.rev);
+      S.rev = Math.max(S.rev, seen["*"]);
+      dirty = whole = true;
+      save();
+      return;
+    }
+    lost.sort((a, b) => a.rev - b.rev || a.at - b.at);
+    const full = lost.findLastIndex(e => e.text),
+      top = lost[lost.length - 1].rev,
+      back = new Set(),
+      put1 = (p, was, now, over, src) => {
+        if (back.has(src)) return;
+        if (src) back.add(src);
+        const cur = clone(read(p)),
+          v = clone(join(cur, was, now, over));
+        if (same(cur, v)) return;
+        write(p, v);
+        pending.push([p, cur, clone(v), src]);
+        news.push([p, cur, clone(v), src]);
+      };
+    const old = clone({ ...S }),
+      was = [pending.length, news.length];
+    try {
+      if (full >= 0) {
+        S = sanitize(upgrade(JSON.parse(lost[full].text)));
+        parts = {};
+        whole = true;
+      }
+      for (const e of lost.slice(full + 1))
+        /* what they have done here since the start is newer still */
+        for (const [p, was, now, src] of e.steps) put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))), src);
+      if (full >= 0) for (const [p, was, now] of mine) put1(p, was, now, true);
+      const { rev } = S;
+      S = { ...sanitize(S), rev };
+    } catch (e) {
+      S = old; /* a log that makes no sense changes nothing */
+      parts = {};
+      [pending.length, news.length] = was;
+      return;
+    }
+    over = over.concat(found.map(([k]) => k));
+    for (const [, e] of found) seen[e.by] = Math.max(seen[e.by] || 0, e.rev);
+    S.rev = Math.max(S.rev, old.rev, top);
+    absent = "";
+    dirty = true;
+    save();
+    emit("sync");
+  }
   const touch = () => {
     dirty = true;
-    if (!timer) timer = setTimeout(save, 200);
+    /* A single change is saved right after it is drawn, a stream of them, like typing, five times a second */
+    if (!timer) timer = setTimeout(save, Date.now() - saved1 > 1000 ? 30 : 200);
     emit("change");
   };
   function addNotice(n) {
@@ -6625,11 +6857,12 @@ function makeStore(key, ls, vault = null) {
       if (get(partKey(n)) === null || Object.values(gaps).includes(n)) throw fail("a month is missing or damaged");
     return withParts(raw, index);
   }
-  function openBundle(raw) {
+  function readBundle(raw) {
     const [, z, ...rest] = raw.split("\n"),
       inside = new Map(rest.map(l => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)]));
-    return read1(Zip.unpack(z), n => inside.get(n) ?? get(partKey(n)))[0];
+    return read1(Zip.unpack(z), n => inside.get(n) ?? get(partKey(n)));
   }
+  const openBundle = raw => readBundle(raw)[0];
   /* readSnap: a copy that is still at hand. openCopy: any copy, also from the vault. */
   const readSnap = k => openBundle(get(k) ?? held.get(k));
   async function openCopy(k) {
@@ -6661,8 +6894,10 @@ function makeStore(key, ls, vault = null) {
   }
   async function move() {
     shelf = new Map(await vault.list());
+    if (absent && used(S)) anew = true; /* they have begun again */
     if (absent) await comeBack();
     if (Object.keys(gaps).length) await fill();
+    if (!checked) await catchUp();
     const todo = new Set([...held.keys(), ...copies(), ...keys(key + ".corrupt.")]);
     for (const k of todo) {
       const src = get(k);
@@ -6699,17 +6934,19 @@ function makeStore(key, ls, vault = null) {
   /* localStorage was emptied or damaged beyond repair, but the vault still has copies */
   async function comeBack() {
     for (const k of onShelf()) {
-      let x;
+      let x, all;
       try {
-        x = openBundle(await vault.get(k));
+        [x, , , all] = readBundle(await vault.get(k));
       } catch (e) {
         continue;
       }
       if (!absent || used(S)) break; /* they have begun again: the copies wait in Settings */
-      const rev = Math.max(S.rev, revOf());
+      const rev = Math.max(S.rev, revOf(), x.rev);
       S = x;
+      learn(all);
       S.rev = rev;
       parts = {};
+      sent = [];
       pending = [];
       dirty = whole = true;
       save();
@@ -6772,6 +7009,8 @@ function makeStore(key, ls, vault = null) {
     const rev = S.rev;
     S = next;
     S.rev = rev;
+    news = [];
+    anew = !checked;
     before = parts;
     parts = {};
     gaps = {};
@@ -6787,13 +7026,15 @@ function makeStore(key, ls, vault = null) {
   /* ---- boot ---- */
   /* The older copy in the other tab may also have saved after this one was closed. The latest snapshot still has the parts it dropped. */
   function mend(next, raw) {
-    if (JSON.parse(raw).v >= CUSTOM) return next;
+    const { v } = JSON.parse(raw);
+    if (v >= VERSION) return next;
     for (const s of snapshots())
       try {
-        const x = readSnap(s.key);
-        if (!Object.keys(x.customDays).length) continue;
-        S = x;
-        const all = carry(next);
+        if (v >= CUSTOM && !s.parts) continue; /* made by the older version itself: it has nothing more */
+        S = readSnap(s.key);
+        carried = false;
+        const all = carry(next, v);
+        if (!carried) continue;
         dirty = whole = true;
         return all;
       } catch (e) {
@@ -6803,6 +7044,9 @@ function makeStore(key, ls, vault = null) {
   }
   function load() {
     const raw = get(key);
+    checked = anew = false;
+    early = [];
+    seen = {};
     if (raw === null) {
       S = blankState();
       absent = "new";
@@ -6840,7 +7084,9 @@ function makeStore(key, ls, vault = null) {
       let got = null;
       for (const s of best(snapshots())) {
         try {
-          S = readSnap(s.key);
+          const [x, , , all] = readBundle(get(s.key) ?? held.get(s.key));
+          S = x;
+          learn(all);
           got = s;
           break;
         } catch (e2) {
@@ -6881,8 +7127,27 @@ function makeStore(key, ls, vault = null) {
   }
   /* Another tab saved: take its version. Work this tab has not saved yet is put on top of it. */
   function rebase(raw, changes) {
+    const { rev } = S,
+      gone = missing(JSON.parse(raw));
+    if (gone.some(e => !e.steps)) {
+      /* what they did not know of was an import or a restored copy: that stands as it is */
+      whole = true;
+      return;
+    }
     S = take(raw, true);
-    for (const [p, was, now] of changes) write(p, clone(join(read(p), was, now, true)));
+    S.rev = Math.max(S.rev, rev);
+    if (gone.length) {
+      sent = sent.filter(e => !gone.includes(e));
+      over = over.concat(gone.map(e => e.name).filter(Boolean));
+      pending = changes = gone.flatMap(e => e.steps).concat(changes);
+      dirty = true;
+    }
+    news = changes.map(([p, was, now, src]) => {
+      const cur = clone(read(p)),
+        v = clone(join(cur, was, now, true));
+      write(p, v);
+      return [p, cur, clone(v), src];
+    });
     emit("sync");
   }
   function syncIn() {
@@ -6890,9 +7155,12 @@ function makeStore(key, ls, vault = null) {
     if (dirty) return save();
     try {
       carried = false;
-      S = take(get(key), true);
+      rebase(get(key), []);
       base = S.rev;
-      emit("sync");
+      if (dirty || whole) {
+        dirty = true;
+        return save();
+      }
       if (carried) {
         dirty = whole = true;
         save();
@@ -6902,25 +7170,22 @@ function makeStore(key, ls, vault = null) {
       return e.newer ? outgrown() : false;
     }
   }
-  /* Two tabs saved in the same instant, neither knowing of the other. One of them, always the same one, joins both. */
-  function clash(raw) {
+  /* Another tab wrote key. If it did not know of a save of this tab, because both saved in the same instant, that save is gone
+     from there. Every tab looks after its own: it puts back what is missing, on top of what the other one wrote. */
+  function clash() {
+    const raw = get(key);
+    if (frozen || whole || raw === null || raw === last) return false;
     let x;
     try {
       x = JSON.parse(raw);
     } catch (e) {
       return false;
     }
-    if (frozen || whole || !isObj(x) || !x.by || x.by === TAB || x.rev !== base || TAB < x.by) return false;
-    const mine = recent.concat(pending);
-    try {
-      rebase(raw, mine);
-    } catch (e) {
-      return false;
-    }
-    pending = mine;
+    if (!isObj(x) || x.by === TAB || !missing(x).length) return false;
     dirty = true;
     return save();
   }
+  const missing = x => (isObj(x.seen) ? sent.filter(e => e.rev > Math.max(+x.seen[TAB] || 0, +x.seen["*"] || 0)) : []);
 
   /* ---- changes: every write goes through set(path, value), which records how to undo it ---- */
   const read = p => {
@@ -6965,6 +7230,8 @@ function makeStore(key, ls, vault = null) {
         write(p, v);
         steps.push(x);
         pending.push(x.slice());
+        news.push(x.slice());
+        if (vault && !checked) early.push(x.slice());
         gen++;
       },
       del(...p) {
@@ -6995,15 +7262,15 @@ function makeStore(key, ls, vault = null) {
     touch();
     return x;
   }
+  const meets = (a, b) => {
+    for (let j = 0; j < Math.min(a.length, b.length); j++) if (a[j] !== b[j]) return false;
+    return true;
+  };
   function undo(x) {
     x = x || undoStack[undoStack.length - 1];
     const i = undoStack.indexOf(x);
     if (i < 0) return null;
     /* An older action may only be undone out of turn if nothing since has touched the same data */
-    const meets = (a, b) => {
-      for (let j = 0; j < Math.min(a.length, b.length); j++) if (a[j] !== b[j]) return false;
-      return true;
-    };
     if (undoStack.slice(i + 1).some(y => y.steps.some(([q]) => x.steps.some(([p]) => meets(p, q)))))
       return { blocked: true, label: x.label };
     undoStack.splice(i, 1);
@@ -7031,6 +7298,8 @@ function makeStore(key, ls, vault = null) {
       hit = true;
       write(p, v);
       pending.push([p, cur, clone(v)]);
+      news.push([p, cur, clone(v)]);
+      if (vault && !checked) early.push([p, cur, clone(v)]);
     }
     if (!hit && steps.some(e => !same(e[1], e[2]))) return { kept: true, label: x.label };
     stack.push(x);
@@ -7120,7 +7389,7 @@ function makeStore(key, ls, vault = null) {
         const x = JSON.parse(raw);
         /* An older version's text goes in as it is, so load() knows it for one, unless it does not fit */
         if (looksLikeState(x) && x.v <= VERSION)
-          ok = (x.v < VERSION && put(key, raw)) || !!commit(sanitize(upgrade(x)), {});
+          ok = (x.v < VERSION && put(key, raw)) || (learn(x), !!commit(sanitize(upgrade(x)), {}));
         else ok = put(key, raw);
       } catch (e) {
         ok = put(key, raw); /* load() deals with it */
@@ -7144,7 +7413,12 @@ function makeStore(key, ls, vault = null) {
       held.clear();
       dirty = whole = false;
       pending = [];
-      recent = [];
+      news = [];
+      over = [];
+      refused = [];
+      run = null;
+      sent = [];
+      last = null;
       undoStack.length = redoStack.length = 0;
       emit("load");
     },
@@ -8590,6 +8864,12 @@ const goalHome = memo(() => {
 /* The goal of a later year that carries this one on */
 const goalNext = id => goalList().find(g => g.from === id);
 const goalsLeft = y => goalsIn(y).filter(g => goalInfo(g.id).frac < 1 - 1e-9 && !goalNext(g.id));
+/* "Read 24 books in 2027" goes on as "Read 24 books in 2028". Not in "Read the books published in 2027": there the year
+   says which books. */
+const goalNameIn = (g, to) =>
+  g.name.replace(/(\S+)( (?:in|during) )(20\d\d)(\.?)$/i, (all, word, by, y, dot) =>
+    +y !== goalYear(g) || /(ed|written|made|taken|bought|born|begun|sold|held|won|built|sent)$/i.test(word) ? all : word + by + to + dot,
+  );
 /* Copies unfinished goals into a later year. Steps and numbers counted by hand go on from where they were; numbers that
    count by themselves start again, because they belong to their year. The old goal stays as it ended. */
 function carryGoals(ids, to) {
@@ -8600,7 +8880,7 @@ function carryGoals(ids, to) {
       if (!g.id || goalNext(id)) continue; /* gone, or already carried over in another tab */
       const n = uid(),
         gone = to === now[0] && g.month && g.month < now[1];
-      t.set("goals", n, { ...g, id: n, year: to, month: gone ? null : g.month, created: D.today(), from: id });
+      t.set("goals", n, { ...g, id: n, name: goalNameIn(g, to), year: to, month: gone ? null : g.month, created: D.today(), from: id });
     }
   });
 }
@@ -8733,7 +9013,7 @@ const withUnit = (n, unit) => {
 function goalFrom(text) {
   let s = text.trim().replace(/\s+/g, " ");
   const out = { name: "", target: null, unit: "", count: "none", month: null, year: null },
-    now = D.parts(D.today())[0],
+    [now, thisMonth] = D.parts(D.today()),
     which = x => (/^next/i.test(x) ? now + 1 : /^this/i.test(x) ? now : +x),
     by = new RegExp(
       ` (?:by|before|in) (?:the )?(?:end of )?(${D.MON.map(m => m.slice(0, 3)).join("|")})(?:${D.MON.map(m =>
@@ -8743,20 +9023,24 @@ function goalFrom(text) {
         .join("|")}|t)?(?:,? (?:of )?(20\\d\\d|(?:next|this) year))?\\.?$`,
       "i",
     ).exec(s);
-  if (by) {
-    out.month = D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1;
-    if (by[2] && which(by[2]) >= now) out.year = which(by[2]);
+  const month = by ? D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1 : 0,
+    year = by && by[2] ? which(by[2]) : null;
+  /* A month that is over is part of the name, as in "beat the time I ran in april 2025" */
+  if (by && (!year || year > now || (year === now && month >= thisMonth))) {
+    out.month = month;
+    out.year = year;
     s = s.slice(0, by.index);
   } else {
-    /* "in 2028", "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already
-       over is part of the name, as in "file the taxes for 2026". */
+    /* "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already over is part of the
+       name, as in "file the taxes for 2026". "in 2028" counts too, but its words stay: "books published in 2027" reads
+       just like it. */
     const y =
       / (by|before|in|for|during) (?:the )?(?:end of )?(20\d\d|(?:next|this) year)\.?$/i.exec(s) ||
       / ()((?:next|this) year)\.?$/i.exec(s);
     const to = y && which(y[2]) - (/^before$/i.test(y[1]) && !/end of/i.test(y[0]) ? 1 : 0);
     if (y && to >= now) {
       out.year = to;
-      s = s.slice(0, y.index);
+      s = /^(in|for|during)$/i.test(y[1]) && /^2/.test(y[2]) && !/end of/i.test(y[0]) ? s.replace(/\.$/, "") : s.slice(0, y.index);
     }
   }
   const cash = new RegExp(`(?:^| )(${MONEY}) ?(${NUMBER})(k\\b)?(?= |$)`, "i").exec(s),
@@ -8903,7 +9187,8 @@ const Compare = (() => {
       label: "Habits kept",
       kind: "share",
       of: k => {
-        const due = habitsAt(k);
+        /* Today is not over, so what is still open is not missed. The Habits page counts it the same way. */
+        const due = habitsAt(k).filter(hb => k !== D.today() || habitDone(hb, k));
         return due.length ? [due.filter(hb => habitDone(hb, k)).length, due.length] : null;
       },
       conv: x => x * 100,
@@ -9016,7 +9301,8 @@ const Compare = (() => {
     return g.doneAt ? D.at(g.doneAt).day : null;
   });
   const goalsOf = year => goalList().filter(g => goalYear(g) === year);
-  /* Up to the same date only goals with a known finish date can be told apart, so the others are left out of both years */
+  /* Up to the same date only goals with a known finish date can be told apart, so the others are left out of both years.
+     A whole year holds them all. loose: those in no month, as their day is unknown or in another year. */
   function goalTally(year, to, today) {
     const all = goalsOf(year),
       done = all.map(g => goalDay(g.id)).filter(k => k !== undefined),
@@ -9027,11 +9313,12 @@ const Compare = (() => {
       v: part ? done.filter(k => k && k <= end).length : done.length,
       n: all.length,
       undated: done.filter(k => !k).length,
-      by: D.MON.map((_, i) =>
-        i + 1 > +to.slice(0, 2) || `${year}-${String(i + 1).padStart(2, "0")}-01` > today
-          ? null
-          : in1.filter(k => +k.slice(5, 7) === i + 1).length,
-      ),
+      loose: part ? 0 : done.length - in1.length,
+      by: D.MON.map((_, i) => {
+        if (i + 1 > +to.slice(0, 2) || `${year}-${String(i + 1).padStart(2, "0")}-01` > today) return null;
+        const n = in1.filter(k => +k.slice(5, 7) === i + 1).length;
+        return n || part || done.every(Boolean) ? n : null; /* it may hold one that nobody dated */
+      }),
     };
   }
 
@@ -9080,6 +9367,7 @@ const Compare = (() => {
         na: x.n,
         nb: y.n,
         undated: m.kind === "goals" && w.to !== "12-31" ? [x.undated, y.undated] : null,
+        loose: m.kind === "goals" && x.loose + y.loose ? [x.loose, y.loose] : null,
         change: ok ? change(m, x.v, y.v) : null,
         by: D.MON.map((_, i) =>
           [x.by[i], y.by[i]].map(v => ({ v: v === null ? null : m.conv ? m.conv(v) : v, text: words(m, v) })),
@@ -9104,8 +9392,16 @@ const Compare = (() => {
       (m.kind !== "sum" && was.n < DAYS)
     )
       return null;
-    const is = tally(id, now, w.from, w.to, today);
-    return { ...w, is: is.v, was: was.v, now: words(m, is.v), then: words(m, was.v), undated: was.undated || 0 };
+    const is = tally(id, now, w.from, w.to, today),
+      v = is.v + (w.to === "12-31" ? 0 : is.undated || 0); /* a goal of this year that is finished is finished by now */
+    return {
+      ...w,
+      is: is.v === null ? null : v,
+      was: was.v,
+      now: words(m, is.v === null ? null : v),
+      then: words(m, was.v),
+      undated: w.to === "12-31" ? 0 : was.undated || 0,
+    };
   });
 
   /* ---- bests ---- */
@@ -9117,7 +9413,8 @@ const Compare = (() => {
         if (!o[key] || wins(x, o[key])) o[key] = { key, ...x };
       },
       more = (x, y) => x.v > y.v + 1e-9;
-    for (const ex of Object.keys(exDays()))
+    /* An exercise that is gone has no name any more, and several of them would look like one listed twice */
+    for (const ex of Object.keys(exDays()).filter(id => S().exercises[id] || EX[id]))
       for (const d of exDays()[ex])
         if (d.day.startsWith(pre) && d.day <= today)
           for (const s of d.sets) put(`lift ${ex}`, { kind: "lift", ex, w: s.w, r: s.r, day: d.day }, better);
@@ -9257,14 +9554,25 @@ const Compare = (() => {
 const Ics = (() => {
   const DAY = 864e5,
     MIN = 6e4,
-    LIMIT = { bytes: 20e6, events: 20000, line: 1e5, dates: 5000, add: 5000, work: 2e6, ops: 4e6 };
+    LIMIT = { bytes: 20e6, events: 20000, line: 1e5, dates: 5000, add: 5000, clocks: 5e4, work: 8e5, ops: 1e6 };
+  /* ops: the steps one rule or one time zone may take, far more than a real one needs. It keeps each turn short.
+     work: the same for a whole file, where one is a start worked out or OPS steps. It is a few seconds, and then it stops.
+     clocks: the clock changes that all time zones of a file may list one by one. One zone may list as many as `dates`. */
+  const OPS = 50;
   const SHORT = 15; /* minutes given to an event that has no length, or none that fits a day */
   const PRODID = "-//Yearlight//Yearlight 2//EN",
     OWN = "@yearlight";
   const dayNo = w => Math.floor(w / DAY),
+    /* The date of a day number, counted in years that begin on March 1. Ten times faster than a Date for each day of a rule. */
     ymd = n => {
-      const d = new Date(n * DAY);
-      return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+      const z = n + 719468,
+        era = Math.floor(z / 146097),
+        e = z - era * 146097,
+        y = Math.floor((e - Math.floor(e / 1460) + Math.floor(e / 36524) - Math.floor(e / 146096)) / 365),
+        d = e - (365 * y + Math.floor(y / 4) - Math.floor(y / 100)),
+        p = Math.floor((5 * d + 2) / 153),
+        m = p < 10 ? p + 3 : p - 9;
+      return [y + era * 400 + (m < 3 ? 1 : 0), m, d - Math.floor((153 * p + 2) / 5) + 1];
     },
     numOf = (y, m, d) => Date.UTC(y, m - 1, d) / DAY,
     dow = n => ((((n + 3) % 7) + 7) % 7) + 1 /* 1 Monday ... 7 Sunday, as in D */,
@@ -9396,7 +9704,7 @@ const Ics = (() => {
   /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change.
      Its rules are worked out once for each stretch of a year. A made-up zone could still keep the page busy for minutes, so
      there is a limit: past it `over` is set, and what is said about the clock no longer counts. */
-  function fileZone(name, subs) {
+  function fileZone(name, subs, spend) {
     if (!subs.length) return null;
     const fixed = [],
       rules = subs.filter(s => s.rule),
@@ -9406,7 +9714,9 @@ const Ics = (() => {
     const starts = (s, lo, hi) => {
       if (z.over) return { list: [], last: null };
       const x = expand(s.rule, s.w, lo, hi);
-      if ((ops += 100 + x.ops + x.list.length * 10) > LIMIT.ops) z.over = true;
+      const n = 100 + x.ops + x.list.length * 10;
+      spend(n);
+      if ((ops += n) > LIMIT.ops) z.over = true;
       return x;
     };
     const last = (list, ms) => {
@@ -9703,13 +10013,14 @@ const Ics = (() => {
   );
   /* The calendar as lists of raw properties. It yields now and then, so whoever runs it can let the page breathe. */
   function* scan(text) {
-    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0 };
+    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0, clocks: 0 };
     if (!text.includes("\n")) text = text.replace(/\r/g, "\n");
     const stack = [];
     let ev = null,
       zone = null,
       sub = null,
-      lines = 0;
+      lines = 0,
+      mark = 0;
     const take = line => {
       const head = /^([A-Za-z0-9-]+)[;:]/.exec(line);
       if (!head) return;
@@ -9724,7 +10035,7 @@ const Ics = (() => {
             while (stack.length && stack.pop() !== "VEVENT");
           }
           ev = { rdate: [], exdate: [], rules: 0 };
-        } else if (c === "VTIMEZONE") zone = { id: "", loc: "", subs: [] };
+        } else if (c === "VTIMEZONE") zone = { id: "", loc: "", subs: [], n: 0, big: false };
         else if (zone && top === "VTIMEZONE") sub = { rdate: [] };
         else if (c === "VTODO") cal.todos++;
         if (stack.length < 60) stack.push(c);
@@ -9765,8 +10076,15 @@ const Ics = (() => {
         }
       } else if (sub && stack.length && top !== "VTIMEZONE") {
         const p = property(line);
-        if (p && name === "RDATE") sub.rdate.push(...p.v.split(",").slice(0, 400));
-        else if (p) sub[name] = p.v;
+        if (p && name === "RDATE") {
+          const l = p.v.split(",");
+          if (zone.big || zone.n + l.length > LIMIT.dates || cal.clocks + l.length > LIMIT.clocks) zone.big = true;
+          else {
+            zone.n += l.length;
+            cal.clocks += l.length;
+            for (const v of l) sub.rdate.push(v);
+          }
+        } else if (p) sub[name] = p.v;
       } else if (zone && top === "VTIMEZONE") {
         const p = property(line);
         if (p && name === "TZID") zone.id = p.v.trim();
@@ -9789,7 +10107,10 @@ const Ics = (() => {
         if (len < LIMIT.line) parts.push(piece);
         len += piece.length + 1;
         i = j + 1;
-        if (++lines % 2000 === 0) yield i / text.length;
+        if (++lines % 2000 === 0 || i - mark > 3e5) {
+          mark = i;
+          yield Math.min(1, i / text.length);
+        }
       } while (text[i] === " " || text[i] === "\t");
       take(parts.join("").slice(0, LIMIT.line));
     }
@@ -9829,6 +10150,8 @@ const Ics = (() => {
       cache = new Map(),
       asked = new Set(); /* the time zones of the event being read */
     let work = 0,
+      owed = 0 /* work done where the page cannot be given a turn: in the rules of a time zone. The next breath counts it. */,
+      steps = 0,
       total = 0;
     const skip = (title, reason, n = 1) => {
       if (!why.has(reason)) {
@@ -9858,7 +10181,10 @@ const Ics = (() => {
         null
       );
     };
+    const spend = n => (owed += n / OPS);
     const described = def => {
+      if (def.big) return Object.assign(zoneOf(def.id, () => 0), { over: true });
+      spend(def.n * 10);
       const subs = [];
       for (const s of def.subs) {
         const at = moment(s.DTSTART || ""),
@@ -9879,7 +10205,7 @@ const Ics = (() => {
         if (more.includes(null)) return null;
         subs.push({ w: at.w, from: a, to: b, rule, more: more.map(x => (x.utc ? x.w + a : x.w)) });
       }
-      return fileZone(def.id, subs);
+      return fileZone(def.id, subs, spend);
     };
     /* { w, date, zone }. zone is null for a floating time: the same reading of the clock everywhere. */
     const when = x => {
@@ -9957,15 +10283,32 @@ const Ics = (() => {
     };
     const track = (key, t) => (t ? `${key}~${t + 1}` : key);
 
-    function series(uid, list) {
+    /* It yields inside the long loops as well, as one event alone can hold thousands of dates */
+    const TIRED = {};
+    const breathe = function* (n = 1) {
+      n += owed;
+      owed = 0;
+      if ((work += n) > LIMIT.work) throw TIRED;
+      if ((steps += n) > 200) {
+        steps = 0;
+        yield;
+      }
+    };
+    function* series(uid, list) {
       asked.clear();
-      const all = list.map(read),
+      const all = [];
+      for (const raw of list) {
+        all.push(read(raw));
+        yield* breathe(2);
+      }
+      const
         master = all.find(e => !e.raw["RECURRENCE-ID"]),
         moved = all.filter(e => e.raw["RECURRENCE-ID"]),
         lead = master || moved[0],
         title = lead.title || "Event without a name";
       const dead = e => cal.method === "CANCEL" || (e.raw.STATUS && /^cancelled$/i.test(e.raw.STATUS.v.trim()));
       const ev = { uid, title, repeats: [], blocks: [], notes: [], from: null, to: null, start: null, gone: [] };
+      ev.over = []; /* the keys of days the file has, and that are left out because they are over */
       ev.partial = !master; /* only some days of a series are in the file */
       ev.from = o.past ? "1000-01-01" : o.today;
       if (master && dead(master)) return { ...ev, cancel: true };
@@ -9996,11 +10339,13 @@ const Ics = (() => {
       /* ---- days that differ from the rule ---- */
       const except = new Map();
       for (const x of m.raw.exdate) {
+        yield* breathe();
         const t = master && when(x);
         if (master && !t) return skip(title, "A date in it cannot be read");
         if (t) except.set(spot(t, true), { gone: true });
       }
       for (const e of moved) {
+        yield* breathe(2);
         const t = when({ ...e.raw["RECURRENCE-ID"] });
         if (!t) return skip(title, "A date in it cannot be read");
         if (!master && dead(e))
@@ -10016,12 +10361,16 @@ const Ics = (() => {
         }
       const name = e => e.title || title;
       const block = (part, key, e = m) => {
-        if (part.day < from) return;
+        if (part.day < from) {
+          ev.over.push(key);
+          return;
+        }
         const b = { key, title: name(e), day: D.fromNum(part.day), start: part.start, end: part.end };
         if (e.state === "done" || (!ours && part.day < today)) b.done = true;
         if (e.state === "sent") b.sent = true;
         ev.blocks.push(b);
       };
+      const nights = []; /* days a change of the clocks sets apart from their repeat, and that are over */
       const used = new Map();
       const keyOf = w => {
         const k = stampDay(dayNo(w));
@@ -10042,6 +10391,7 @@ const Ics = (() => {
 
       const extra = [];
       for (const x of master ? m.raw.rdate : []) {
+        yield* breathe();
         const [a, b] = x.v.split("/"),
           t = when({ v: a, p: x.p });
         if (!t || (b && x.p.VALUE !== "PERIOD")) return skip(title, "A date in it cannot be read");
@@ -10079,7 +10429,7 @@ const Ics = (() => {
             else rule.until = u.utc ? (m.zone ? m.zone.wall(u.w) : here.wall(u.w)) : u.w;
           }
           ex = expand(rule, w0, lo, hi);
-          work += ex.list.length + ex.ops / 100;
+          yield* breathe(ex.ops / OPS);
           if (ex.over) return skip(title, "Its repeat is too long to count");
           if (ex.odd) extra.push(w0);
         } else extra.push(w0);
@@ -10087,14 +10437,22 @@ const Ics = (() => {
           rule && rule.int === 1 && /^(DAILY|WEEKLY)$/.test(rule.freq) && !rule.month && !rule.monthday && !rule.setpos;
         const plain = new Set((ex ? ex.list : []).map(w => norm(m, w)));
         if (!regular) {
-          for (const w of ex ? ex.list : []) single(w);
+          for (const w of ex ? ex.list : []) {
+            single(w);
+            yield* breathe();
+          }
           if (ex && ex.more) notes.add("window");
         } else {
           const list = ex.list,
-            P = list.map(w => parts(m, w)),
+            P = [],
             shift = (i, t) => P[i][t].day - dayNo(list[i]),
             pattern = rule.byday ? rule.byday.map(x => x.d) : rule.freq === "DAILY" ? [1, 2, 3, 4, 5, 6, 7] : [dow(s0)],
             still = sameClock(m) || m.zone.name === here.name;
+          let tail = null;
+          for (const w of list) {
+            P.push(parts(m, w));
+            yield* breathe(sameClock(m) ? 0.4 : 1); /* without a time zone to work out it is soon done */
+          }
           for (let t = 0; t < 2; t++) {
             /* Stretches in which every start looks the same on the clock here */
             const runs = [];
@@ -10120,13 +10478,14 @@ const Ics = (() => {
             const constant = main.length === 1 && (still || !main[0].off.length);
             if (!constant && main.length) notes.add("shift");
             if (!constant && main.length && ex.more) notes.add("window");
-            main.forEach((r, j) => {
+            for (const r of main) {
+              yield* breathe();
               const p = P[r.a][t],
                 sh = shift(r.a, t),
                 on = ex.more && constant;
               if (r.a === r.b && !on && !ours) {
                 single(list[r.a], t);
-                return;
+                continue;
               }
               const rep = {
                 key: track(constant ? "" : `s${stampDay(P[r.a][t].day)}`, t),
@@ -10139,12 +10498,16 @@ const Ics = (() => {
                 odd: {} /* days that differ from the rule: { "2027-01-05": { gone } or { title, day, start, end } } */,
               };
               if (on) {
-                const far = rule.until === null ? !rule.count || rule.count > 40000 : rule.until > hi + 36525 * DAY,
-                  tail = far ? { over: true } : expand(rule, w0, hi, Infinity);
+                const far = rule.until === null ? !rule.count || rule.count > 40000 : rule.until > hi + 36525 * DAY;
+                if (!tail) {
+                  tail = far ? { over: true, ops: 0 } : expand(rule, w0, hi, Infinity);
+                  yield* breathe(tail.ops / OPS);
+                }
                 rep.until = tail.over ? null : dayNo(tail.last) + sh; /* more than a century is as good as no end */
               }
+              for (const i of r.off) if (P[i][t] && P[i][t].day < from) nights.push([list[i], t]);
               const has = n => n >= rep.first && (rep.until === null || n <= rep.until) && daysOf(rep).includes(dow(n));
-              if (rep.until !== null && rep.until < from) return;
+              if (rep.until !== null && rep.until < from) continue;
               rep.from = Math.max(rep.first, from);
               while (!has(rep.from)) rep.from++;
               const put = (w, x) => {
@@ -10162,6 +10525,7 @@ const Ics = (() => {
               });
               for (const i of r.off) put(list[i], P[i][t] ? as(P[i][t], m) : { gone: true });
               for (const [w, x] of except) {
+                yield* breathe(0.2);
                 if (norm(m, dayNo(w) * DAY + tod) !== w) continue;
                 if (x.gone) put(w, { gone: true });
                 else if (x.done) put(w, { ...as({ ...p, day: dayNo(w) + sh }, m), done: true });
@@ -10177,14 +10541,19 @@ const Ics = (() => {
                 if (!d.gone && !d.done && !d.sent && d.day === k && d.start === p.start && d.end === p.end)
                   if (d.title === title) delete rep.odd[k];
               ev.repeats.push(rep);
-            });
+            }
           }
         }
-        for (const w of [...new Set(extra)]) if (!plain.has(norm(m, w)) && w <= hi) single(w);
+        for (const w of new Set(extra)) {
+          yield* breathe();
+          if (!plain.has(norm(m, w)) && w <= hi) single(w);
+        }
       }
       /* Changed days that belong to nothing above: the rest of the series is not in the file, or lies in the past */
       const last = ev.to ? D.num(ev.to) : Infinity;
-      for (const x of except.values())
+      for (const [w, x] of except) {
+        yield* breathe();
+        if (x.done) ev.over.push(keyOf(w), track(keyOf(w), 1));
         if (x.e)
           parts(x.e, x.e.w).forEach((p, t) => {
             if (x.put.has(t) || p.day > last) return;
@@ -10192,6 +10561,9 @@ const Ics = (() => {
             block(p, track(keyOf(x.w), t), x.e);
             if (ev.partial && ev.blocks.length > n) ev.blocks[n].orig = D.fromNum(dayNo(wallHere(m, x.w)) + t);
           });
+      }
+
+      for (const [w, t] of nights) ev.over.push(track(keyOf(w), t));
 
       const seen = new Set();
       ev.blocks = ev.blocks.filter(b => !seen.has(b.key) && seen.add(b.key));
@@ -10201,6 +10573,7 @@ const Ics = (() => {
       ev.notes = [...notes];
       ev.lost = m.lost || "";
       ev.allDay = !!m.date;
+      yield* breathe(0);
       if ([...asked].some(z => z.over)) return skip(title, "Its time zone is too long to work out");
       const size = ev.blocks.length + sum(ev.repeats, r => 1 + Object.keys(r.odd).length);
       if (!size && !ev.gone.length)
@@ -10212,7 +10585,9 @@ const Ics = (() => {
 
     /* ---- the same event can be in a file more than once ---- */
     const groups = new Map();
+    let seenRaw = 0;
     for (const raw of cal.events) {
+      if (++seenRaw % 1000 === 0) yield 0;
       const id = raw.UID ? words(raw.UID.v, LIMIT.line) : "";
       raw.id = shortId(id || "x-" + hash([raw.SUMMARY, raw.DTSTART, raw.RRULE].map(x => (x ? x.v : "")).join("|")));
       if (!groups.has(raw.id)) groups.set(raw.id, new Map());
@@ -10227,7 +10602,7 @@ const Ics = (() => {
       return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0);
     };
     let i = 0;
-    for (const [uid, g] of groups) {
+    events: for (const [uid, g] of groups) {
       const sets = [[]];
       for (const [k, l] of g) {
         l.sort(newer);
@@ -10246,26 +10621,44 @@ const Ics = (() => {
       }
       for (const s of sets) {
         const apart = typeof s[0] === "string";
-        const ev = series(apart ? s[0] : uid, apart ? s.slice(1) : s);
+        const it = series(apart ? s[0] : uid, apart ? s.slice(1) : s);
+        let x;
+        try {
+          for (x = it.next(); !x.done; x = it.next()) yield i / groups.size;
+        } catch (e) {
+          if (e !== TIRED) throw e;
+          skip("", "The file holds more than can be read in one go", groups.size - i);
+          break events;
+        }
+        const ev = x.value;
         if (ev) out.events.push(ev);
-        yield ++i / groups.size;
+        yield i / groups.size;
       }
-      if (work > LIMIT.work) {
-        skip("", "The file holds more than can be read in one go", groups.size - i);
-        break;
-      }
+      i++;
     }
     if (cal.todos) skip("", "A to-do, not an event", cal.todos);
     if (cal.lost) skip("", "The file holds more than can be read in one go", cal.lost);
     return out;
   }
 
+  /* What a file that is no calendar probably is, and what to do about it */
+  const instead = text => {
+    const head = text.replace(/^\ufeff/, "").trimStart().slice(0, 400);
+    if (!head) return "This file is empty.";
+    if (head.startsWith("PK\u0003\u0004"))
+      return "This is a zip file. Google Calendar packs its export like this. Open the zip first, then choose the .ics file inside it.";
+    if (head[0] === "<")
+      return "This is a web page, not a calendar file. The link may have needed you to sign in first.";
+    if (head[0] === "{" && text.includes('"planner-2027"'))
+      return "This is a copy of a planner, not a calendar file. Open it with Import under Your data.";
+    return "This is not a calendar file, so nothing was changed. Those end in .ics.";
+  };
   function* reading(text, o) {
     if (text.length > LIMIT.bytes) return { error: "This file is too big to read safely, so nothing was changed." };
     const it = scan(text);
     let x = it.next();
     for (; !x.done; x = it.next()) yield x.value / 2;
-    if (!x.value.found) return { error: "This is not a calendar file, so nothing was changed." };
+    if (!x.value.found) return { error: instead(text) };
     const b = build(x.value, o);
     let y = b.next();
     for (; !y.done; y = b.next()) yield 0.5 + y.value / 2;
@@ -10502,7 +10895,7 @@ const Ics = (() => {
         .join("\r\n") + "\r\n";
     return { text, ...got };
   }
-  return { read, readSlowly, decode, write, LIMIT, OWN, idOf, splitId, daysOf, fold };
+  return { read, reading, readSlowly, decode, write, LIMIT, OWN, idOf, splitId, daysOf, fold };
 })();
 /* ==================================================================
    UI: rendering, routing, toasts, menus, dialogs
@@ -12613,7 +13006,7 @@ const Sky = (() => {
       const t = performance.now();
       let r;
       do r = gen.next();
-      while (!r.done && (instant || performance.now() - t < ms));
+      while (!r.done && performance.now() - t < ms);
       if (r.done) done();
       else setTimeout(go, 6);
     };
@@ -19270,16 +19663,18 @@ function goalAct(id, label, fn, o) {
 function goalWhen(x, on) {
   const [y, m] = D.parts(D.today());
   if (x.year) return { year: x.year };
+  if (on < y) on = null; /* nothing new belongs to a year that is over */
   if (on > y + 1) return { year: on };
   if (x.month && x.month < m) return { year: y + 1 };
   if (m === 12) return { year: on === y + 1 || goalHome() > y ? y + 1 : y, ask: true };
   return { year: on || y };
 }
-function addGoal(text) {
+/* on: the year they were looking at when they wrote it, if they were on this page */
+function addGoal(text, on = ui.page === "goals" ? ui.goalYear : null) {
   const x = goalFrom(text);
   if (!x.name) return;
   const id = uid(),
-    { year, ask } = goalWhen(x, ui.page === "goals" ? ui.goalYear : null),
+    { year, ask } = goalWhen(x, on),
     a = act(
       `Added ${x.name}`,
       t =>
@@ -19339,7 +19734,14 @@ function askYear(id, then) {
         );
       return h(
         "div",
-        { class: "stack", style: "gap:18px" },
+        {
+          class: "stack",
+          style: "gap:18px",
+          /* an Enter key still held down from adding the goal is not an answer */
+          onkeydown: e => {
+            if (e.repeat && e.key === "Enter") e.preventDefault();
+          },
+        },
         h(
           "p",
           { style: "text-wrap:pretty" },
@@ -19758,7 +20160,7 @@ Pages.goals = {
       past = y < now,
       all = goalsIn(y),
       done = all.filter(g => goalInfo(g.id).frac >= 1 - 1e-9).length,
-      years = goalList().map(goalYear),
+      years = goalList().map(goalYear).concat(yearsKept()),
       lo = Math.min(y, now, ...years),
       hi = Math.max(y, now + 1, ...years),
       to = v => {
@@ -20549,14 +20951,15 @@ function reviewRows(a, b) {
   row("Mood", r1(a.mood), r1(b.mood), x => x.toFixed(1), null, 0.05);
   return rows;
 }
-const dayWords = k => {
+/* done: only what was done, without "0 of 3 blocks" */
+const dayWords = (k, done) => {
   const [d, n] = doneOf(k),
     p = dayParts(k),
     sp = splitOn(k);
   return [
-    n && `${d} of ${plural(n, "block")}`,
+    n && (d || !done) && `${d} of ${plural(n, "block")}`,
     trained(k) && (!isRest(sp) ? dayType(sp).low : workName(k) !== dayType(sp).name ? workName(k) : "a workout"),
-    p.h[1] && `${p.h[0]} of ${plural(p.h[1], "habit")}`,
+    p.h[1] && (p.h[0] || !done) && `${p.h[0]} of ${plural(p.h[1], "habit")}`,
     waterMet(k) && "the water goal",
     focusOn(k) >= 1 && `${D.len(focusOn(k))} of focus`,
   ].filter(Boolean);
@@ -21695,6 +22098,12 @@ const yearsKept = memo(() =>
     ),
   ].sort(),
 );
+/* Something is planned in that year on purpose. A repeat without an end would plan every year there is, so it does not count. */
+const yearPlanned = memo(
+  y =>
+    [...blockIndex().keys()].some(k => k.startsWith(`${y}-`)) ||
+    Object.values(S().repeats).some(r => r.from <= `${y}-12-31` && (r.from >= `${y}-01-01` || r.until >= `${y}-01-01`)),
+);
 Pages.year = {
   enter() {
     ui.star = null;
@@ -21707,7 +22116,7 @@ Pages.year = {
       [now, month] = D.parts(D.today()),
       kept = yearsKept(),
       lo = Math.min(y, now, ...kept),
-      hi = Math.max(y, now + (month === 12 ? 1 : 0)),
+      hi = Math.max(y, now + (month === 12 || yearPlanned(now + 1) ? 1 : 0)),
       to = v => {
         ui.year = v;
         ui.star = null;
@@ -21838,14 +22247,19 @@ function sameTimeLine(id) {
     t.late
       ? `From ${dateOf(t.from)} to ${dateOf(t.to)} last year: ${was}. Same dates this year: ${is}.`
       : `Same time last year: ${was}. This year so far: ${is}.`,
-    t.undated ? ` ${plural(t.undated, "more was", "more were")} finished last year without a date.` : "",
+    t.undated
+      ? ` ${t.was ? plural(t.undated, "more was", "more were") : plural(t.undated, "was", "were")} finished last year without a date.`
+      : "",
   );
 }
 
 /* ---- on this day ---- */
 /* What was done and written on this date in earlier years. Null when there is nothing. */
 function OnThisDay(k) {
-  const all = Compare.onThisDay(k, D.today());
+  const all = Compare.onThisDay(k, D.today()).filter(d => {
+    const j = entry(d) || {};
+    return j.highlight || j.text || j.mood || j.energy || dayWords(d, true).length;
+  });
   if (!all.length) return null;
   return h(
     "section",
@@ -21856,7 +22270,7 @@ function OnThisDay(k) {
       { class: "stack", style: "gap:10px" },
       all.map(d => {
         const j = entry(d) || {},
-          w = dayWords(d),
+          w = dayWords(d, true),
           did = blocksOn(d)
             .filter(b => b.done)
             .map(b => b.title),
@@ -21988,7 +22402,8 @@ function compareCard(year) {
       c[me] = v;
       render();
     };
-  const missing = p.rows.find(r => r.undated && r.undated[0] + r.undated[1] > 0);
+  const missing = p.rows.find(r => r.undated && r.undated[0] + r.undated[1] > 0),
+    loose = p.rows.find(r => r.loose);
   return h(
     "section",
     { class: "card glass", key: "cmp", "aria-label": "Year on year" },
@@ -22009,7 +22424,7 @@ function compareCard(year) {
       h(
         "p",
         { class: "small num" },
-        `Days logged: ${p.days[0]} in ${p.a}, ${p.days[1]} in ${p.b}.`,
+        `Days logged${p.cut || p.late ? " in that time" : ""}: ${p.days[0]} in ${p.a}, ${p.days[1]} in ${p.b}.`,
         !p.enough && ` That is too little to speak of a change. It takes ${p.least} days in each year.`,
       ),
     p.rows.length > 0 && [
@@ -22055,6 +22470,12 @@ function compareCard(year) {
         "p",
         { class: "muted small", key: "nodate" },
         `Goals finished without a date are left out here: ${missing.undated[0]} in ${p.a}, ${missing.undated[1]} in ${p.b}.`,
+      ),
+    loose &&
+      h(
+        "p",
+        { class: "muted small", key: "loose", style: "text-wrap:pretty" },
+        `Goals finished on an unknown day, or in another year, count in the total and in no month: ${loose.loose[0]} in ${p.a}, ${loose.loose[1]} in ${p.b}.`,
       ),
     p.rows.length > 0 &&
       h(
@@ -22258,7 +22679,11 @@ const YourYear = (() => {
         font();
       }
       let t = text;
-      while (t.length > 1 && g.measureText(t).width > wide) t = t.replace(/…$/, "").slice(0, -1).trimEnd() + "…";
+      const all = Array.from(text); /* whole signs, so none is cut in two */
+      while (all.length > 1 && g.measureText(t).width > wide) {
+        all.pop();
+        t = all.join("").trimEnd() + "…";
+      }
       g.fillStyle = color;
       g.fillText(t, x, y);
     };
@@ -22433,8 +22858,33 @@ const NewYear = (() => {
   };
   const seen = y => act(`Looked back at ${y}`, t => t.set("years", String(y), "asked", true), { undo: false });
   let showing = false;
-  function open(y) {
-    if (showing) return;
+  const free = () => !Sheets.length && !typing(document.activeElement);
+  /* Several windows may start together, or be open at midnight. The browser gives this name to one of them, which keeps it
+     while the look back is on the screen. The others wait their turn, and by then it has been seen. */
+  const alone = async (y, locks) => {
+    const name = `${KEY}.newyear`,
+      look = () => due() === y && free() && new Promise(done => open(y, done));
+    try {
+      const waits = await locks.request(name, { ifAvailable: true }, async lock => {
+        if (!lock) return true;
+        Store.syncIn();
+        await look();
+      });
+      if (!waits) return;
+      await locks.request(name, async () => {
+        /* The other window has just closed it. The browser may take a moment to pass that on. */
+        for (let i = 0; i < 10 && due() === y; i++) {
+          await new Promise(done => setTimeout(done, 100));
+          Store.syncIn();
+        }
+        await look();
+      });
+    } catch (e) {
+      if (due() === y && free()) open(y); /* no such names here: better twice than never */
+    }
+  };
+  function open(y, done = () => {}) {
+    if (showing) return done();
     showing = true;
     const now = thisYear(),
       off = new Set(); /* the goals they do not want to take along */
@@ -22508,6 +22958,8 @@ const NewYear = (() => {
         closed: () => {
           showing = false;
           seen(y);
+          Store.save(); /* before another window may look */
+          done();
           if (said) toast(said.label, { undo: said });
         },
       },
@@ -22519,7 +22971,7 @@ const NewYear = (() => {
     seen,
     /* Called at start-up and at midnight. Shows the look back when it is due, but never on top of something being typed or
        another dialog: then the line on Today offers it. */
-    check() {
+    check(locks = MODE === "test" ? null : navigator.locks) {
       const now = thisYear();
       if (now !== last) {
         /* the planner stayed open into the new year: the pages that showed the old one as "now" move on */
@@ -22529,7 +22981,10 @@ const NewYear = (() => {
         render();
       }
       const y = due();
-      if (y && !Sheets.length && !typing(document.activeElement)) open(y);
+      if (y && free()) {
+        if (locks) alone(y, locks);
+        else open(y);
+      }
     },
   };
 })();
@@ -22569,6 +23024,16 @@ const CalendarFiles = (() => {
       blks: b && b.ics !== uid ? new Map([...m.blks, ["", b]]) : m.blks,
     };
   };
+  /* The stored days of each repeat. Looking through every block once for each repeat took seconds with a big calendar. */
+  const daysOfRepeat = memo(() => {
+    const m = new Map();
+    for (const b of Object.values(S().blocks))
+      if (b.rid) {
+        if (!m.has(b.rid)) m.set(b.rid, []);
+        m.get(b.rid).push(b);
+      }
+    return m;
+  });
   const live = b => !!(b.rid && S().repeats[b.rid]);
   const lastHit = r => {
     if (!r.until) return null;
@@ -22612,10 +23077,10 @@ const CalendarFiles = (() => {
     }
     const found = have.reps.length + have.blks.size > 0,
       seen = new Set(),
-      keys = new Set();
+      keys = new Set(ev.over); /* a day that is over is still in the file, and may have been put off here */
     const mark = key => Ics.idOf(uid, key);
     const daysAfter = (rid, k) =>
-      Object.values(S().blocks).filter(b => b.rid === rid && b.id.slice(b.id.indexOf("@") + 1) >= k);
+      (daysOfRepeat().get(rid) || []).filter(b => b.id.slice(b.id.indexOf("@") + 1) >= k);
     const stop = (r, k) => {
       for (const b of daysAfter(r.id, k)) if (!b.done) set("blocks", b.id);
       if (r.from >= k) set("repeats", r.id);
@@ -22779,6 +23244,10 @@ const CalendarFiles = (() => {
         if (!keys.has(key) && !live(b) && !b.done && !b.gone && b.day >= ev.from && (!ev.to || b.day <= ev.to)) {
           was = was || blockText(b);
           set("blocks", b.id);
+        } else if (live(b) && !keys.has(key) && !b.done && !b.gone && b.orig < ev.from && b.day >= ev.from) {
+          /* A day that is over by the rule, but was moved ahead, and the file has dropped it. It must not come back as it was. */
+          was = was || blockText(b);
+          set("blocks", b.id, { ...b, gone: true });
         }
     }
     const state = ops.length ? (!found ? "new" : ev.cancel ? "remove" : "change") : found ? "same" : "none";
@@ -22967,7 +23436,19 @@ const CalendarFiles = (() => {
     };
     const body = me => {
       if (err) return h("p", { class: "err", role: "alert" }, err);
-      if (!got) return h("p", { class: "muted num", role: "status" }, `Reading the file, ${Math.round(part * 100)}%`);
+      if (!got)
+        return h(
+          "div",
+          { class: "stack", style: "gap:16px" },
+          h("p", { class: "muted num", role: "status" }, `Reading the file, ${Math.round(part * 100)}%`),
+          h("p", { class: "muted small" }, "A big file takes a few seconds. Nothing is added until you say so."),
+          h(
+            "div",
+            { class: "row" },
+            h("span", { class: "sp" }),
+            h("button", { class: "btn quiet", onclick: () => me.close() }, "Cancel"),
+          ),
+        );
       if (gen !== Store.gen) sort();
       const n = items.filter(x => !off.has(x.ev.uid)).length;
       return h(
@@ -22989,6 +23470,12 @@ const CalendarFiles = (() => {
             ? "Days before today, with their ticks."
             : "Days before today, up to 5 years back for repeats. Single blocks are ticked as done.",
         ),
+        got.skipped.some(x => /^The file holds more/.test(x.why)) &&
+          h(
+            "p",
+            { style: "text-wrap:pretty" },
+            "This file holds more than can be read in one go, so only a part of it is here. For the rest, export a shorter time from your calendar.",
+          ),
         same > 0 &&
           h("p", { class: "num" }, `${plural(same, "event")} ${same === 1 ? "is" : "are"} already here and unchanged.`),
         !items.length && h("p", same ? "There is nothing new to add." : "There is nothing to add from this file."),
@@ -23339,6 +23826,18 @@ const Updates = (() => {
         later(() => toast(`Yearlight ${say1} is out`, { ms: 12000, action: ["Show it", () => go("settings")] }));
     }
     render();
+    keepFocus();
+  }
+  /* The button that was pressed may be gone after the change. Then the main button of the card has the focus, not the top of the page. */
+  function keepFocus() {
+    const at = document.activeElement,
+      box = at && at.closest('[aria-label="Version and updates"]');
+    if (!box) return;
+    queueMicrotask(() => {
+      if (document.activeElement === at && at.isConnected && !at.disabled) return;
+      const b = box.isConnected && box.querySelector("button:not(:disabled)");
+      if (b) b.focus({ preventScroll: true });
+    });
   }
 
   /* ---- settings ---- */
@@ -23363,15 +23862,21 @@ const Updates = (() => {
           { class: "muted small", key: "how", style: "text-wrap:pretty" },
           v.how === "install"
             ? "One click downloads it from GitHub, compares it with its published checksum, backs up your planner and installs it."
-            : "This kind of app cannot replace itself. Download the new file and use it instead of this one. Your data stays where it is.",
+            : v.how === "blocked"
+              ? `Open the download page, take Yearlight-Setup-${v.found}.exe and run it. Your data stays where it is.`
+              : "This kind of app cannot replace itself. Download the new file and use it instead of this one. Your data stays where it is.",
         ),
       h(
         "div",
         { class: "row wrap", key: "do" },
-        v.state === "downloading" && h("button", { class: "btn sm", onclick: () => a.ask("stop") }, "Stop"),
+        v.state === "downloading" && h("button", { class: "btn sm", key: "stop", onclick: () => a.ask("stop") }, "Stop"),
         !works &&
           v.how === "install" &&
-          h("button", { class: "btn primary", onclick: once(() => a.ask("install")) }, "Update now"),
+          h(
+            "button",
+            { class: "btn primary", key: "now", onclick: once(() => a.ask("install")) },
+            "Update now",
+          ),
         !works &&
           h(
             "button",
@@ -23421,7 +23926,20 @@ const Updates = (() => {
         h(
           "div",
           { class: "row wrap", key: "row" },
-          v && h("button", { class: "btn sm", disabled: busy, onclick: () => a.ask("check") }, "Check for updates"),
+          v &&
+            h(
+              "button",
+              {
+                class: "btn sm",
+                /* while it looks the button stays reachable, or the focus would be lost with it */
+                disabled: busy && v.state !== "checking",
+                "aria-disabled": v.state === "checking" ? "true" : null,
+                onclick: () => {
+                  if (!busy) a.ask("check");
+                },
+              },
+              "Check for updates",
+            ),
           h("button", { class: "btn sm", onclick: newsSheet }, "What's new"),
         ),
         v &&
@@ -23590,7 +24108,8 @@ function swapState(next, label, done) {
   });
   return ok;
 }
-function importSheet(got, name) {
+/* done: called once it has been brought in */
+function importSheet(got, name, done = () => {}) {
   const fresh = !S().profile.created; /* nothing here yet: only the app offers this, on its first start */
   const s = sheet(fresh ? "Bring this in?" : "Import this file?", me =>
     h(
@@ -23650,6 +24169,7 @@ function importSheet(got, name) {
                 "Before import",
                 `${fresh ? "Welcome back. Brought in" : "Imported"} ${countText(got.about)}`,
               );
+              done();
               if (fresh) route(true);
             },
           },
@@ -24427,6 +24947,8 @@ const Cmd = (() => {
           });
         },
       });
+    /* Asked now, before the page changes: the app's quick-add box and the other pages have no year in sight */
+    const on = ui.page === "goals" ? ui.goalYear : null;
     if (aim && !goalList().some(g => goalYear(g) >= goalHome() && starts(g.name, low(aim))))
       add({
         id: "goal",
@@ -24435,7 +24957,7 @@ const Cmd = (() => {
         sub: "",
         run: () => {
           go("goals");
-          addGoal(aim);
+          addGoal(aim, on);
         },
       });
     /* pages, dates, actions, blocks and goals by name */
@@ -26611,8 +27133,8 @@ Tests.add(({ T, group, at, mem }) => {
     note(B, "b2");
     B.save();
     const fromB = ls.getItem("k");
-    A.clash(fromB);
-    B.clash(fromA);
+    A.clash();
+    B.clash();
     A.syncIn();
     B.syncIn();
     A.syncIn();
@@ -27020,6 +27542,28 @@ Tests.add(({ T, group, at, reset, mem }) => {
       DESK ? "in the app" : [null, null],
     );
   });
+  group("The planner of the old app, when both have been used", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    act("n", t => t.set("profile", "name", "Maya"));
+    const file = "C:\\Users\\Asha\\2027 Planner\\planner.json",
+      other = JSON.stringify({ ...S(), profile: { ...S().profile, name: "Asha" } }),
+      n = apartNotice(file, async () => ({ text: other, name: "2027 Planner" }));
+    T(
+      "The notice about newer entries names their file and does not send anybody to the old app, which may be gone",
+      [n.text.includes(file), /open 2027 Planner|Export/.test(n.text), NOTICE[n.act][0]],
+      [true, false, "Look at the other one"],
+    );
+    await NOTICE[n.act][1](n);
+    const s = Sheets[Sheets.length - 1],
+      words = s ? s.el.textContent : "";
+    T(
+      "Its button shows the other planner and changes nothing by itself",
+      [words.includes("Belongs to Asha"), S().profile.name],
+      [true, "Maya"],
+    );
+    if (s) s.close();
+  });
 });
 /* CHECKS: goals by year, the change of year, and data from versions 1 and 2 */
 Tests.add(({ T, group, at, reset, mem, plan }) => {
@@ -27101,6 +27645,51 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
           D.monday(w[6]) === w[0] &&
           D.week(`${y - 1}-12-31`).includes(`${y - 1}-12-31`)
         );
+      }),
+      [],
+    );
+    T(
+      "Around New Year both years agree on the week",
+      YEARS.filter(y => {
+        const a = D.week(`${y}-12-31`),
+          b = D.week(`${y + 1}-01-01`);
+        return a.some((k, i) => k !== D.add(a[0], i)) || (D.dow(`${y + 1}-01-01`) === 1 ? D.add(a[0], 7) !== b[0] : a.join() !== b.join());
+      }),
+      [],
+    );
+    T(
+      "7 AM is 7 AM on every one of these days, clock changes included",
+      D.range("2026-01-01", "2032-12-31").filter(k => D.at(D.ms(k, 420)).min !== 420 || D.at(D.ms(k, 420)).day !== k),
+      [],
+    );
+    T("The last minute of February 29 is still February 29", D.at(D.ms("2032-02-29", 1439)).day, "2032-02-29");
+    T(
+      "Midnight on every December 31: the planner moves to January 1",
+      YEARS.filter(y => {
+        at(`${y}-12-31`, "23:59");
+        beat();
+        ui.day = ui.today;
+        at(`${y + 1}-01-01`, "00:00");
+        beat();
+        return ui.today !== `${y + 1}-01-01` || ui.day !== ui.today;
+      }),
+      [],
+    );
+    T(
+      "A goal for February is due on its last day",
+      YEARS.map(y => {
+        at(`${y}-02-10`);
+        reset({ goals: goals(goal("g", y, { month: 2 })) });
+        return goalInfo("g").due.slice(8);
+      }),
+      ["28", "28", "29", "28", "28", "28", "29"],
+    );
+    T(
+      "Half of 52 by July 1 is enough in every year",
+      YEARS.filter(y => {
+        at(`${y}-07-01`);
+        reset({ goals: goals(goal("g", y, { target: 52, manual: 26, unit: "books", month: 12 })) });
+        return !goalInfo("g").pace.endsWith("You are averaging 1, which is enough.");
       }),
       [],
     );
@@ -27193,7 +27782,14 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       ["Run a marathon by march 2028", ["Run a marathon", null, 3, 2028]],
       ["Read 30 books by the end of 2028", ["Read 30 books", 30, null, 2028]],
       ["Save $5000 by June, 2029", ["Save $5000", 5000, 6, 2029]],
-      ["learn to sail in 2030.", ["Learn to sail", null, null, 2030]],
+      ["learn to sail in 2030.", ["Learn to sail in 2030", null, null, 2030]],
+      ["learn to sail by 2030", ["Learn to sail", null, null, 2030]],
+      ["learn to sail in the end of 2030", ["Learn to sail", null, null, 2030]],
+      ["read 12 books published in 2027", ["Read 12 books published in 2027", 12, null, 2027]],
+      ["beat the marathon time I set in 2025", ["Beat the marathon time I set in 2025", null, null, null]],
+      ["beat the time I ran in april 2025", ["Beat the time I ran in april 2025", null, null, null]],
+      ["read the report they wrote in march 2027", ["Read the report they wrote in march 2027", null, null, null]],
+      ["read 12 books by june 2027", ["Read 12 books", 12, 6, 2027]],
       ["Move house before 2029", ["Move house", null, null, 2028]],
       ["100 workouts next year", ["100 workouts", 100, null, 2028]],
       ["ship it by may next year", ["Ship it", null, 5, 2028]],
@@ -27218,6 +27814,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     T("By a month that has passed means the next one", add("2027-06-16", "Read 12 books by march"), [2028, 0]);
     T("By this month still means this year", add("2027-06-16", "Read 12 books by june"), [2027, 0]);
     T("Added while looking at 2029, it is for 2029", add("2027-06-16", "Read 12 books", "goals", 2029), [2029, 0]);
+    T("A year that is over gets no new goals", add("2027-06-16", "Read 12 books", "goals", 2026), [2027, 0]);
     T("On November 30 nothing is asked", add("2027-11-30", "Read 12 books")[1], 0);
     T("On December 1 it asks", add("2027-12-01", "Read 12 books")[1], 1);
     T(
@@ -27234,6 +27831,10 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     open("goals");
     addGoal("Read 12 books");
     T("The question", top().el.querySelector("h2").textContent, "This year or next?");
+    const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }),
+      pressed = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      answer = top().el.querySelector("[data-focus]");
+    T("An Enter key still held down does not answer it, a new press does", [answer.dispatchEvent(held), answer.dispatchEvent(pressed)], [false, true]);
     press(top().el, "Next year, 2028");
     T(
       "Next year: the goal moves there and the page follows",
@@ -27280,6 +27881,23 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       ["What you wanted from 2026", 1, false],
     );
     T("There is nothing before the first year", arrow("Goals of 2025").disabled, true);
+    act("tick", t => t.set("blocks", "w", { id: "w", title: "Walk", day: "2025-03-03", start: 540, end: 570, done: true }));
+    head();
+    T("Unless a year before it holds a plan that was ticked off", arrow("Goals of 2025").disabled, false);
+    fresh();
+    ui.goalYear = 2026;
+    ui.page = "today";
+    Cmd.find("goal wash the car").find(x => x.id === "goal").run();
+    T("From another page a goal is for this year, whatever Goals was left on", goalList().filter(g => g.name === "Wash the car").map(goalYear), [2027]);
+    ui.page = "goals";
+    ui.goalYear = 2028;
+    const quick = Cmd.run("goal plant a tree", "goal");
+    T("Quick add too, with the planner left on another year", [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say], [2027, "Added Plant a tree"]);
+    goalDraft = "a long goal I am still writing";
+    Cmd.run("goal call Sam", "goal");
+    T("and what was being written on the page stays", goalDraft, "a long goal I am still writing");
+    goalDraft = "";
+    history.replaceState(null, "", location.pathname + location.search);
     fresh();
     at("2026-12-30");
     reset({ goals: goals(goal("b", 2027)) });
@@ -27359,9 +27977,18 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     act("d", t => t.del("goals", goalNext("steps").id));
     carryGoals(["steps"], 2028);
     T("A month already gone is left open", now("steps").month, null);
+    const names = ["Read 24 books in 2027", "Run a marathon in 2027", "Swim during 2027.", "Read the books published in 2027", "File the taxes for 2027", "Beat my time in 2025", "Flat 2027"];
+    reset({ goals: goals(...names.map(n => goal(n, 2027))) });
+    carryGoals(names, 2028);
+    T(
+      "A name that ends in its year gets the new one, unless the year says which books or taxes",
+      names.map(n => now(n).name),
+      ["Read 24 books in 2028", "Run a marathon in 2028", "Swim during 2028.", ...names.slice(3)],
+    );
+    T("The old goals keep their names", names.map(n => S().goals[n].name), names);
   });
 
-  group("The first open of a new year", () => {
+  group("The first open of a new year", async () => {
     const start = (day, hm) => {
         fresh();
         at("2027-12-31", "22:00");
@@ -27410,6 +28037,34 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     NewYear.check();
     close();
     T("Closing it any way counts as seen, and carries nothing", [mine(2028), NewYear.due()], [[], null]);
+
+    start("2028-01-02", "09:00");
+    const line1 = [],
+      locks = { request: (name, o, f) => (line1.push(name), Promise.resolve({ name }).then(f)) };
+    NewYear.check(locks);
+    act("s", t => t.set("years", "2027", "asked", true), { undo: false });
+    await null;
+    await null;
+    T("A window that waited its turn does not show it again", [line1.length, Sheets.length], [1, 0]);
+    act("s", t => t.del("years", "2027"), { undo: false });
+    NewYear.check(locks);
+    await null;
+    await null;
+    T("The one whose turn it is does", Sheets.length, 1);
+    close();
+    start("2028-01-02", "09:00");
+    /* The other window closed it, but the browser has not passed that on yet */
+    NewYear.check({ request: async (name, ...o) => o.length > 1 ? o[1](null) : new Promise(done => setTimeout(done, 80)).then(o[0]) });
+    await new Promise(done => setTimeout(done, 130));
+    act("s", t => t.set("years", "2027", "asked", true), { undo: false });
+    await new Promise(done => setTimeout(done, 1300));
+    T("A window that waited gives the news a moment to arrive", Sheets.length, 0);
+    close();
+    start("2028-01-02", "09:00");
+    NewYear.check({ request: async () => { throw new Error("SecurityError"); } });
+    await new Promise(done => setTimeout(done));
+    T("Without turns in this browser it is shown as well", Sheets.length, 1);
+    close();
 
     start("2028-01-02", "09:00");
     const other = sheet("Something else", () => h("p", "x"));
@@ -27698,6 +28353,7 @@ Tests.add(({ T, group, at, mem }) => {
   /* A vault that keeps its copies in a list, and can be told to fail or to lose what it was given */
   const shelfOf = (o = {}) => {
     const m = new Map(),
+      logs = new Map(),
       go = f => async (...a) => {
         await null;
         if (o.down) throw new Error("no vault");
@@ -27706,6 +28362,14 @@ Tests.add(({ T, group, at, mem }) => {
     return {
       m,
       o,
+      logs,
+      log: go((pre, want = () => true) =>
+        [...logs].filter(([k]) => k.startsWith(pre)).sort().map(([k, v]) => [k, want(k) ? structuredClone(v) : undefined]),
+      ),
+      note: go((rows, gone) => {
+        for (const [k, v] of rows) logs.set(k, structuredClone(v));
+        for (const k of gone) logs.delete(k);
+      }),
       list: go(() => [...m].map(([k, [h]]) => [k, h])),
       get: go(k => (m.get(k) || [])[1]),
       put: go((k, h, t) => {
@@ -27798,8 +28462,8 @@ Tests.add(({ T, group, at, mem }) => {
     write(B, "2027-02-13", "same instant B");
     B.save();
     const fromB = ls.getItem("k");
-    A.clash(fromB);
-    B.clash(fromA);
+    A.clash();
+    B.clash();
     A.syncIn();
     B.syncIn();
     A.syncIn();
@@ -27890,6 +28554,40 @@ Tests.add(({ T, group, at, mem }) => {
     ls.setItem("k.rev", "7");
     X.syncIn();
     T("also while it is still open in another tab", seen(X), [[600, 1800, 900], ["yoga"], []]);
+  });
+
+  group("A copy of version 1.0.0 that saved after this one", () => {
+    const day = "2026-12-30";
+    at(day, "20:00");
+    const ls = mem(),
+      goal = { id: "g", name: "Read", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: 3, order: 1, created: "2026-12-05", year: 2028, from: "last" },
+      A = fresh(ls)[1];
+    A.act("a", t => {
+      t.set("profile", { name: "Asha", created: day });
+      t.set("goals", "g", goal);
+      t.set("years", "2027", { asked: true });
+      t.set("settings", "theme", "light");
+      t.set("blocks", "b", { id: "b", title: "Call", day, start: 60, end: 90, done: false, ics: "uid-1" });
+      t.set("repeats", "r", { id: "r", title: "Stand-up", type: "weekdays", from: day, start: 570, end: 585, ics: "uid-2" });
+    });
+    A.save();
+    /* What version 2 makes of it: all it does not know is gone */
+    const two = { ...JSON.parse(ls.getItem("k")), v: 2, rev: 40, by: "old" };
+    for (const [o, ks] of [[two, ["years", "seen"]], [two.settings, ["theme"]], [two.goals.g, ["year", "from"]], [two.blocks.b, ["ics"]], [two.repeats.r, ["ics"]]]) for (const k of ks) delete o[k];
+    two.goals.g.name = "Read more";
+    const put = rev => (ls.setItem("k", JSON.stringify({ ...two, rev })), ls.setItem("k.rev", String(rev))),
+      parts = s => [s.goals.g.name, s.goals.g.year, s.goals.g.from, s.years, s.settings.theme, s.blocks.b.ics, s.repeats.r.ics],
+      want = ["Read more", 2028, "last", { 2027: { asked: true } }, "light", "uid-1", "uid-2"];
+    put(40);
+    A.syncIn();
+    T("Its work is taken, and what it has never heard of is put back", parts(A.s), want);
+    T("You are told to close it, and all of it is saved again", [A.notices.map(n => n.id), parts(JSON.parse(ls.getItem("k")))], [["old"], want]);
+    A.snapshot();
+    put(60);
+    T("The same from the latest copy, when it saved after this page was closed", parts(fresh(ls)[1].s), want);
+    const C = makeStore("k", mem());
+    C.adopt(JSON.stringify(two), 40);
+    T("A plain version 2 planner is brought up to date without a word", [C.load(), C.s.goals.g.year, C.notices.length], ["ok", 2027, 0]);
   });
 
   group("Copies in the vault", async () => {
@@ -27989,6 +28687,401 @@ Tests.add(({ T, group, at, mem }) => {
     T("but never over something that was begun anew", [Q.s.profile.name, Object.keys(Q.s.days).length], ["New start", 0]);
   });
 
+  group("What never reached the disk", async () => {
+    at("2027-06-10", "21:00");
+    const rest = () => new Promise(done => setTimeout(done, 5)),
+      /* The browser is killed: localStorage is what it was at that moment, the vault has everything */
+      killed = (ls, then) => {
+        ls.m.clear();
+        for (const [k, v] of then) ls.m.set(k, v);
+      },
+      task = (s, id) => s.act(id, t => t.set("later", id, { id, title: id, len: 30, order: 1 })),
+      sip = (s, ml) => s.act("w", t => t.set("days", D.today(), "water", (s.s.days[D.today()].water || []).concat({ ml, at: ml }))),
+      drinks = s => s.s.days[D.today()].water.map(w => w.ml).filter(x => x < 100),
+      later = s => Object.keys(s.s.later).sort().join(" ");
+    const vault = shelfOf(),
+      [ls, A] = filled(vault);
+    await A.tidy();
+    task(A, "gone");
+    A.save();
+    await rest();
+    const disk = [...ls.m];
+    for (let i = 1; i < 6; i++) {
+      task(A, "t" + i);
+      sip(A, i);
+      A.save();
+    }
+    write(A, "2027-02-02", "An old month too");
+    A.act("d", t => t.del("later", "gone"));
+    write(A, "2027-06-10", "Dear");
+    write(A, "2027-06-10", "Dear diary");
+    A.save();
+    await rest();
+    killed(ls, disk);
+    const [how, B] = fresh(ls, vault);
+    T("After the browser was killed the planner opens as the disk has it", [how, later(B)], ["ok", "gone"]);
+    await B.tidy();
+    T("and a moment later nothing is missing, not even what was deleted", content(B.s) === content(A.s) && later(B), "t1 t2 t3 t4 t5");
+    T("It is saved again, and nobody is alarmed", [content(fresh(ls)[1].s) === content(A.s), B.notices.length], [true, 0]);
+    const [, C] = fresh(ls, vault);
+    await C.tidy();
+    C.act("d", t => t.del("later", "t1"));
+    C.save();
+    await rest();
+    const [, C2] = fresh(ls, vault);
+    await C2.tidy();
+    T("Nothing comes back twice, or after it was deleted", [later(C2), drinks(C2)], ["t2 t3 t4 t5", [1, 2, 3, 4, 5]]);
+
+    killed(ls, disk);
+    const [, X] = fresh(ls, vault),
+      [, Y] = fresh(ls, vault);
+    task(X, "mine");
+    sip(X, 6);
+    write(X, "2027-06-10", "Written meanwhile");
+    await Promise.all([X.tidy(), Y.tidy()]);
+    for (const s of [X, Y, X, Y]) s.save(), s.syncIn();
+    const all = "mine t2 t3 t4 t5";
+    T("What is done before the log is read stays, on top", [later(X), drinks(X), words(X, "2027-06-10")], [all, [6, 1, 2, 3, 4, 5], "Written meanwhile"]);
+    T("Two tabs opened again together agree", [later(Y), drinks(Y).length], [all, 6]);
+
+    killed(ls, disk);
+    const [, I] = fresh(ls, vault);
+    await I.tidy();
+    I.replace(sanitize({ ...blankState(), profile: { name: "Imported", created: "2027-01-01" } }), "Import");
+    task(I, "after");
+    I.save();
+    await rest();
+    killed(ls, disk);
+    const [, J] = fresh(ls, vault);
+    await J.tidy();
+    T("An import that never reached the disk comes back whole, with the work after it", [J.s.profile.name, later(J), Object.keys(J.s.days).length], ["Imported", "after", 0]);
+
+    killed(ls, disk);
+    const [, E] = fresh(ls, vault);
+    E.replace(sanitize({ ...blankState(), profile: { name: "Early", created: "2027-01-01" } }), "Import");
+    await E.tidy();
+    const [, E2] = fresh(ls, vault);
+    await E2.tidy();
+    T("An import made before the log was read is not touched by it, now or at the next start", [E.s.profile.name, later(E), E2.s.profile.name, later(E2)], ["Early", "", "Early", ""]);
+    killed(ls, disk);
+    const [, I2] = fresh(ls, vault);
+    await I2.tidy();
+    I2.replace(sanitize({ ...blankState(), profile: { name: "Imported", created: "2027-01-01" } }), "Import");
+    task(I2, "after");
+    I2.snapshot();
+    await I2.tidy();
+
+    ls.m.clear();
+    const [, N] = fresh(ls, vault);
+    await N.tidy();
+    T("An emptied store comes back from the copy, and then up to the last save", [N.s.profile.name, later(N)], ["Imported", "after"]);
+
+    const new1 = shelfOf(),
+      none = mem(),
+      [, K] = fresh(none, new1);
+    K.act("p", t => t.set("profile", { name: "Asha", created: "2027-06-10" }));
+    K.save();
+    await rest();
+    none.m.clear();
+    const [, L] = fresh(none, new1);
+    await L.tidy();
+    T("Someone new, killed in the first minutes, is still known", L.s.profile.name, "Asha");
+
+    const full = shelfOf(),
+      [fl, F] = filled(full);
+    await F.tidy();
+    fl.setItem = () => {
+      throw new Error("full");
+    };
+    task(F, "no room");
+    T("A full store says so", [F.save(), F.notices.map(n => n.id)], [false, ["full"]]);
+    await rest();
+    delete fl.setItem;
+    const [, G] = fresh(Object.assign(mem(), { m: fl.m }), full);
+    await G.tidy();
+    T("and what it refused is there next time", later(G), "no room");
+
+    const long = shelfOf(),
+      [pl, P] = filled(long);
+    await P.tidy();
+    for (const [k, e] of [...long.logs]) {
+      const at = e.at - 4 * 36e5;
+      long.logs.delete(k);
+      long.logs.set(k.replace(/\d+$/, at), { ...e, at });
+    }
+    const [, Q] = fresh(pl, long);
+    await Q.tidy();
+    task(Q, "q");
+    Q.save();
+    await rest();
+    T("The log keeps a few hours, not everything", long.logs.size, 1);
+    long.logs.set("k.log.9999.x", { rev: 9999, by: "x", at: 1, steps: [["later"], 5, null] });
+    long.logs.set("k.log.9998.x", null);
+    const [, R] = fresh(pl, long);
+    const fine = await R.tidy();
+    T("A damaged log changes nothing, and stops nothing", [fine, later(R), Object.keys(R.s.days).length > 100], [true, "q", true]);
+  });
+
+  group("The log over many visits, with no room, and while writing", async () => {
+    at("2027-06-10", "21:00");
+    const day = "2027-06-10",
+      rest = () => new Promise(done => setTimeout(done, 3)),
+      begin = async vault => {
+        const ls = mem(),
+          [, A] = fresh(ls, vault);
+        A.act("p", t => t.set("profile", { name: "Asha", created: day }));
+        write(A, day, "OLD");
+        A.save();
+        await rest();
+        return [ls, A];
+      };
+    /* 65 visits, each a new tab. open: the first tab stays open all the time. The log is empty at each visit, as days later. */
+    for (const open of [false, true]) {
+      const vault = shelfOf(),
+        [ls, A] = await begin(vault),
+        wrong = [];
+      for (let i = 1; i <= 65; i++) {
+        if (open) vault.logs.clear();
+        const [, V] = fresh(ls, vault);
+        await V.tidy();
+        if (words(V, day) !== (i > 1 ? "version " + (i - 1) : "OLD")) wrong.push(i);
+        write(V, day, "version " + i);
+        V.save();
+        await rest();
+        if (open) A.clash(), A.syncIn(), V.clash(), V.syncIn();
+        if (words(V, day) !== "version " + i) wrong.push(i);
+      }
+      const [, Z] = fresh(ls, vault);
+      await Z.tidy();
+      T(`65 visits${open ? " beside a tab left open" : ""}: the last words stand`, [wrong, words(Z, day)], [[], "version 65"]);
+    }
+
+    const sets = s => s.s.days[day].workout.items[0].sets.length,
+      lift1 = s =>
+        s.act("set", t => {
+          const w = clone(s.s.days[day].workout);
+          w.items[0].sets.push({ w: 40, r: 8, done: false });
+          t.set("days", day, "workout", w);
+        }),
+      noRoom = ls => {
+        ls.setItem = () => {
+          throw new Error("full");
+        };
+      },
+      vault = shelfOf(),
+      [ls, F] = await begin(vault);
+    F.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    F.save();
+    await F.tidy();
+    noRoom(ls);
+    for (let i = 0; i < 4; i++) {
+      lift1(F);
+      F.save();
+      await rest();
+    }
+    const [, G] = fresh(ls, vault);
+    await G.tidy();
+    T("Four equal sets that a full store refused are four after a new start", sets(G), 4);
+    lift1(G);
+    G.save();
+    await rest();
+    const [, H] = fresh(ls, vault);
+    await H.tidy();
+    T("and one more makes five", sets(H), 5);
+    const [, H1] = fresh(ls, vault),
+      [, H2] = fresh(ls, vault);
+    await Promise.all([H1.tidy(), H2.tidy()]);
+    lift1(H1);
+    H1.save();
+    H2.save();
+    await rest();
+    const [, H3] = fresh(ls, vault);
+    await H3.tidy();
+    T("Two tabs opened together put the same work back once, not twice", [sets(H1), sets(H2), sets(H3)], [6, 5, 6]);
+    delete ls.setItem;
+    const room = Object.assign(mem(), { m: ls.m }),
+      [, I] = fresh(room, vault);
+    await I.tidy();
+    lift1(I);
+    I.save();
+    await rest();
+    const [, J] = fresh(room, vault);
+    await J.tidy();
+    T("With room again it is saved, and nothing doubles", [sets(J), J.dirty, JSON.parse(room.getItem("k")).days[day].workout.items[0].sets.length], [7, false, 7]);
+
+    /* The text got in, only the small number beside it did not */
+    const half = shelfOf(),
+      [hl, K] = await begin(half);
+    K.act("w", t => t.set("days", day, "workout", { split: "push", items: [{ ex: "bench", reps: 8, sets: [] }], runs: [] }));
+    K.save();
+    await K.tidy();
+    const set = hl.setItem;
+    hl.setItem = function (k, v) {
+      if (k === "k.rev") throw new Error("full");
+      set.call(this, k, v);
+    };
+    lift1(K);
+    const told = K.save();
+    lift1(K);
+    K.save();
+    await rest();
+    hl.setItem = set;
+    const [, K2] = fresh(hl, half);
+    await K2.tidy();
+    T("Half refused: still nothing twice", [told, sets(K2)], [false, 2]);
+
+    /* Writing for a long time. disks: what the disk may have had when the power went, from every moment. */
+    const long = shelfOf(),
+      [wl, W] = await begin(long),
+      mood = v => W.act("j", t => t.set("days", day, "journal", { ...W.s.days[day].journal, mood: v })),
+      disks = [[...wl.m]],
+      step = async () => (W.save(), await rest(), disks.push([...wl.m]));
+    const rows = long.logs.size;
+    for (let i = 1; i <= 60; i++) {
+      write(W, day, "Dear diary ".repeat(200) + i);
+      await step();
+    }
+    T("Sixty saves of one text are few rows in the log", long.logs.size - rows <= 2, true);
+    for (const v of [4, 2, 4]) mood(v), await step();
+    write(W, day, "x"), await step();
+    write(W, day, "Dear diary, again"), await step();
+    write(W, day, "x"), await step();
+    lift1a();
+    await step();
+    for (const v of [2, 4]) mood(v), await step();
+    write(W, day, "The end"), await step();
+    function lift1a() {
+      W.act("w", t => t.set("days", day, "water", (W.s.days[day].water || []).concat({ ml: 100, at: 1 })));
+    }
+    const want = sanitize(clone({ ...W.s })).days[day],
+      kept = [...long.logs],
+      off = [];
+    for (const [i, d] of disks.entries()) {
+      long.logs.clear();
+      for (const [k, v] of kept) long.logs.set(k, v);
+      const dl = mem();
+      for (const [k, v] of d) dl.m.set(k, v);
+      const [, X] = fresh(dl, long);
+      await X.tidy();
+      const got = X.s.days[day];
+      if (!same(got, want)) off.push(i);
+    }
+    T("Whatever moment the disk is from, the last words come back", off, []);
+    /* A row that holds two saves, of which another tab has overwritten one in the same instant, and then the power goes */
+    const both = shelfOf(),
+      [bl, M] = await begin(both),
+      back = m => {
+        bl.m.clear();
+        for (const [k, v] of m) bl.m.set(k, v);
+      },
+      disk = [...bl.m];
+    M.act("j", t => t.set("days", day, "journal", { ...M.s.days[day].journal, mood: 3 }));
+    M.save();
+    await rest();
+    const between = [...bl.m],
+      [, O] = fresh(bl, both);
+    M.act("j", t => t.set("days", day, "journal", { ...M.s.days[day].journal, text: "Both" }));
+    M.save();
+    await rest();
+    back(between);
+    O.act("l", t => t.set("later", "o", { id: "o", title: "o", len: 30, order: 1 }));
+    O.save();
+    M.clash();
+    await rest();
+    const now1 = [M.s.days[day].journal.mood, words(M, day), !!M.s.later.o];
+    back(disk);
+    const [, M2] = fresh(bl, both);
+    await M2.tidy();
+    T("Nor is the first of two saves in one row lost when the second was overwritten", [now1, [M2.s.days[day].journal.mood, words(M2, day), !!M2.s.later.o]], [[3, "Both", true], [3, "Both", true]]);
+    let read = 0;
+    const log = long.log;
+    long.log = async (pre, want1) => {
+      const l = await log(pre, want1);
+      read = l.filter(([, v]) => v !== undefined).length;
+      return l;
+    };
+    const [, Y] = fresh(wl, long);
+    await Y.tidy();
+    T("Rows that are saved already are not read again", [read, long.logs.size > 0], [0, true]);
+  });
+
+  group("Two tabs doing anything at all", async () => {
+    at("2027-06-10", "21:00");
+    const got = [];
+    for (let round = 1; round <= 6; round++) {
+      let seed = 20270101 * round,
+        cut = null;
+      const rnd = n => (seed = (seed * 48271) % 2147483647) % n,
+        vault = shelfOf(),
+        disk = mem(),
+        /* Every tab has its own view of localStorage. What it writes is heard of later by the others, in one order for all. */
+        way = [],
+        views = [0, 1].map(me => {
+          const v = mem(),
+            set = v.setItem,
+            del = v.removeItem;
+          v.mine = new Map(); /* its own writes still on the way: older news about them is not heard */
+          const go = (k, x) => (way.push([me, k, x]), v.mine.set(k, (v.mine.get(k) || 0) + 1));
+          v.setItem = (k, x) => (set.call(v, k, x), go(k, x));
+          v.removeItem = k => (del(k), go(k));
+          v.hear = (k, x) => (x === undefined ? del(k) : set.call(v, k, x));
+          return v;
+        }),
+        tabs = views.map(v => fresh(v, vault)[1]),
+        deliver = n => {
+          for (; n-- > 0 && way.length; ) {
+            const [me, k, x] = way.shift(),
+              other = 1 - me;
+            views[me].mine.set(k, views[me].mine.get(k) - 1);
+            if (x === undefined) disk.removeItem(k);
+            else disk.setItem(k, x);
+            if (views[other].mine.get(k)) continue;
+            views[other].hear(k, x);
+            if (k === "k" && x) tabs[other].clash();
+            tabs[other].syncIn();
+          }
+        },
+        day = "2027-06-10",
+        want = { water: new Set(), later: new Set() },
+        /* what is there, each thing once, in no order */
+        plain = s =>
+          JSON.stringify([
+            (s.s.days[day].water || []).map(w => w.ml).sort((x, y) => x - y),
+            Object.keys(s.s.later).sort(),
+            s.s.days["2027-02-03"].journal,
+          ]);
+      for (let i = 1; i <= 150; i++) {
+        const n = rnd(2),
+          s = tabs[n],
+          what = rnd(6),
+          id = "x" + i;
+        if (what < 2) s.act("w", t => t.set("days", day, "water", ((s.s.days[day] || {}).water || []).concat({ ml: i, at: i }))), want.water.add(i);
+        else if (what < 4) s.act("l", t => t.set("later", id, { id, title: id, len: 30, order: i })), want.later.add(id);
+        else if (what === 4) {
+          const k = [...want.later].find(k => s.s.later[k]);
+          if (k) s.act("d", t => t.del("later", k)), want.later.delete(k);
+        } else if (n === 0) s.act("j", t => t.set("days", "2027-02-03", "journal", { text: "w" + i, at: i }), { merge: "j" });
+        if (rnd(3) === 0) s.save();
+        if (rnd(3) === 0) deliver(rnd(9));
+        if (rnd(9) === 0) await new Promise(done => setTimeout(done));
+        if (i === 20 * round) cut = [...disk.m];
+      }
+      for (let i = 0; i < 8; i++) {
+        for (const s of tabs) s.save();
+        deliver(1e9);
+      }
+      await new Promise(done => setTimeout(done, 5));
+      const all = JSON.stringify([[...want.water], [...want.later].sort()]),
+        two = tabs.map(plain),
+        ls = mem();
+      for (const [k, v] of cut) ls.m.set(k, v);
+      const [, C] = fresh(ls, vault);
+      await C.tidy();
+      got.push([two[0].startsWith(all.slice(0, -1)), two[0] === two[1], plain(C) === two[0]]);
+    }
+    T("Nothing is lost or doubled, both show the same, and so does a start after a power cut", got, Array(6).fill([true, true, true]));
+  });
+
   group("The vault itself", async () => {
     const name = "planner2027.test.vault";
     if (typeof indexedDB === "undefined" || !indexedDB) return;
@@ -27996,6 +29089,9 @@ Tests.add(({ T, group, at, mem }) => {
       text = "x\ud800y\u8000 " + "z".repeat(5000);
     await V.put("a", { at: 1 }, text);
     T("IndexedDB gives back what it got", [(await V.get("a")) === text, await V.list()], [true, [["a", { at: 1 }]]]);
+    await V.note([["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }], ["k.log.1", 1], ["other", 1]], []);
+    await V.note([], ["other"]);
+    T("The log is read in order, and is no copy", [await V.log("k.log."), (await V.list()).length], [[["k.log.1", 1], ["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }]], 1]);
     await V.del(["a"]);
     T("and forgets what it should", await V.list(), []);
     const says = async idb => {
@@ -28566,6 +29662,195 @@ Tests.add(({ T, group, at, reset }) => {
     T("Eight rules checked day by day over a year", odd, []);
   });
 
+  /* Worked out by hand first. The clocks change on March 14 and November 7 in New York, on March 28 and October 31 in Berlin. */
+  group("Calendar files: hard cases, worked out by hand", () => {
+    const at1 = (text, zone, a = "2027-01-01", b = "2027-12-31") => {
+        start("2026-12-28");
+        bring(text, zone);
+        return seen(a, b);
+      },
+      t = (...x) => x.map(k => k + " 09:00-10:00");
+    T(
+      "Monday and Thursday until a day, that day included",
+      at1(one("DTSTART:20270308T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=20270318"), IN),
+      t("03-08", "03-11", "03-15", "03-18"),
+    );
+    const till = u =>
+      at1(
+        one(`DTSTART;TZID=${NY}:20270311T090000`, "DURATION:PT1H", `RRULE:FREQ=DAILY;UNTIL=${u}`),
+        NY,
+      ).length;
+    T(
+      "Until a moment in UTC over a clock change: 9:00 in New York is 13:00 UTC by then",
+      [till("20270315T130000Z"), till("20270315T125959Z")],
+      [5, 4],
+    );
+    const days = [
+      "DTSTART:20270308T090000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;COUNT=5",
+      "EXDATE:20270315T090000,20270322T090000",
+      "RDATE:20270317T090000",
+    ];
+    T(
+      "Five Mondays counted, two of them left out, one Wednesday put in",
+      at1(one(...days), IN),
+      t("03-08", "03-17", "03-29", "04-05"),
+    );
+    const moved = file([
+      ...event("UID:u1", "SUMMARY:X", ...days),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270329T090000", "DTSTART:20270330T140000", "DURATION:PT2H"),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270405T090000", "DTSTART:20270405T090000", "STATUS:CANCELLED"),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270317T090000", "DTSTART:20270317T110000", "DURATION:PT1H"),
+    ]);
+    T("One day moved, one cancelled, and the day that was put in changed", at1(moved, IN), [
+      "03-08 09:00-10:00",
+      "03-17 11:00-12:00",
+      "03-30 14:00-16:00",
+    ]);
+    const twice = states(moved);
+    bring(moved);
+    T("The same file a second time: nothing new", [twice, seen("2027-01-01", "2027-12-31").length], [["same"], 3]);
+    T(
+      "Every Monday, but the first is a Thursday",
+      at1(one("DTSTART:20270304T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3"), IN),
+      t("03-04", "03-08", "03-15"),
+    );
+    T(
+      "All day over four days: one block on the first, and it says so",
+      [
+        at1(one("DTSTART;VALUE=DATE:20270501", "DTEND;VALUE=DATE:20270505"), NY),
+        read(one("DTSTART;VALUE=DATE:20270501", "DTEND;VALUE=DATE:20270505")).events[0].notes,
+      ],
+      [["05-01 07:00-07:15"], ["allday", "first"]],
+    );
+    const hour = (zone, start, here) =>
+      at1(one(`DTSTART;TZID=${zone}:${start}`, "DURATION:PT1H"), here)[0];
+    T(
+      "Berlin from New York: 9:00 is 3:00, and 4:00 while only one of the two has changed its clocks",
+      ["20270308", "20270315", "20270329", "20271025", "20271101", "20271108"].map(k => hour(DE, k + "T090000", NY)),
+      ["03-08 03:00-04:00", "03-15 04:00-05:00", "03-29 03:00-04:00", "10-25 03:00-04:00", "11-01 04:00-05:00", "11-08 03:00-04:00"],
+    );
+    T(
+      "An hour that comes twice is the first one",
+      [hour(NY, "20271107T013000", "UTC"), hour(DE, "20271031T023000", "UTC")],
+      ["11-07 05:30-06:30", "10-31 00:30-01:30"],
+    );
+    T(
+      "Friday evening in New York is Saturday in Apia",
+      hour(NY, "20270709T200000", "Pacific/Apia"),
+      "07-10 13:00-14:00",
+    );
+    T(
+      "2:30 every day in New York, seen from UTC, over the night it is skipped",
+      at1(one(`DTSTART;TZID=${NY}:20270313T023000`, "DURATION:PT30M", "RRULE:FREQ=DAILY;COUNT=3"), "UTC"),
+      ["03-13 07:30-08:00", "03-14 07:30-08:00", "03-15 06:30-07:00"],
+    );
+    const own = (id, ...x) => [
+      "BEGIN:VTIMEZONE",
+      `TZID:${id}`,
+      "BEGIN:STANDARD",
+      "DTSTART:19701025T030000",
+      "TZOFFSETFROM:+0300",
+      "TZOFFSETTO:+0200",
+      ...x,
+      "END:STANDARD",
+      "END:VTIMEZONE",
+    ];
+    T(
+      "IST means what the file says, here Israel, and not what a browser would guess",
+      at1(file([...own("IST"), ...event("UID:i", "SUMMARY:X", "DTSTART;TZID=IST:20270115T120000", "DURATION:PT1H")]), "UTC"),
+      ["01-15 10:00-11:00"],
+    );
+    T(
+      "A zone of the file's own that knows Berlin's rules gives Berlin's hours all year",
+      [DE, "Own zone"]
+        .map(id =>
+          at1(
+            file([
+              "BEGIN:VTIMEZONE",
+              "TZID:Own zone",
+              "BEGIN:STANDARD",
+              "DTSTART:16010101T030000",
+              "TZOFFSETFROM:+0200",
+              "TZOFFSETTO:+0100",
+              "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+              "END:STANDARD",
+              "BEGIN:DAYLIGHT",
+              "DTSTART:16010101T020000",
+              "TZOFFSETFROM:+0100",
+              "TZOFFSETTO:+0200",
+              "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+              "END:DAYLIGHT",
+              "END:VTIMEZONE",
+              ...event("UID:u1", "SUMMARY:X", `DTSTART;TZID=${id}:20270101T120000`, "DURATION:PT1H", "RRULE:FREQ=DAILY"),
+            ]),
+            NY,
+          ),
+        )
+        .map(l => [l.length, l[0], l.find(x => x.startsWith("03-20")), JSON.stringify(l).length]),
+      Array(2).fill([365, "01-01 06:00-07:00", "03-20 07:00-08:00", 365 * 20 + 1]),
+    );
+    const rich = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID:folded",
+      "DTSTART:20270308T0900",
+      " 00",
+      "DTEND:20270308T100000",
+      "SUMMARY:Dentist\\; upstairs\\, second door \\\\ left and then a rather long wa",
+      " lk to the desk",
+      "BEGIN:VALARM",
+      "SUMMARY:Not the title",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ];
+    const name = "Dentist; upstairs, second door \\ left and then a rather long walk to the desk";
+    T(
+      "Folded lines and escaped signs, with either line end, a tab or a mark in front",
+      ["\r\n", "\n"]
+        .flatMap(e => [rich.join(e), "\ufeff" + rich.join(e).replace("wa" + e + " lk", "wa" + e + "\tlk")])
+        .map(x => read(x).events.map(e => [e.title, e.blocks[0].start])),
+      Array(4).fill([[name, 540]]),
+    );
+    /* There and back again, in zones whose clocks follow no simple rule as well */
+    const setup = () => {
+      start("2027-03-01");
+      act("x", tx => {
+        const add = (title, day, more = {}) => addBlock(tx, { title, day, start: 420, end: 480, ...more });
+        add("Late, film; A\\B", "2027-03-05", { start: 1320, end: 1440 });
+        const gym = add("Gym", "2027-03-01", { repeat: { type: "days", days: [1, 3] } }).split("@")[0];
+        dropBlock(tx, gym + "@2027-03-10");
+        putBlock(tx, gym + "@2027-03-15", { day: "2027-03-16", start: 1080, end: 1140 });
+        add("Stand-up", "2027-03-02", { repeat: { type: "weekdays", until: "2027-04-03" } });
+      });
+    };
+    setup();
+    const all = () => everything("2027-03-01", "2027-06-30").sort(),
+      want = all(),
+      odd = [];
+    for (const z of [IN, NY, DE, "Pacific/Apia", "Africa/Cairo", "Asia/Jerusalem"]) {
+      setup();
+      const x = Ics.write(S(), { zone: z, now: Clock.ms() }).text;
+      start("2027-03-01");
+      bring(x, z);
+      const first = all();
+      const second = states(x, z);
+      bring(x, z);
+      if (JSON.stringify([first, all()]) !== JSON.stringify([want, want]) || second.some(y => y !== "same"))
+        odd.push(z);
+    }
+    T("Out and in again gives the same blocks from six zones, and no doubles the second time", [want.length > 40, odd], [
+      true,
+      [],
+    ]);
+  });
+
   group("Calendar files: changes, copies and odd events", () => {
     start();
     const series = (...more) =>
@@ -28765,6 +30050,142 @@ Tests.add(({ T, group, at, reset }) => {
     );
   });
 
+  group("Calendar files: a newer version of the same file", () => {
+    const run = (...l) => event("UID:run", "SUMMARY:X", ...l),
+      weekly = (...l) => run("DTSTART:20270301T070000", "DURATION:PT1H", ...l),
+      day = (k, to = k + "T070000") => run(`RECURRENCE-ID:${k}T070000`, `DTSTART:${to}`, "DURATION:PT1H"),
+      is = (...days) => days.map(k => seen(k, k));
+    start("2027-03-01");
+    bring(file(run("DTSTART:20270302T070000", "DURATION:PT1H")));
+    act("d", t => putBlock(t, blocksOn("2027-03-02")[0].id, { done: true }));
+    at("2027-03-04", "08:00");
+    const later = file(run("DTSTART:20270309T070000", "DURATION:PT1H"));
+    bring(later);
+    T("Ticked, then moved to a later day in the calendar: there once, on the new day", everything("2027-03-01", "2027-03-31").length, 1);
+    bring(file(run("DTSTART;VALUE=DATE:20270309")));
+    T("An event that now lasts all day gives its hour back", is("2027-03-09")[0].map(x => x.slice(0, 17)), ["03-09 07:00-07:15"]);
+
+    start("2027-03-01");
+    const two = file([...weekly("RRULE:FREQ=WEEKLY;COUNT=2"), ...day("20270311"), ...day("20270318")]);
+    bring(two);
+    const extra = is("2027-03-08", "2027-03-11", "2027-03-18");
+    bring(file([...weekly("RRULE:FREQ=WEEKLY;COUNT=2"), ...day("20270318")]));
+    T(
+      "An extra day beside a repeat goes when the calendar no longer has it",
+      [extra.map(x => x.length), is("2027-03-08", "2027-03-11", "2027-03-18").map(x => x.length)],
+      [
+        [1, 1, 1],
+        [1, 0, 1],
+      ],
+    );
+    start("2027-03-01");
+    bring(two);
+    bring(file(weekly("RRULE:FREQ=DAILY")));
+    T("And when the repeat itself now covers that day, it is there once", is("2027-03-11"), [["03-11 07:00-08:00"]]);
+
+    start("2027-03-01");
+    bring(file(run("DTSTART:20270301T230000", "DURATION:PT2H", "RRULE:FREQ=DAILY")));
+    at("2027-03-04", "08:00");
+    bring(file(run("DTSTART:20270301T230000", "DURATION:PT1H", "RRULE:FREQ=DAILY")));
+    T("A repeat that no longer runs past midnight", is("2027-03-05", "2027-03-06"), [
+      ["03-05 23:00-24:00"],
+      ["03-06 23:00-24:00"],
+    ]);
+
+    start("2027-03-01");
+    bring(file([...weekly("RRULE:FREQ=WEEKLY"), ...day("20270301", "20270305T100000")]));
+    at("2027-03-03", "08:00");
+    const kept = is("2027-03-05");
+    bring(file(run("DTSTART:20270301T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY")));
+    T("A day moved ahead goes with the old times when the whole repeat changes", [kept, is("2027-03-05", "2027-03-08")], [
+      [["03-05 10:00-11:00"]],
+      [[], ["03-08 09:00-10:00"]],
+    ]);
+
+    /* The same, with the moved day still in the file: it stays, and nothing changes the second time */
+    start("2027-03-01");
+    const ahead = file([...weekly("RRULE:FREQ=WEEKLY"), ...day("20270301", "20270305T100000")]);
+    bring(ahead);
+    at("2027-03-03", "08:00");
+    T("While the calendar still has it, it stays", [states(ahead), is("2027-03-05")], [
+      ["same"],
+      [["03-05 10:00-11:00"]],
+    ]);
+
+    /* The same file again, after its own day is over, says nothing about a day that was put off here */
+    const putOff = (text, from, day, today) => {
+      start("2027-01-04");
+      bring(text, IN);
+      const b = blocksOn(from)[0];
+      act("later", t => putBlock(t, b.id, { day }));
+      at(today, "08:00");
+      const x = [states(text), seen("2027-01-04", "2027-01-20", "Class").filter(l => l.startsWith(day.slice(5)))];
+      bring(text);
+      return [...x, seen(day, day, "Class")];
+    };
+    const lesson = (...l) => event("UID:c", "SUMMARY:Class", "DURATION:PT1H", ...l),
+      still = l => [["same"], [l], [l]];
+    T(
+      "A changed day of a repeat, put off here, stays when the same file comes again",
+      putOff(
+        file([
+          ...lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY"),
+          ...lesson("RECURRENCE-ID:20270104T090000", "DTSTART:20270105T150000"),
+        ]),
+        "2027-01-05",
+        "2027-01-12",
+        "2027-01-10",
+      ),
+      still("01-12 15:00-16:00"),
+    );
+    T(
+      "So does a day of a repeat that is kept as single days, such as every second week",
+      putOff(
+        file(lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY;INTERVAL=2")),
+        "2027-01-04",
+        "2027-01-12",
+        "2027-01-10",
+      ),
+      still("01-12 09:00-10:00"),
+    );
+    start("2027-03-22");
+    const night = file(lesson(`DTSTART;TZID=${DE}:20270322T023000`, "RRULE:FREQ=DAILY"));
+    bring(night, DE);
+    act("later", t => putBlock(t, blocksOn("2027-03-28")[0].id, { day: "2027-04-05", start: 600, end: 660 }));
+    at("2027-04-02", "08:00");
+    const put = states(night, DE);
+    bring(night, DE);
+    T("and the night the clocks change", [put, seen("2027-04-05", "2027-04-05")], [
+      ["same"],
+      [["04-05 02:30-03:30"], ["04-05 10:00-11:00"]].flat(),
+    ]);
+    start();
+    const mine = file(
+      lesson("DTSTART:20270104T090000", "RRULE:FREQ=DAILY;COUNT=3", "X-YEARLIGHT-DONE:20270104"),
+      "-//Yearlight//Yearlight 2//EN",
+    );
+    bring(mine, IN, { past: true });
+    act("later", t => putBlock(t, blocksOn("2027-01-04")[0].id, { day: "2027-01-12", done: false }));
+    at("2027-01-05", "08:00");
+    bring(mine);
+    T("and a day of your own file that you took the tick off", seen("2027-01-12", "2027-01-12"), ["01-12 09:00-10:00"]);
+    at("2027-01-10", "08:00");
+    const fourth = [
+      ...lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY;INTERVAL=2"),
+      ...lesson("RECURRENCE-ID:20270104T090000", "DTSTART:20270104T090000", "STATUS:CANCELLED"),
+    ];
+    const there = putOff(file(fourth.slice(0, 7)), "2027-01-04", "2027-01-12", "2027-01-10")[2];
+    bring(file(fourth));
+    T("But it goes when the calendar cancels that day", [there, seen("2027-01-12", "2027-01-12")], [
+      ["01-12 09:00-10:00"],
+      [],
+    ]);
+
+    start("2027-03-08");
+    bring(file(weekly("RRULE:FREQ=WEEKLY;COUNT=2", "EXDATE:20270308T070000")));
+    T("A repeat with no day left shows nothing", everything("2027-03-01", "2027-04-30"), []);
+  });
+
   group("Calendar files: writing", () => {
     const now = Date.UTC(2027, 0, 4, 8);
     const out = (o = {}) => Ics.write(S(), { from: null, to: null, zone: IN, now, ...o }).text;
@@ -28890,7 +30311,20 @@ Tests.add(({ T, group, at, reset }) => {
 
   group("Calendar files: big, broken and hostile files", async () => {
     start();
-    T("Not a calendar", [read("hello").error, read("").error, read('{"v":3}').error].filter(Boolean).length, 3);
+    T(
+      "What is not a calendar is named, with the way on",
+      ["hello", "", "PK\u0003\u0004zip", "<!DOCTYPE html><title>Sign in</title>", Store.exportText()].map(x => [
+        read(x).error.split(". ")[0],
+        /Open|sign in|\.ics|empty/.test(read(x).error),
+      ]),
+      [
+        ["This is not a calendar file, so nothing was changed", true],
+        ["This file is empty.", true],
+        ["This is a zip file", true],
+        ["This is a web page, not a calendar file", true],
+        ["This is a copy of a planner, not a calendar file", true],
+      ],
+    );
     T(
       "Old Mac line ends, a mark at the front, lower case names and wide folds",
       read(
@@ -28969,6 +30403,150 @@ Tests.add(({ T, group, at, reset }) => {
       [turns > 3, longest < 500, added <= 5000, big.skipped.some(x => /more than can be added/.test(x.why))],
       [true, true, true, true],
     );
+    /* Each of these held the page for 40 seconds or in one long turn before there was a limit on the work */
+    const count = (f, o = {}) => {
+        let steps = 0,
+          slow = 0;
+        const t0 = performance.now();
+        const it = Ics.reading(f, { zone: IN, today: D.today(), allDay: 420, ...o });
+        for (let a = performance.now(); ; a = performance.now()) {
+          const x = it.next();
+          slow = Math.max(slow, performance.now() - a);
+          steps++;
+          if (x.done) return { steps, slow, ms: performance.now() - t0, r: x.value };
+        }
+      },
+      times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat(),
+      late = "The file holds more than can be read in one go",
+      days = (n, a) => times(n, i => [D.add(a, i).replace(/-/g, "") + "T090000"]);
+    const endless = count(
+      file(
+        times(5000, i =>
+          event(`UID:q${i}`, "DTSTART:19000101T090000", "RRULE:FREQ=DAILY;COUNT=999999999;BYMONTH=2;BYMONTHDAY=31"),
+        ),
+      ),
+    );
+    T(
+      "Thousands of rules made to run for ever: it stops after a few, says how many it left, and no turn is long",
+      [
+        endless.slow < 400,
+        endless.ms < 9000,
+        endless.r.events.length,
+        sum(endless.r.skipped, x => x.n),
+        endless.r.skipped.find(x => x.why === late).n > 4800,
+      ],
+      [true, true, 0, 5000, true],
+    );
+    const tails = count(
+      file(
+        times(5000, i =>
+          event(`UID:q${i}`, "DTSTART:20270105T233000", "DURATION:PT2H", "RRULE:FREQ=DAILY;COUNT=39999"),
+        ),
+      ),
+    );
+    T(
+      "Thousands of series that end in a hundred years: what was read is kept, the rest is counted",
+      [
+        tails.slow < 400,
+        tails.ms < 9000,
+        tails.r.events.length > 20,
+        tails.r.events.length + tails.r.skipped.find(x => x.why === late).n,
+      ],
+      [true, true, true, 5000],
+    );
+    const odd = count(
+      file([
+        ...event(
+          "UID:e",
+          `DTSTART;TZID=${NY}:20270105T090000`,
+          "RRULE:FREQ=DAILY",
+          ...times(20, k => [`EXDATE;TZID=${NY}:${days(250, D.add("2027-01-05", k * 250))}`]),
+        ),
+      ]),
+    );
+    /* A time zone can list its clock changes one by one, and one event can name many zones */
+    const part = (...l) => [
+        "BEGIN:STANDARD",
+        "DTSTART:20200101T000000",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        ...l,
+        "END:STANDARD",
+      ],
+      clock = (id, ...parts) => ["BEGIN:VTIMEZONE", `TZID:${id}`, ...parts.flat(), "END:VTIMEZONE"],
+      list = `RDATE:${days(390, "2020-01-01")}`,
+      fine = event("UID:fine", "SUMMARY:Fine", "DTSTART:20270105T090000Z"),
+      told = x => [x.slow < 400, x.r.events.map(e => e.title), x.r.skipped.map(y => y.why)],
+      tooLong = [true, ["Fine"], ["Its time zone is too long to work out"]];
+    const oneZone = parts =>
+      told(
+        count(file([...clock("Odd", ...parts), ...event("UID:z", "DTSTART;TZID=Odd:20270105T090000"), ...fine])),
+      );
+    T("A time zone with a million clock changes in one part is left out at once", oneZone([part(...times(3000, () => [list]))]), tooLong);
+    T(
+      "and so is one that spreads them over many parts",
+      oneZone(times(240, () => [part(...times(12, () => [list]))])),
+      tooLong,
+    );
+    const many9 = parts =>
+      count(
+        file([
+          ...times(40, i => clock(`Odd${i}`, ...parts)),
+          ...event("UID:z", "DTSTART:20270105T090000", ...times(40, i => [`RDATE;TZID=Odd${i}:20270106T090000`])),
+        ]),
+      );
+    const heavy = many9(times(20, () => [part("RRULE:FREQ=DAILY;COUNT=900000")]));
+    T("One event that names forty endless time zones is read in short turns", [heavy.steps > 5, heavy.slow < 900], [true, true]);
+    const listed = count(
+      file([
+        ...clock(
+          "Listed",
+          part(`RDATE:${days(450, "2021-01-01")},20261201T000000`),
+          part("RDATE:20260601T000000").map(l => l.replace(/0[12]00$/, x => (x === "0100" ? "0200" : "0100"))),
+        ),
+        ...event("UID:z", "SUMMARY:Z", "DTSTART;TZID=Listed:20270105T090000", "DURATION:PT1H"),
+      ]),
+    );
+    T("A long list of clock changes is used to its last line", listed.r.events.map(e => [e.lost, line(e.blocks[0])]), [
+      ["", "01-05 12:30-13:30"],
+    ]);
+    const workdays = count(
+      file(
+        times(400, i =>
+          event(`UID:w${i}`, "DTSTART:20210104T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"),
+        ),
+      ),
+      { past: true },
+    );
+    T("Four hundred repeats without an end, five years back, all come in", [workdays.r.events.length, workdays.r.skipped], [400, []]);
+    T("One event alone with 5,000 dates is read in many turns", odd.steps > 20, true);
+    start();
+    const crowd = h9 =>
+      Ics.read(
+        file(
+          times(600, i =>
+            event(
+              `UID:w${i}`,
+              `SUMMARY:W${i}`,
+              `DTSTART:20270105T${h9}0000`,
+              "DURATION:PT1H",
+              "RRULE:FREQ=WEEKLY",
+              ...times(5, k => [`EXDATE:${days(1, D.add("2027-02-02", k * 7)).map(x => x.slice(0, 9) + h9 + "0000")}`]),
+            ),
+          ),
+        ),
+        { zone: IN, today: D.today(), allDay: 420 },
+      ).events;
+    CalendarFiles.bring(crowd("09"), "x");
+    const again = crowd("10"),
+      t2 = performance.now(),
+      plans = again.map(CalendarFiles.plan),
+      t3 = performance.now();
+    T(
+      "Six hundred repeats that changed are compared with what is here in one short turn",
+      [size(), plans.every(x => x.state === "change"), t3 - t2 < 700],
+      [[3000, 600], true, true],
+    );
     let asked = 0;
     T(
       "Reading can be stopped half-way",
@@ -28990,6 +30568,18 @@ Tests.add(({ T, group, at, reset }) => {
       ]),
       "my.ics",
     );
+    const slow = CalendarFiles.preview(file(many), "big.ics");
+    T(
+      "While a big file is read there are words and a way out",
+      [
+        /Reading the file, \d+%/.test(slow.el.textContent),
+        /Nothing is added until you say so/.test(slow.el.textContent),
+        [...slow.el.querySelectorAll("button")].filter(x => x.textContent === "Cancel").length,
+      ],
+      [true, true, 1],
+    );
+    [...slow.el.querySelectorAll("button")].find(x => x.textContent === "Cancel").click();
+    T("Cancel closes it", Sheets.includes(slow), false);
     const button = () => s.el.querySelector(".btn.primary"),
       box = name => [...s.el.querySelectorAll("input")].find(x => x.getAttribute("aria-label") === name);
     await wait(button);
@@ -29292,6 +30882,230 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     T("One day is no month", row(pair(2028, 2027), "mood").by.map(x => x[1].v)[4], null);
     const words = JSON.stringify(compareCard(2028));
     T("No words of cause", /because|thanks to|due to|led to|caused|made you|helped/i.test(words), false);
+  });
+
+  group("Two years worked out by hand", () => {
+    /* The clock stands at March 10, 2028, so both years count from January 1 to March 10.
+       2027: water, focus, mood and the habit on January 1 to 20, the habit alone on February 1 to 3.
+       2028: the same on January 1 to 20, the habit alone on February 1 to 26. */
+    at("2028-03-10");
+    reset();
+    const bench = kg => ({ split: "", items: [lift("bench", 10, [[kg, 10]])], runs: [] }),
+      far = km => ({ split: "", items: [], runs: [{ km, sec: km * 300, at: 1 }] }),
+      month = (y, ml, min, gym) =>
+        fill(`${y}-01-01`, `${y}-01-20`, (k, i) => ({
+          goal: 2500,
+          water: water(ml),
+          focus: [{ min, at: 1, id: k }],
+          journal: { mood: (y === 2027 ? 3 : 4) - (i < 10 ? 0 : 1), at: 1 },
+          ...(gym[i + 1] ? { workout: gym[i + 1] } : {}),
+        }));
+    month(2027, 2000, 30, { 2: bench(60), 4: bench(60), 6: bench(60), 8: far(8) });
+    month(2028, 2500, 45, { 2: bench(75), 4: bench(75), 6: bench(75), 8: bench(75), 9: far(10), 10: far(2) });
+    const log = {};
+    for (const [a, b] of [
+      ["2027-01-01", "2027-01-20"],
+      ["2027-02-01", "2027-02-03"],
+      ["2028-01-01", "2028-01-20"],
+      ["2028-02-01", "2028-02-26"],
+    ])
+      for (const k of D.range(a, b)) log[k] = 1;
+    habit("read", {}, "2027-01-01", log);
+    /* After March 10 last year. None of it may count. */
+    fill("2027-03-11", "2027-06-30", k => ({
+      water: water(9000),
+      focus: [{ min: 600, at: 1, id: k }],
+      journal: { mood: 5, at: 1 },
+      workout: far(100),
+    }));
+    goal("a", { year: 2027, doneAt: D.ms("2027-02-01", 600) });
+    goal("b", { year: 2027, doneAt: D.ms("2027-05-01", 600) });
+    goal("c", { year: 2027 });
+    goal("d", { year: 2028, doneAt: D.ms("2028-01-15", 600) });
+    goal("e", { year: 2028, doneAt: D.ms("2028-03-10", 500) });
+    ui.cmp = null;
+    const page = VDOM.make(h("div", compareCard(2028))),
+      rows = [...page.querySelectorAll(".yy > li")].map(li => [
+        li.querySelector("h3").textContent,
+        ...[...li.querySelectorAll("p")].map(p => p.textContent),
+      ]);
+    /* Score of a day: habit 25, water 15, workout 20, over the parts there are. 2027: 4 days of (25 + 20 + 12) / 60 = 95,
+       16 of (25 + 12) / 40 = 93, 3 of 25 / 40 = 63, together 2,057 / 23 = 89. 2028: 20 of 100 and 26 of 63, 3,638 / 46 = 79. */
+    T("Every number on the page", rows, [
+      ["Day score", "79 in 2028", "89 in 2027", "Down 10 (12%)"],
+      ["Workouts", "6 in 2028", "4 in 2027", "Up 2 (50%)"],
+      ["Weight lifted", "3,000 kg in 2028", "1,800 kg in 2027", "Up 1,200 kg (67%)"],
+      ["Distance run", "12 km in 2028", "8 km in 2027", "Up 4 km (50%)"],
+      ["Focus", "15 hours in 2028", "10 hours in 2027", "Up 5 hours (50%)"],
+      ["Habits kept", "67% in 2028", "33% in 2027", "Up 34 points"],
+      ["Water a day", "2,500 ml in 2028", "2,000 ml in 2027", "Up 500 ml (25%)"],
+      ["Mood", "3.5 in 2028", "2.5 in 2027", "Up 1.0"],
+      ["Goals finished", "2 in 2028", "1 in 2027", "Up 1 (100%)"],
+    ]);
+    T(
+      "The days behind them, with the dates they stand for",
+      /Days logged in that time: 46 in 2028, 23 in 2027\./.test(page.textContent),
+      true,
+    );
+    /* January 20 of 31, February 3 of 28 and 26 of 29. Today is not over, so its habit is not missed yet: 0 of 9, then 0 of 10. */
+    const by = id => row(pair(2028, 2027), id).by.map(m => [m[0].text, m[1].text]);
+    T(
+      "Month by month",
+      [by("habits").slice(0, 4), by("workouts").slice(0, 4), by("goals").slice(0, 4)],
+      [
+        [
+          ["65%", "65%"],
+          ["90%", "11%"],
+          ["0%", "0%"],
+          ["–", "–"],
+        ],
+        [
+          ["6", "4"],
+          ["0", "0"],
+          ["0", "0"],
+          ["–", "–"],
+        ],
+        [
+          ["1", "0"],
+          ["0", "1"],
+          ["1", "0"],
+          ["–", "–"],
+        ],
+      ],
+    );
+    const small = Compare.tally("habits", 2028, "03-10", "03-10", D.today());
+    T("A habit that is still open today is not missed", [small.v, small.n], [null, 0]);
+  });
+
+  group("What the other version got wrong", () => {
+    const card = y => {
+        ui.cmp = null;
+        return VDOM.make(h("div", compareCard(y))).textContent;
+      },
+      done = (id, year) => goal(id, { year, steps: [{ id: "s", text: "s", done: true }] });
+    /* A finished year with data, and nothing yet in the new one */
+    at("2027-01-02");
+    reset();
+    fill("2026-01-01", "2026-10-27", () => ({ water: water(500) }));
+    T("One year with entries is called by its own name", /is from 2026\./.test(card(2026)), true);
+    fill("2026-10-28", "2026-12-31", () => ({ water: water(500) }));
+    fill("2027-01-01", "2027-01-05", () => ({ water: water(500) }));
+    at("2027-01-05");
+    T(
+      "In early January the days counted are not given as those of the whole year",
+      /Days logged in that time: 5 in 2027, 5 in 2026\. That is too little/.test(card(2027)),
+      true,
+    );
+
+    at("2027-06-16");
+    reset();
+    fill("2025-01-01", "2025-02-09", () => ({ water: water(500) }));
+    fill("2026-01-01", "2026-02-09", () => ({ water: water(500) }));
+    ["a", "b", "c"].forEach(id => done(id, 2026));
+    goal("open", { year: 2025 });
+    const g = row(pair(2026, 2025), "goals");
+    T(
+      "Goals finished on an unknown day are in the total, in no month, and that is said",
+      [
+        g.a,
+        g.by.map(m => m[0].v),
+        /count in the total and in no month: 3 in 2026, 0 in 2025\./.test(card(2026)),
+      ],
+      ["3", Array(12).fill(null), true],
+    );
+    goal("now", { year: 2027, steps: [{ id: "s", text: "s", done: true }] });
+    const line = sameTimeLine("goals").c.join("");
+    T(
+      "Same time last year: undated goals of last year are named, and those of this year are surely done by now",
+      line,
+      "Same time last year: 0 goals finished. This year so far: 1. 3 were finished last year without a date.",
+    );
+
+    /* Two years with a gap between them */
+    reset();
+    fill("2024-01-01", "2024-02-29", () => ({ water: water(500) }));
+    fill("2027-01-01", "2027-03-01", () => ({ water: water(500) }));
+    const page = VDOM.make(h("div", ((ui.cmp = null), compareCard(2025))));
+    T("On a year without entries the two years that have them are chosen", [ui.cmp.a, ui.cmp.b], [2027, 2024]);
+    T("And no picker is left without a year", /Choose/.test(page.textContent), false);
+
+    /* On this day says what was done, never what was not */
+    reset();
+    act("x", t => {
+      for (const n of [1, 2, 3])
+        t.set("blocks", "b" + n, { id: "b" + n, title: "Plan " + n, day: "2026-06-16", start: n * 60, end: n * 60 + 30 });
+      t.set("days", "2026-06-16", "water", water(200));
+      t.set("days", "2025-06-16", "journal", { mood: 4, at: 1 });
+    });
+    habit("walk", {}, "2026-01-01", {});
+    habit("cook", {}, "2026-01-01", {});
+    const text = () => VDOM.make(h("div", OnThisDay("2027-06-16"))).textContent;
+    T(
+      "A day on which nothing planned was done is left out, and a mood alone is shown as a mood",
+      [/2026/.test(text()), /0 of/.test(text()), /2025/.test(text()), /Good/.test(text())],
+      [false, false, true, true],
+    );
+    act("x", t => t.set("days", "2026-06-16", "habits", "walk", { n: 1 }));
+    T(
+      "With one habit kept only that is said",
+      [/1 of 2 habits/.test(text()), /0 of 3/.test(text())],
+      [true, false],
+    );
+    act("x", t => t.del("days", "2025-06-16"));
+    act("x", t => t.del("days", "2026-06-16", "habits"));
+    T("And with nothing left there is no card", OnThisDay("2027-06-16"), null);
+
+    /* Which years the Year page can reach */
+    at("2027-11-16");
+    reset();
+    const next = () => {
+      ui.year = 2027;
+      ui.month = 0;
+      const b = VDOM.make(h("div", Pages.year.view())).querySelector('[aria-label="Your 2028"]');
+      return !!b && !b.disabled;
+    };
+    act("r", t => addBlock(t, { title: "x", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily" } }));
+    const endless = next();
+    act("r", t =>
+      addBlock(t, { title: "y", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily", until: "2028-03-01" } }),
+    );
+    T("Next year is there when a plan reaches into it, not for a repeat without an end", [endless, next()], [false, true]);
+
+    /* Exercises that are gone, and names of emoji */
+    reset();
+    act("w", t => {
+      t.set("days", "2027-01-02", "workout", { split: "", runs: [], items: [lift("gone1", 5, [[50, 5]])] });
+      t.set("days", "2027-01-03", "workout", { split: "", runs: [], items: [lift("gone2", 5, [[50, 5]])] });
+      t.set("days", "2027-01-04", "workout", { split: "", runs: [], items: [lift("bench", 5, [[60, 5]])] });
+    });
+    const names = [...VDOM.make(h("div", bestsCard(2027))).querySelectorAll("th[scope=row]")].map(x => x.textContent);
+    T(
+      "Exercises that no longer exist are not listed as bests",
+      [names.filter(x => x === "Removed exercise").length, names.includes("Bench press")],
+      [0, true],
+    );
+    const drawn = [],
+      pen = new Proxy(
+        {},
+        {
+          get: (o, k) =>
+            k === "fillText"
+              ? t => drawn.push(t)
+              : k === "measureText"
+                ? t => ({ width: t.length * 10 })
+                : k in o
+                  ? o[k]
+                  : () => ({ addColorStop() {} }),
+        },
+      );
+    YourYear.paint(pen, 2027, { name: "\u{1F389}".repeat(60) }, "sans-serif");
+    T(
+      "A long name of emoji is cut between two of them",
+      [drawn.some(t => /…$/.test(t)), drawn.some(t => /[\ud800-\udbff](?![\udc00-\udfff])/.test(t))],
+      [true, false],
+    );
+    ui.year = null;
+    ui.cmp = null;
   });
 
   group("Same time last year", () => {
@@ -29637,7 +31451,59 @@ Tests.add(({ T, group, at, reset }) => {
       },
       ["That did not work.", true],
     );
+    a = fake({ found: "2.1.0", how: "blocked", error: "This computer does not let the app start it." });
+    T(
+      "A computer that refuses gets the download page, and is told which file to open",
+      () => {
+        const el = card();
+        return [
+          el.textContent.includes("Yearlight-Setup-2.1.0.exe"),
+          el.textContent.includes("cannot replace itself"),
+          press(el, "Update now"),
+          press(el, "Open the download page"),
+          a.said,
+        ];
+      },
+      [true, false, "no such button", true, ["page"]],
+    );
     clear();
+  });
+
+  group("Updating with the keyboard", async () => {
+    at("2027-03-10", "10:00");
+    reset();
+    clear();
+    const was = ui.page,
+      a = fake({ found: "2.1.0" });
+    ui.page = "settings";
+    draw();
+    const find = name => [...document.querySelectorAll("#main button")].find(b => b.textContent.trim() === name),
+      hear = async more => {
+        a.state = { ...a.state, ...more };
+        Updates.hear({ type: "update", view: a.state });
+        await new Promise(done => setTimeout(done, 50));
+        const e = document.activeElement;
+        return e === document.body ? "nothing" : e.textContent.trim();
+      };
+    find("Update now").focus();
+    T("Update now hands the focus to Stop", await hear({ state: "downloading", share: 0.1 }), "Stop");
+    T("It stays there while the download goes on", await hear({ share: 0.5 }), "Stop");
+    T("Installing leaves it inside the card", await hear({ state: "installing" }), "What's new");
+    T("After a failure it can be reached again", await hear({ state: "idle", error: "No." }), "What's new");
+    find("Update now").focus();
+    await hear({ state: "downloading", error: "" });
+    T("Stop hands it back to Update now", await hear({ state: "idle" }), "Update now");
+    find("Check for updates").focus();
+    T(
+      "Check for updates keeps it while it looks, and does not start twice",
+      [await hear({ state: "checking" }), find("Check for updates").click(), a.said, await hear({ state: "idle" })],
+      ["Check for updates", undefined, [], "Check for updates"],
+    );
+    document.activeElement.blur();
+    T("Without the focus in the card nothing is taken", await hear({ state: "checking" }), "nothing");
+    ui.page = was;
+    clear();
+    draw();
   });
 
   group("After an update, and the one question", () => {
@@ -29929,6 +31795,27 @@ const laterThan = (a, b) => !!a && (!b || a.rev > b.rev || (a.rev === b.rev && a
 /* True when the app has already said it with a notification, because its window was not in front */
 const away = () => !!Desk && Desk.settings.notify.on && Desk.settings.notify.can && !document.hasFocus();
 
+/* Both apps have been used. The installer removes the old one, so its planner is offered from its folder.
+   read() gives { name, text } or null. The file is named too, because this is said only once. */
+function apartNotice(file, read) {
+  NOTICE.other = [
+    "Look at the other one",
+    async n => {
+      const f = await read(),
+        x = f && Store.readImport(f.text);
+      if (!x || x.error) toast(x ? x.error : "That planner could not be read. Nothing was changed.");
+      else importSheet(x, f.name, () => Store.dropNotice(n.id));
+    },
+  ];
+  return {
+    id: "apart",
+    text:
+      "“2027 Planner” holds newer entries than the ones copied here. This planner has been used too, so it stays as it is." +
+      (file ? ` To see the other one later, press Import in Settings and choose this file: ${file}` : ""),
+    act: "other",
+  };
+}
+
 const Desk =
   DESK && MODE === "real"
     ? (() => {
@@ -29981,6 +31868,8 @@ const Desk =
                 text: "“2027 Planner” had been used more recently than Yearlight, so its planner was copied here. What was here before is kept beside the planner file.",
                 act: null,
               });
+            if (got.apart)
+              Store.addNotice(apartNotice(got.other, DESK.other));
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });
             if (!Store.frozen && laterThan(weigh(Store.raw(KEY)), there)) DESK.save(Store.raw(KEY));
             Store.sub(why => {
@@ -30596,7 +32485,7 @@ function applySky() {
   addEventListener("popstate", () => route(true));
   addEventListener("hashchange", () => route(false));
   addEventListener("storage", e => {
-    if (e.key === KEY && e.newValue) Store.clash(e.newValue);
+    if (e.key === KEY && e.newValue) Store.clash();
     if (e.key === null || e.key.startsWith(KEY)) Store.syncIn();
   });
   document.addEventListener("visibilitychange", () => {
