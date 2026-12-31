@@ -402,6 +402,8 @@ const Cmd = (() => {
           });
         },
       });
+    /* Asked now, before the page changes: the app's quick-add box and the other pages have no year in sight */
+    const on = ui.page === "goals" ? ui.goalYear : null;
     if (aim && !goalList().some(g => goalYear(g) >= goalHome() && starts(g.name, low(aim))))
       add({
         id: "goal",
@@ -410,7 +412,7 @@ const Cmd = (() => {
         sub: "",
         run: () => {
           go("goals");
-          addGoal(aim);
+          addGoal(aim, on);
         },
       });
     /* pages, dates, actions, blocks and goals by name */

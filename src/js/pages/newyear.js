@@ -29,8 +29,33 @@ const NewYear = (() => {
   };
   const seen = y => act(`Looked back at ${y}`, t => t.set("years", String(y), "asked", true), { undo: false });
   let showing = false;
-  function open(y) {
-    if (showing) return;
+  const free = () => !Sheets.length && !typing(document.activeElement);
+  /* Several windows may start together, or be open at midnight. The browser gives this name to one of them, which keeps it
+     while the look back is on the screen. The others wait their turn, and by then it has been seen. */
+  const alone = async (y, locks) => {
+    const name = `${KEY}.newyear`,
+      look = () => due() === y && free() && new Promise(done => open(y, done));
+    try {
+      const waits = await locks.request(name, { ifAvailable: true }, async lock => {
+        if (!lock) return true;
+        Store.syncIn();
+        await look();
+      });
+      if (!waits) return;
+      await locks.request(name, async () => {
+        /* The other window has just closed it. The browser may take a moment to pass that on. */
+        for (let i = 0; i < 10 && due() === y; i++) {
+          await new Promise(done => setTimeout(done, 100));
+          Store.syncIn();
+        }
+        await look();
+      });
+    } catch (e) {
+      if (free()) open(y); /* no such names here: better twice than never */
+    }
+  };
+  function open(y, done = () => {}) {
+    if (showing) return done();
     showing = true;
     const now = thisYear(),
       off = new Set(); /* the goals they do not want to take along */
@@ -104,6 +129,8 @@ const NewYear = (() => {
         closed: () => {
           showing = false;
           seen(y);
+          Store.save(); /* before another window may look */
+          done();
           if (said) toast(said.label, { undo: said });
         },
       },
@@ -115,7 +142,7 @@ const NewYear = (() => {
     seen,
     /* Called at start-up and at midnight. Shows the look back when it is due, but never on top of something being typed or
        another dialog: then the line on Today offers it. */
-    check() {
+    check(locks = MODE === "test" ? null : navigator.locks) {
       const now = thisYear();
       if (now !== last) {
         /* the planner stayed open into the new year: the pages that showed the old one as "now" move on */
@@ -125,7 +152,10 @@ const NewYear = (() => {
         render();
       }
       const y = due();
-      if (y && !Sheets.length && !typing(document.activeElement)) open(y);
+      if (y && free()) {
+        if (locks) alone(y, locks);
+        else open(y);
+      }
     },
   };
 })();

@@ -10,6 +10,12 @@ const goalHome = memo(() => {
 /* The goal of a later year that carries this one on */
 const goalNext = id => goalList().find(g => g.from === id);
 const goalsLeft = y => goalsIn(y).filter(g => goalInfo(g.id).frac < 1 - 1e-9 && !goalNext(g.id));
+/* "Read 24 books in 2027" goes on as "Read 24 books in 2028". Not in "Read the books published in 2027": there the year
+   says which books. */
+const goalNameIn = (g, to) =>
+  g.name.replace(/(\S+)( (?:in|during) )(20\d\d)(\.?)$/i, (all, word, by, y, dot) =>
+    +y !== goalYear(g) || /(ed|written|made|taken|bought|born|begun|sold|held|won|built|sent)$/i.test(word) ? all : word + by + to + dot,
+  );
 /* Copies unfinished goals into a later year. Steps and numbers counted by hand go on from where they were; numbers that
    count by themselves start again, because they belong to their year. The old goal stays as it ended. */
 function carryGoals(ids, to) {
@@ -20,7 +26,7 @@ function carryGoals(ids, to) {
       if (!g.id || goalNext(id)) continue; /* gone, or already carried over in another tab */
       const n = uid(),
         gone = to === now[0] && g.month && g.month < now[1];
-      t.set("goals", n, { ...g, id: n, year: to, month: gone ? null : g.month, created: D.today(), from: id });
+      t.set("goals", n, { ...g, id: n, name: goalNameIn(g, to), year: to, month: gone ? null : g.month, created: D.today(), from: id });
     }
   });
 }
@@ -153,7 +159,7 @@ const withUnit = (n, unit) => {
 function goalFrom(text) {
   let s = text.trim().replace(/\s+/g, " ");
   const out = { name: "", target: null, unit: "", count: "none", month: null, year: null },
-    now = D.parts(D.today())[0],
+    [now, thisMonth] = D.parts(D.today()),
     which = x => (/^next/i.test(x) ? now + 1 : /^this/i.test(x) ? now : +x),
     by = new RegExp(
       ` (?:by|before|in) (?:the )?(?:end of )?(${D.MON.map(m => m.slice(0, 3)).join("|")})(?:${D.MON.map(m =>
@@ -163,20 +169,24 @@ function goalFrom(text) {
         .join("|")}|t)?(?:,? (?:of )?(20\\d\\d|(?:next|this) year))?\\.?$`,
       "i",
     ).exec(s);
-  if (by) {
-    out.month = D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1;
-    if (by[2] && which(by[2]) >= now) out.year = which(by[2]);
+  const month = by ? D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1 : 0,
+    year = by && by[2] ? which(by[2]) : null;
+  /* A month that is over is part of the name, as in "beat the time I ran in april 2025" */
+  if (by && (!year || year > now || (year === now && month >= thisMonth))) {
+    out.month = month;
+    out.year = year;
     s = s.slice(0, by.index);
   } else {
-    /* "in 2028", "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already
-       over is part of the name, as in "file the taxes for 2026". */
+    /* "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already over is part of the
+       name, as in "file the taxes for 2026". "in 2028" counts too, but its words stay: "books published in 2027" reads
+       just like it. */
     const y =
       / (by|before|in|for|during) (?:the )?(?:end of )?(20\d\d|(?:next|this) year)\.?$/i.exec(s) ||
       / ()((?:next|this) year)\.?$/i.exec(s);
     const to = y && which(y[2]) - (/^before$/i.test(y[1]) && !/end of/i.test(y[0]) ? 1 : 0);
     if (y && to >= now) {
       out.year = to;
-      s = s.slice(0, y.index);
+      s = /^(in|for|during)$/i.test(y[1]) && /^2/.test(y[2]) && !/end of/i.test(y[0]) ? s.replace(/\.$/, "") : s.slice(0, y.index);
     }
   }
   const cash = new RegExp(`(?:^| )(${MONEY}) ?(${NUMBER})(k\\b)?(?= |$)`, "i").exec(s),

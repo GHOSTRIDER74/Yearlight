@@ -81,6 +81,51 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       }),
       [],
     );
+    T(
+      "Around New Year both years agree on the week",
+      YEARS.filter(y => {
+        const a = D.week(`${y}-12-31`),
+          b = D.week(`${y + 1}-01-01`);
+        return a.some((k, i) => k !== D.add(a[0], i)) || (D.dow(`${y + 1}-01-01`) === 1 ? D.add(a[0], 7) !== b[0] : a.join() !== b.join());
+      }),
+      [],
+    );
+    T(
+      "7 AM is 7 AM on every one of these days, clock changes included",
+      D.range("2026-01-01", "2032-12-31").filter(k => D.at(D.ms(k, 420)).min !== 420 || D.at(D.ms(k, 420)).day !== k),
+      [],
+    );
+    T("The last minute of February 29 is still February 29", D.at(D.ms("2032-02-29", 1439)).day, "2032-02-29");
+    T(
+      "Midnight on every December 31: the planner moves to January 1",
+      YEARS.filter(y => {
+        at(`${y}-12-31`, "23:59");
+        beat();
+        ui.day = ui.today;
+        at(`${y + 1}-01-01`, "00:00");
+        beat();
+        return ui.today !== `${y + 1}-01-01` || ui.day !== ui.today;
+      }),
+      [],
+    );
+    T(
+      "A goal for February is due on its last day",
+      YEARS.map(y => {
+        at(`${y}-02-10`);
+        reset({ goals: goals(goal("g", y, { month: 2 })) });
+        return goalInfo("g").due.slice(8);
+      }),
+      ["28", "28", "29", "28", "28", "28", "29"],
+    );
+    T(
+      "Half of 52 by July 1 is enough in every year",
+      YEARS.filter(y => {
+        at(`${y}-07-01`);
+        reset({ goals: goals(goal("g", y, { target: 52, manual: 26, unit: "books", month: 12 })) });
+        return !goalInfo("g").pace.endsWith("You are averaging 1, which is enough.");
+      }),
+      [],
+    );
     at("2027-01-10");
     reset();
     T(
@@ -170,7 +215,14 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       ["Run a marathon by march 2028", ["Run a marathon", null, 3, 2028]],
       ["Read 30 books by the end of 2028", ["Read 30 books", 30, null, 2028]],
       ["Save $5000 by June, 2029", ["Save $5000", 5000, 6, 2029]],
-      ["learn to sail in 2030.", ["Learn to sail", null, null, 2030]],
+      ["learn to sail in 2030.", ["Learn to sail in 2030", null, null, 2030]],
+      ["learn to sail by 2030", ["Learn to sail", null, null, 2030]],
+      ["learn to sail in the end of 2030", ["Learn to sail", null, null, 2030]],
+      ["read 12 books published in 2027", ["Read 12 books published in 2027", 12, null, 2027]],
+      ["beat the marathon time I set in 2025", ["Beat the marathon time I set in 2025", null, null, null]],
+      ["beat the time I ran in april 2025", ["Beat the time I ran in april 2025", null, null, null]],
+      ["read the report they wrote in march 2027", ["Read the report they wrote in march 2027", null, null, null]],
+      ["read 12 books by june 2027", ["Read 12 books", 12, 6, 2027]],
       ["Move house before 2029", ["Move house", null, null, 2028]],
       ["100 workouts next year", ["100 workouts", 100, null, 2028]],
       ["ship it by may next year", ["Ship it", null, 5, 2028]],
@@ -195,6 +247,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     T("By a month that has passed means the next one", add("2027-06-16", "Read 12 books by march"), [2028, 0]);
     T("By this month still means this year", add("2027-06-16", "Read 12 books by june"), [2027, 0]);
     T("Added while looking at 2029, it is for 2029", add("2027-06-16", "Read 12 books", "goals", 2029), [2029, 0]);
+    T("A year that is over gets no new goals", add("2027-06-16", "Read 12 books", "goals", 2026), [2027, 0]);
     T("On November 30 nothing is asked", add("2027-11-30", "Read 12 books")[1], 0);
     T("On December 1 it asks", add("2027-12-01", "Read 12 books")[1], 1);
     T(
@@ -211,6 +264,10 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     open("goals");
     addGoal("Read 12 books");
     T("The question", top().el.querySelector("h2").textContent, "This year or next?");
+    const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }),
+      pressed = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      answer = top().el.querySelector("[data-focus]");
+    T("An Enter key still held down does not answer it, a new press does", [answer.dispatchEvent(held), answer.dispatchEvent(pressed)], [false, true]);
     press(top().el, "Next year, 2028");
     T(
       "Next year: the goal moves there and the page follows",
@@ -257,6 +314,23 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       ["What you wanted from 2026", 1, false],
     );
     T("There is nothing before the first year", arrow("Goals of 2025").disabled, true);
+    act("tick", t => t.set("blocks", "w", { id: "w", title: "Walk", day: "2025-03-03", start: 540, end: 570, done: true }));
+    head();
+    T("Unless a year before it holds a plan that was ticked off", arrow("Goals of 2025").disabled, false);
+    fresh();
+    ui.goalYear = 2026;
+    ui.page = "today";
+    Cmd.find("goal wash the car").find(x => x.id === "goal").run();
+    T("From another page a goal is for this year, whatever Goals was left on", goalList().filter(g => g.name === "Wash the car").map(goalYear), [2027]);
+    ui.page = "goals";
+    ui.goalYear = 2028;
+    const quick = Cmd.run("goal plant a tree", "goal");
+    T("Quick add too, with the planner left on another year", [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say], [2027, "Added Plant a tree"]);
+    goalDraft = "a long goal I am still writing";
+    Cmd.run("goal call Sam", "goal");
+    T("and what was being written on the page stays", goalDraft, "a long goal I am still writing");
+    goalDraft = "";
+    history.replaceState(null, "", location.pathname + location.search);
     fresh();
     at("2026-12-30");
     reset({ goals: goals(goal("b", 2027)) });
@@ -336,9 +410,18 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     act("d", t => t.del("goals", goalNext("steps").id));
     carryGoals(["steps"], 2028);
     T("A month already gone is left open", now("steps").month, null);
+    const names = ["Read 24 books in 2027", "Run a marathon in 2027", "Swim during 2027.", "Read the books published in 2027", "File the taxes for 2027", "Beat my time in 2025", "Flat 2027"];
+    reset({ goals: goals(...names.map(n => goal(n, 2027))) });
+    carryGoals(names, 2028);
+    T(
+      "A name that ends in its year gets the new one, unless the year says which books or taxes",
+      names.map(n => now(n).name),
+      ["Read 24 books in 2028", "Run a marathon in 2028", "Swim during 2028.", ...names.slice(3)],
+    );
+    T("The old goals keep their names", names.map(n => S().goals[n].name), names);
   });
 
-  group("The first open of a new year", () => {
+  group("The first open of a new year", async () => {
     const start = (day, hm) => {
         fresh();
         at("2027-12-31", "22:00");
@@ -387,6 +470,34 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     NewYear.check();
     close();
     T("Closing it any way counts as seen, and carries nothing", [mine(2028), NewYear.due()], [[], null]);
+
+    start("2028-01-02", "09:00");
+    const line1 = [],
+      locks = { request: (name, o, f) => (line1.push(name), Promise.resolve({ name }).then(f)) };
+    NewYear.check(locks);
+    act("s", t => t.set("years", "2027", "asked", true), { undo: false });
+    await null;
+    await null;
+    T("A window that waited its turn does not show it again", [line1.length, Sheets.length], [1, 0]);
+    act("s", t => t.del("years", "2027"), { undo: false });
+    NewYear.check(locks);
+    await null;
+    await null;
+    T("The one whose turn it is does", Sheets.length, 1);
+    close();
+    start("2028-01-02", "09:00");
+    /* The other window closed it, but the browser has not passed that on yet */
+    NewYear.check({ request: async (name, ...o) => o.length > 1 ? o[1](null) : new Promise(done => setTimeout(done, 80)).then(o[0]) });
+    await new Promise(done => setTimeout(done, 130));
+    act("s", t => t.set("years", "2027", "asked", true), { undo: false });
+    await new Promise(done => setTimeout(done, 1300));
+    T("A window that waited gives the news a moment to arrive", Sheets.length, 0);
+    close();
+    start("2028-01-02", "09:00");
+    NewYear.check({ request: async () => { throw new Error("SecurityError"); } });
+    await new Promise(done => setTimeout(done));
+    T("Without turns in this browser it is shown as well", Sheets.length, 1);
+    close();
 
     start("2028-01-02", "09:00");
     const other = sheet("Something else", () => h("p", "x"));

@@ -86,7 +86,7 @@ function applySky() {
   addEventListener("popstate", () => route(true));
   addEventListener("hashchange", () => route(false));
   addEventListener("storage", e => {
-    if (e.key === KEY && e.newValue) Store.clash(e.newValue);
+    if (e.key === KEY && e.newValue) Store.clash();
     if (e.key === null || e.key.startsWith(KEY)) Store.syncIn();
   });
   document.addEventListener("visibilitychange", () => {

@@ -59,16 +59,18 @@ function goalAct(id, label, fn, o) {
 function goalWhen(x, on) {
   const [y, m] = D.parts(D.today());
   if (x.year) return { year: x.year };
+  if (on < y) on = null; /* nothing new belongs to a year that is over */
   if (on > y + 1) return { year: on };
   if (x.month && x.month < m) return { year: y + 1 };
   if (m === 12) return { year: on === y + 1 || goalHome() > y ? y + 1 : y, ask: true };
   return { year: on || y };
 }
-function addGoal(text) {
+/* on: the year they were looking at when they wrote it, if they were on this page */
+function addGoal(text, on = ui.page === "goals" ? ui.goalYear : null) {
   const x = goalFrom(text);
   if (!x.name) return;
   const id = uid(),
-    { year, ask } = goalWhen(x, ui.page === "goals" ? ui.goalYear : null),
+    { year, ask } = goalWhen(x, on),
     a = act(
       `Added ${x.name}`,
       t =>
@@ -128,7 +130,14 @@ function askYear(id, then) {
         );
       return h(
         "div",
-        { class: "stack", style: "gap:18px" },
+        {
+          class: "stack",
+          style: "gap:18px",
+          /* an Enter key still held down from adding the goal is not an answer */
+          onkeydown: e => {
+            if (e.repeat && e.key === "Enter") e.preventDefault();
+          },
+        },
         h(
           "p",
           { style: "text-wrap:pretty" },
@@ -547,7 +556,7 @@ Pages.goals = {
       past = y < now,
       all = goalsIn(y),
       done = all.filter(g => goalInfo(g.id).frac >= 1 - 1e-9).length,
-      years = goalList().map(goalYear),
+      years = goalList().map(goalYear).concat(yearsKept()),
       lo = Math.min(y, now, ...years),
       hi = Math.max(y, now + 1, ...years),
       to = v => {
