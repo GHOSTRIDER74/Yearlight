@@ -1077,12 +1077,24 @@ const Ics = (() => {
     return out;
   }
 
+  /* What a file that is no calendar probably is, and what to do about it */
+  const instead = text => {
+    const head = text.replace(/^\ufeff/, "").trimStart().slice(0, 400);
+    if (!head) return "This file is empty.";
+    if (head.startsWith("PK\u0003\u0004"))
+      return "This is a zip file. Google Calendar packs its export like this. Open the zip first, then choose the .ics file inside it.";
+    if (head[0] === "<")
+      return "This is a web page, not a calendar file. The link may have needed you to sign in first.";
+    if (head[0] === "{" && text.includes('"planner-2027"'))
+      return "This is a copy of a planner, not a calendar file. Open it with Import under Your data.";
+    return "This is not a calendar file, so nothing was changed. Those end in .ics.";
+  };
   function* reading(text, o) {
     if (text.length > LIMIT.bytes) return { error: "This file is too big to read safely, so nothing was changed." };
     const it = scan(text);
     let x = it.next();
     for (; !x.done; x = it.next()) yield x.value / 2;
-    if (!x.value.found) return { error: "This is not a calendar file, so nothing was changed." };
+    if (!x.value.found) return { error: instead(text) };
     const b = build(x.value, o);
     let y = b.next();
     for (; !y.done; y = b.next()) yield 0.5 + y.value / 2;

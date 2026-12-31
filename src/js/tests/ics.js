@@ -542,6 +542,195 @@ Tests.add(({ T, group, at, reset }) => {
     T("Eight rules checked day by day over a year", odd, []);
   });
 
+  /* Worked out by hand first. The clocks change on March 14 and November 7 in New York, on March 28 and October 31 in Berlin. */
+  group("Calendar files: hard cases, worked out by hand", () => {
+    const at1 = (text, zone, a = "2027-01-01", b = "2027-12-31") => {
+        start("2026-12-28");
+        bring(text, zone);
+        return seen(a, b);
+      },
+      t = (...x) => x.map(k => k + " 09:00-10:00");
+    T(
+      "Monday and Thursday until a day, that day included",
+      at1(one("DTSTART:20270308T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=20270318"), IN),
+      t("03-08", "03-11", "03-15", "03-18"),
+    );
+    const till = u =>
+      at1(
+        one(`DTSTART;TZID=${NY}:20270311T090000`, "DURATION:PT1H", `RRULE:FREQ=DAILY;UNTIL=${u}`),
+        NY,
+      ).length;
+    T(
+      "Until a moment in UTC over a clock change: 9:00 in New York is 13:00 UTC by then",
+      [till("20270315T130000Z"), till("20270315T125959Z")],
+      [5, 4],
+    );
+    const days = [
+      "DTSTART:20270308T090000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;COUNT=5",
+      "EXDATE:20270315T090000,20270322T090000",
+      "RDATE:20270317T090000",
+    ];
+    T(
+      "Five Mondays counted, two of them left out, one Wednesday put in",
+      at1(one(...days), IN),
+      t("03-08", "03-17", "03-29", "04-05"),
+    );
+    const moved = file([
+      ...event("UID:u1", "SUMMARY:X", ...days),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270329T090000", "DTSTART:20270330T140000", "DURATION:PT2H"),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270405T090000", "DTSTART:20270405T090000", "STATUS:CANCELLED"),
+      ...event("UID:u1", "SUMMARY:X", "RECURRENCE-ID:20270317T090000", "DTSTART:20270317T110000", "DURATION:PT1H"),
+    ]);
+    T("One day moved, one cancelled, and the day that was put in changed", at1(moved, IN), [
+      "03-08 09:00-10:00",
+      "03-17 11:00-12:00",
+      "03-30 14:00-16:00",
+    ]);
+    const twice = states(moved);
+    bring(moved);
+    T("The same file a second time: nothing new", [twice, seen("2027-01-01", "2027-12-31").length], [["same"], 3]);
+    T(
+      "Every Monday, but the first is a Thursday",
+      at1(one("DTSTART:20270304T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3"), IN),
+      t("03-04", "03-08", "03-15"),
+    );
+    T(
+      "All day over four days: one block on the first, and it says so",
+      [
+        at1(one("DTSTART;VALUE=DATE:20270501", "DTEND;VALUE=DATE:20270505"), NY),
+        read(one("DTSTART;VALUE=DATE:20270501", "DTEND;VALUE=DATE:20270505")).events[0].notes,
+      ],
+      [["05-01 07:00-07:15"], ["allday", "first"]],
+    );
+    const hour = (zone, start, here) =>
+      at1(one(`DTSTART;TZID=${zone}:${start}`, "DURATION:PT1H"), here)[0];
+    T(
+      "Berlin from New York: 9:00 is 3:00, and 4:00 while only one of the two has changed its clocks",
+      ["20270308", "20270315", "20270329", "20271025", "20271101", "20271108"].map(k => hour(DE, k + "T090000", NY)),
+      ["03-08 03:00-04:00", "03-15 04:00-05:00", "03-29 03:00-04:00", "10-25 03:00-04:00", "11-01 04:00-05:00", "11-08 03:00-04:00"],
+    );
+    T(
+      "An hour that comes twice is the first one",
+      [hour(NY, "20271107T013000", "UTC"), hour(DE, "20271031T023000", "UTC")],
+      ["11-07 05:30-06:30", "10-31 00:30-01:30"],
+    );
+    T(
+      "Friday evening in New York is Saturday in Apia",
+      hour(NY, "20270709T200000", "Pacific/Apia"),
+      "07-10 13:00-14:00",
+    );
+    T(
+      "2:30 every day in New York, seen from UTC, over the night it is skipped",
+      at1(one(`DTSTART;TZID=${NY}:20270313T023000`, "DURATION:PT30M", "RRULE:FREQ=DAILY;COUNT=3"), "UTC"),
+      ["03-13 07:30-08:00", "03-14 07:30-08:00", "03-15 06:30-07:00"],
+    );
+    const own = (id, ...x) => [
+      "BEGIN:VTIMEZONE",
+      `TZID:${id}`,
+      "BEGIN:STANDARD",
+      "DTSTART:19701025T030000",
+      "TZOFFSETFROM:+0300",
+      "TZOFFSETTO:+0200",
+      ...x,
+      "END:STANDARD",
+      "END:VTIMEZONE",
+    ];
+    T(
+      "IST means what the file says, here Israel, and not what a browser would guess",
+      at1(file([...own("IST"), ...event("UID:i", "SUMMARY:X", "DTSTART;TZID=IST:20270115T120000", "DURATION:PT1H")]), "UTC"),
+      ["01-15 10:00-11:00"],
+    );
+    T(
+      "A zone of the file's own that knows Berlin's rules gives Berlin's hours all year",
+      [DE, "Own zone"]
+        .map(id =>
+          at1(
+            file([
+              "BEGIN:VTIMEZONE",
+              "TZID:Own zone",
+              "BEGIN:STANDARD",
+              "DTSTART:16010101T030000",
+              "TZOFFSETFROM:+0200",
+              "TZOFFSETTO:+0100",
+              "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+              "END:STANDARD",
+              "BEGIN:DAYLIGHT",
+              "DTSTART:16010101T020000",
+              "TZOFFSETFROM:+0100",
+              "TZOFFSETTO:+0200",
+              "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+              "END:DAYLIGHT",
+              "END:VTIMEZONE",
+              ...event("UID:u1", "SUMMARY:X", `DTSTART;TZID=${id}:20270101T120000`, "DURATION:PT1H", "RRULE:FREQ=DAILY"),
+            ]),
+            NY,
+          ),
+        )
+        .map(l => [l.length, l[0], l.find(x => x.startsWith("03-20")), JSON.stringify(l).length]),
+      Array(2).fill([365, "01-01 06:00-07:00", "03-20 07:00-08:00", 365 * 20 + 1]),
+    );
+    const rich = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID:folded",
+      "DTSTART:20270308T0900",
+      " 00",
+      "DTEND:20270308T100000",
+      "SUMMARY:Dentist\\; upstairs\\, second door \\\\ left and then a rather long wa",
+      " lk to the desk",
+      "BEGIN:VALARM",
+      "SUMMARY:Not the title",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ];
+    const name = "Dentist; upstairs, second door \\ left and then a rather long walk to the desk";
+    T(
+      "Folded lines and escaped signs, with either line end, a tab or a mark in front",
+      ["\r\n", "\n"]
+        .flatMap(e => [rich.join(e), "\ufeff" + rich.join(e).replace("wa" + e + " lk", "wa" + e + "\tlk")])
+        .map(x => read(x).events.map(e => [e.title, e.blocks[0].start])),
+      Array(4).fill([[name, 540]]),
+    );
+    /* There and back again, in zones whose clocks follow no simple rule as well */
+    const setup = () => {
+      start("2027-03-01");
+      act("x", tx => {
+        const add = (title, day, more = {}) => addBlock(tx, { title, day, start: 420, end: 480, ...more });
+        add("Late, film; A\\B", "2027-03-05", { start: 1320, end: 1440 });
+        const gym = add("Gym", "2027-03-01", { repeat: { type: "days", days: [1, 3] } }).split("@")[0];
+        dropBlock(tx, gym + "@2027-03-10");
+        putBlock(tx, gym + "@2027-03-15", { day: "2027-03-16", start: 1080, end: 1140 });
+        add("Stand-up", "2027-03-02", { repeat: { type: "weekdays", until: "2027-04-03" } });
+      });
+    };
+    setup();
+    const all = () => everything("2027-03-01", "2027-06-30").sort(),
+      want = all(),
+      odd = [];
+    for (const z of [IN, NY, DE, "Pacific/Apia", "Africa/Cairo", "Asia/Jerusalem"]) {
+      setup();
+      const x = Ics.write(S(), { zone: z, now: Clock.ms() }).text;
+      start("2027-03-01");
+      bring(x, z);
+      const first = all();
+      const second = states(x, z);
+      bring(x, z);
+      if (JSON.stringify([first, all()]) !== JSON.stringify([want, want]) || second.some(y => y !== "same"))
+        odd.push(z);
+    }
+    T("Out and in again gives the same blocks from six zones, and no doubles the second time", [want.length > 40, odd], [
+      true,
+      [],
+    ]);
+  });
+
   group("Calendar files: changes, copies and odd events", () => {
     start();
     const series = (...more) =>
@@ -866,7 +1055,20 @@ Tests.add(({ T, group, at, reset }) => {
 
   group("Calendar files: big, broken and hostile files", async () => {
     start();
-    T("Not a calendar", [read("hello").error, read("").error, read('{"v":3}').error].filter(Boolean).length, 3);
+    T(
+      "What is not a calendar is named, with the way on",
+      ["hello", "", "PK\u0003\u0004zip", "<!DOCTYPE html><title>Sign in</title>", Store.exportText()].map(x => [
+        read(x).error.split(". ")[0],
+        /Open|sign in|\.ics|empty/.test(read(x).error),
+      ]),
+      [
+        ["This is not a calendar file, so nothing was changed", true],
+        ["This file is empty.", true],
+        ["This is a zip file", true],
+        ["This is a web page, not a calendar file", true],
+        ["This is a copy of a planner, not a calendar file", true],
+      ],
+    );
     T(
       "Old Mac line ends, a mark at the front, lower case names and wide folds",
       read(
