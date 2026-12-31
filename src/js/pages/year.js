@@ -283,6 +283,16 @@ const LightYear = (() => {
     if (!rows()) backdrop(g, W, H, line);
     days = paintYear(g, W, H, year, { rows: rows(), at, month: ui.month, face: fontFace(), left: 34, line, head: 58 });
   };
+  /* The colour of the darkened water on both sides of the mirrored sun */
+  let dip = null;
+  const waterBeside = (c, x, y) => {
+    dip = dip || document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const off = c.height * 0.055,
+      yy = Math.min(c.height - 1, y * c.height);
+    [-off, off].forEach((d, i) => dip.drawImage(c, x * c.width + d, yy, 1, 1, i, 0, 1, 1));
+    const p = dip.getImageData(0, 0, 2, 1).data;
+    return [4, 9, 18].map((v, i) => Math.round(v * 0.62 + ((p[i] + p[i + 4]) / 2) * 0.38)).join();
+  };
   function backdrop(g, W, H, line) {
     /* the scene outside, brought down in light, its shore on the line */
     const c = Sky.canvas;
@@ -309,8 +319,31 @@ const LightYear = (() => {
       g.globalAlpha = su.k;
       g.fillStyle = f;
       g.fillRect(X - R, Y - R, R * 2, Math.min(R * 2, H * line - Y + R));
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = "source-over";
+      /* the same in the water: weaker, wider than tall, and soft where the darkened mirror left a hard edge */
+      const D2 = (H * line - Y) * 0.92,
+        r = c.height * s * 0.05;
+      if (D2 > 0) {
+        const pool = (rad, stops) => {
+          const w = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+          for (const [at, color] of stops) w.addColorStop(at, color);
+          g.fillStyle = w;
+          g.fillRect(-rad, -rad, rad * 2, rad * 2);
+        };
+        g.beginPath();
+        g.rect(0, H * line, W, H * (1 - line));
+        g.clip();
+        g.translate(X, H * line + D2);
+        g.globalCompositeOperation = "source-over";
+        g.globalAlpha = clamp(D2 / (c.height * s * 0.06) - 0.67, 0, 1); /* near the shore it is behind the land */
+        const water = waterBeside(c, su.x, shore + (shore - su.y) * 0.92);
+        pool(r, [[0, `rgba(${water},1)`], [0.5, `rgba(${water},.97)`], [1, `rgba(${water},0)`]]);
+        g.globalAlpha = su.k;
+        g.scale(1.6, 0.8);
+        g.globalCompositeOperation = "lighter";
+        pool(r * 1.3, [[0, "rgba(255,164,88,.3)"], [0.3, "rgba(255,150,80,.17)"], [1, "rgba(255,140,70,0)"]]);
+      }
+      g.restore();
+      g.save();
     }
     const q = g.createLinearGradient(0, 0, 0, H);
     q.addColorStop(0, "rgba(4,9,18,.35)");

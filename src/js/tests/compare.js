@@ -408,7 +408,7 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     T(
       "Same time last year: undated goals of last year are named, and those of this year are surely done by now",
       line,
-      "Same time last year: 0 goals finished. This year so far: 1. 3 were finished last year without a date.",
+      "Same time last year: 0 goals finished. This year so far: 1. Last year, 3 were finished without a date.",
     );
 
     /* Two years with a gap between them */
@@ -521,7 +521,7 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     T(
       "Goals, with the ones nobody dated",
       line("goals"),
-      "Same time last year: 1 goal finished. This year so far: 0. 1 more was finished last year without a date.",
+      "Same time last year: 1 goal finished. This year so far: 0. Last year, 1 more was finished without a date.",
     );
     act("x", t => D.range("2027-01-01", "2027-03-10").forEach(k => t.del("days", k)));
     T(
@@ -682,6 +682,24 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
       [drawn.join("|").includes("SECRET"), ["My 2027", "365", "Read more", "Test"].every(x => drawn.includes(x))],
       [false, true],
     );
+    const spots = has => {
+      const out = [],
+        g = document.createElement("canvas").getContext("2d");
+      g.fillText = (t, x, y) => out.push({ t, x, y, size: +/([\d.]+)px/.exec(g.font)[1] });
+      YourYear.paint(g, 2027, has, "sans-serif");
+      return out;
+    };
+    T(
+      "With ten numbers the small words keep clear of the tails above them, and there are three rows",
+      (() => {
+        const ten = { ...all, habits: { num: "85%", under: "of habits kept" } },
+          nums = ids.map(id => ten[id]).filter(x => x && x.num),
+          l = spots(ten),
+          at = nums.map(x => l.findIndex(y => y.t === x.num));
+        return [nums.length, at.every(i => l[i + 1].y - l[i + 1].size * 0.75 >= l[i].y + l[i].size * 0.2 + 4), new Set(at.map(i => l[i].y)).size];
+      })(),
+      [10, true, 3],
+    );
     show(["days"]);
     T("Only what was chosen is drawn", words(Compare.pictureOf(2027, today)), ["My 2027", "365", "days logged"]);
     show([]);
@@ -709,10 +727,51 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     T("A first year has no empty water under its lights", ground(), "0.88");
     act("w", t => t.set("days", "2026-05-05", { water: water(2000) }));
     T("A year with one before it has", ground(), "0.64");
+    /* the picture behind the year, from a sky made here: dark blue, with a green lump where the sun is mirrored */
+    const behind = (w, h, shore, look, k = 1) => {
+      const real = ["canvas", "sun"].map(k => [k, Object.getOwnPropertyDescriptor(Sky, k)]),
+        sky = document.createElement("canvas"),
+        c = document.createElement("canvas"),
+        s = sky.getContext("2d"),
+        g = c.getContext("2d", { willReadFrequently: true }),
+        put = (k, value) => Object.defineProperty(Sky, k, { configurable: true, value });
+      [sky.width, sky.height, c.width, c.height] = [w, h, 1200, 600];
+      s.fillStyle = "#101828";
+      s.fillRect(0, 0, w, h);
+      s.fillStyle = "#a0d8b8";
+      s.beginPath();
+      s.arc(w / 2, h * (shore + 0.138), h * 0.018, 0, 7);
+      s.fill();
+      const draw = g.drawImage.bind(g);
+      let at = 0;
+      g.drawImage = (i, x, y, dw, dh) => {
+        at = (y + dh * shore) / 600;
+        draw(i, x, y, dw, dh);
+      };
+      try {
+        put("canvas", sky);
+        put("sun", { x: 0.5, y: shore - 0.15, k });
+        LightYear.backdrop(g, 1200, 600, 0.62);
+        return look(g, at, (Math.max(1200 / w, (600 * 0.62) / (h * (shore - 0.017)), (600 * 0.38) / (h * (0.997 - shore))) * h) / 600);
+      } finally {
+        for (const [k, d] of real) Object.defineProperty(Sky, k, d);
+      }
+    };
     T(
-      "The shore of a tall window lies higher than that of a wide one",
-      [shoreOf(390, 844), shoreOf(1440, 900)].map(x => x.toFixed(2)),
-      ["0.45", "0.52"],
+      "The shore stands on the line, from a tall window and from a wide one",
+      [[390, 844, 0.451], [1440, 900, 0.517]].map(x => behind(...x, (g, at) => at.toFixed(2))),
+      ["0.62", "0.62"],
+    );
+    T(
+      "The sun in the water is warm, and no lump with an edge, also when it has hardly any fire yet",
+      [1, 0.03].map(k => behind(1440, 900, 0.517, (g, at, tall) => {
+        const px = y => [...g.getImageData(600, Math.round(y * 600), 1, 1).data],
+          mid = 0.62 + 0.138 * tall,
+          [r, green, b] = px(mid),
+          edge = Math.abs(px(mid + 0.015 * tall)[1] - px(mid + 0.021 * tall)[1]);
+        return [r > green && green > b, edge < 12];
+      }, k)),
+      [[true, true], [false, true]],
     );
     T(
       "The year is not saved while the sky is still a sketch",

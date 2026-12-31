@@ -301,10 +301,21 @@ const CalendarFiles = (() => {
     ["change", "Changed since the last import"],
     ["remove", "Cancelled, so they would be removed here"],
     ["repeat", "Repeating"],
+    ["days", "Repeating, each day as a block of its own"],
     ["once", "Once"],
     ["allday", "All day"],
   ];
-  const kindOf = x => (x.state !== "new" ? x.state : x.ev.repeats.length ? "repeat" : x.ev.allDay ? "allday" : "once");
+  /* "~2" marks the part after midnight. More than one day without a rule the planner knows, like every two weeks. */
+  const kindOf = ({ state, ev }) =>
+    state !== "new"
+      ? state
+      : ev.repeats.length
+        ? "repeat"
+        : ev.allDay
+          ? "allday"
+          : ev.blocks.filter(b => !b.key.endsWith("~2")).length > 1
+            ? "days"
+            : "once";
 
   function preview(text, name) {
     const off = new Set() /* what was unticked, also when the file is read again */,
@@ -418,9 +429,11 @@ const CalendarFiles = (() => {
             "button",
             {
               class: "btn sm",
-              onclick: () => {
+              onclick: e => {
+                const l = e.currentTarget.previousSibling;
                 shown[id] = max + 200;
                 s.draw();
+                l.children[max].querySelector("input").focus();
               },
             },
             `Show more, ${list.length - max} left`,
