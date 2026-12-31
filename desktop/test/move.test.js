@@ -1,6 +1,6 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), crypto = require("node:crypto"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const { moveData, moveBackups, moveLogin, inUse, STILL_OPEN } = require("../lib/move.js");
+const { moveData, moveBackups, moveLogin, oldPlanner, inUse, STILL_OPEN } = require("../lib/move.js");
 const { PlannerFile, Backups, writeNow } = require("../lib/files.js");
 
 const planner = (rev, name = "Asha", savedAt = rev * 1000) => JSON.stringify({ v: 2, rev, savedAt, profile: { name, created: "2026-12-30" }, settings: {}, days: {}, blocks: {} });
@@ -103,6 +103,17 @@ test("only looked at here, then the old app was used on: its newer work comes ac
 });
 test("a damaged planner here is left to its own copies, and the old one does not take its place", t => {
   const r = room(t); old(r); write(r.planner, "{half"); assert.equal(r.data().did, "apart"); assert.equal(text(r.planner), "{half");
+});
+/* The first session after the move: planner.previous.json is still the copied planner, and says nothing about the work that followed */
+test("a damaged planner here is not judged by its previous copy, so one save in the old app does not push the work here aside", t => {
+  const r = room(t); old(r, 50); r.data(); write(path.join(r.to, "planner.previous.json"), planner(50)); write(r.planner, "\0".repeat(800));
+  write(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log"), "the work"); write(path.join(r.from, "planner.json"), planner(51, "One save", 9e7));
+  assert.equal(r.data().did, "apart"); assert.equal(text(r.planner), "\0".repeat(800)); assert.equal(text(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log")), "the work");
+});
+test("the old planner can be read for the page, its previous copy when the file is damaged, and nothing when neither is good", t => {
+  const r = room(t); assert.equal(oldPlanner(r.from), null); old(r, 50); const file = path.join(r.from, "planner.json"), before = path.join(r.from, "planner.previous.json");
+  assert.deepEqual(oldPlanner(r.from), { file, text: planner(50) }); write(file, "{half"); assert.deepEqual([oldPlanner(r.from).file, nameIn(before)], [before, "Earlier"]);
+  write(before, "{half"); assert.equal(oldPlanner(r.from), null);
 });
 test("an empty planner here makes room, and the old app's copies to go back to come along", t => {
   const r = room(t); old(r); write(r.planner, planner(1, "", 9e9)); write(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log"), "the empty one");

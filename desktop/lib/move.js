@@ -86,7 +86,9 @@ function moveData({ from, to, now = Date.now, io, open = inUse }) {
 
   const here = read(path.join(to, PLANNER)), old = lookAt(raw) || lookAt(prev), mine = lookAt(here) || lookAt(read(path.join(to, PREVIOUS)));
   const newer = (a, b) => !!a && (!b || (a.used !== b.used ? a.used : later(a, b)));   /* an empty planner never wins over one with something in it */
-  const used = mine ? mine.used && !(mine.rev <= note.rev + LOOKED) : !!here;   /* one that cannot be read finds its own way back: files.js */
+  /* A planner.json that cannot be read counts as used, whatever its previous copy says: that one is as old as the last start, and
+     right after the move it is the copied planner itself. The work finds its own way back: files.js, and the page's own storage. */
+  const used = here && !lookAt(here) ? true : !!mine && mine.used && !(mine.rev <= note.rev + LOOKED);
   const wins = here ? newer(old, mine) : !newer(mine, old);
   if (!wins || used) { addNote(to, { seen, at: now(), backups: false }); return { did: wins ? "apart" : "kept" }; }
   closed();
@@ -105,6 +107,13 @@ function moveData({ from, to, now = Date.now, io, open = inUse }) {
   else if (here) fs.rmSync(path.join(to, PLANNER));            /* kept above. Only the old previous copy is good. */
   addNote(to, { seen, at: now(), backups: false });
   return { did: here ? "replaced" : "copied" };
+}
+
+/* The old planner for somebody who wants to see it after all, as { file, text }. The old app may have been removed by then, and
+   only its folder is left. Null when there is none that can be read. */
+function oldPlanner(from) {
+  for (const n of [PLANNER, PREVIOUS]) { const file = path.join(from, n), x = read(file); if (lookAt(x)) return { file, text: x.toString("utf8") }; }
+  return null;
 }
 
 /* The backups, one after the other without holding the app up: a file that lives only in the cloud can take a while.
@@ -156,4 +165,4 @@ async function moveLogin({ windows, name, now, dir, run, turnOn }) {
   try { fs.rmSync(file); return true; } catch { return false; }
 }
 
-module.exports = { moveData, moveBackups, moveLogin, inUse, STILL_OPEN };
+module.exports = { moveData, moveBackups, moveLogin, oldPlanner, inUse, STILL_OPEN };
