@@ -294,7 +294,7 @@ const windowOf = pid =>
       `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Number(pid)}' | ? { $_.Name -eq '${NEW}.exe' -and $_.CommandLine -notmatch '--type=' } | select -First 1).ProcessId`,
     ),
   ) || pid;
-const hasWindow = pid => powershell(`[bool](Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).MainWindowHandle`) === "True";
+const hasWindow = pid => Number(powershell(`[long](Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).MainWindowHandle`)) > 0;
 const kill = pid => {
   spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
   started.delete(pid);
