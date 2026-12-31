@@ -75,6 +75,13 @@
   color: var(--mint);
   flex: none;
 }
+/* what got done today, on its pale chip in the evening sheet */
+[data-look="light"] .close .chip {
+  --mint: #005b41;
+  --hi: #071923;
+  --w: 14 40 58;
+  color: #0b1f2a;
+}
 .chip .flag {
   color: var(--hi);
   border-left: 1px solid rgb(var(--w) / 0.24);
@@ -415,6 +422,12 @@
     bottom: 26px;
   }
 }
+@media (max-width: 380px) {
+  .t-deck .t-work .btn {
+    font-size: 13px;
+    padding: 4px;
+  }
+}
 #confetti {
   position: fixed;
   inset: 0;
@@ -451,7 +464,7 @@
     height: 15vh;
   }
   .t-ring .minis button {
-    min-width: 52px;
+    min-width: 46px;
     min-height: 44px;
   }
   .t-row {
@@ -459,6 +472,11 @@
   }
   .t-row button.name,
   .t-row button.when {
+    min-height: 44px;
+    min-width: 44px;
+    text-align: right;
+  }
+  .l-t button {
     min-height: 44px;
   }
   .say .btn {

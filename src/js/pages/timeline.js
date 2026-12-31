@@ -545,7 +545,7 @@ function blockSheet(b, id) {
       else putBlock(t, id, { title: name, day: f.day, start: f.start, end: f.end });
     });
     s.close();
-    if (!id) toast(`Added ${name}, ${D.span(f.start, f.end)}`, { undo: Store.last() });
+    if (!id) toast(`Added ${name}, ${chipWhen(x)}`, { undo: Store.last() });
   };
   const s = sheet(id ? "Edit block" : "New block", me =>
     h(

@@ -11,6 +11,8 @@ const doneOf = k => {
   return [b.filter(x => x.done).length, b.length];
 };
 
+const allOf = n => (n === 2 ? "Both" : `All ${n}`);
+
 function tickBlock(id, on) {
   const b = getBlock(id);
   if (!b) return;
@@ -22,7 +24,7 @@ function tickBlock(id, on) {
   const [d, n] = doneOf(b.day);
   if (on && b.day === D.today() && d === n && !dayRec(b.day).party) {
     act("Every block done", t => t.set("days", b.day, "party", true), { undo: false });
-    toast(n === 1 ? "That was the whole plan. Done." : `All ${n} blocks done`, { cls: "pb" });
+    toast(n === 1 ? "That was the whole plan. Done." : `${allOf(n)} blocks done`, { cls: "pb" });
     confetti();
   }
 }
@@ -387,8 +389,7 @@ function leadCard(k) {
           { class: "l-f" },
           more > 0 && h("span", { class: "muted num" }, `${more} more`),
           later > 0 && h("span", { class: "muted num" }, `${later} in Later`),
-          !(!today && n) && !shut && full,
-          shut && full,
+          today && full,
         ),
       ),
   );

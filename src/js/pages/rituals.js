@@ -439,7 +439,7 @@ function ritual() {
         : d === n
           ? n === 1
             ? "Your one block is done."
-            : `All ${n} blocks done.`
+            : `${allOf(n)} blocks done.`
           : `${d} of ${plural(n, "block")} done.`
       : `${D.DAY[D.dow(k) - 1]} is still open.`;
   return h(

@@ -160,6 +160,13 @@ Tests.add(({ T, group, at, reset }) => {
       [5, 4],
     );
     T("Today counts the habits that are due, as the Habits page does", one("[aria-label='Habits'] .r").textContent, "0 of 1");
+    act("shut", t => {
+      addBlock(t, { title: "Old", day: "2027-01-04", start: 600, end: 660 });
+      t.set("days", "2027-01-04", "closed", true);
+    });
+    ui.day = "2027-01-04";
+    draw();
+    T("A day that was closed has one button for its full plan", all(".l-all").length, 1);
     show("today", true);
     toast("Something happened");
     const note = $("toasts"),
@@ -173,6 +180,29 @@ Tests.add(({ T, group, at, reset }) => {
     await press("Escape");
     T("Escape closes the full timeline wherever the focus is", ui.plan, false);
     note.textContent = "";
+    at("2027-01-05", "10:00");
+    act("two", t => {
+      for (const b of blocksOn(D.today())) dropBlock(t, b.id);
+      for (const x of ["A", "B"]) addBlock(t, { title: x, day: D.today(), start: 700, end: 710 });
+    });
+    for (const b of blocksOn(D.today())) tickBlock(b.id, true);
+    T("Two blocks are both, not all 2", note.lastChild.textContent, "Both blocks done");
+    const paper = $("confetti");
+    if (paper) paper.remove();
+    act("light", t => t.set("settings", "theme", "light"));
+    applyLook();
+    const bright = e => {
+      const c = getComputedStyle(e).color.match(/[\d.]+/g).map(Number);
+      return (c[0] + c[1] + c[2]) / 3 > 128;
+    };
+    show("habits");
+    T("In the light look the words below the habits are light on the dark sky", bright(one(".key li")), true);
+    closeDay();
+    T("In the light look what you did today is dark on a pale chip", bright(document.querySelector(".close .chip")), false);
+    const sheet = document.querySelector("dialog[open]");
+    if (sheet) sheet.close();
+    act("dark", t => t.set("settings", "theme", "dark"));
+    applyLook();
     show("focus");
     one(".dial .btn.primary").focus();
     one(".dial .btn.primary").click();
