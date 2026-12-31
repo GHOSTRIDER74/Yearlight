@@ -16,7 +16,7 @@ function mapCard(k) {
             .slice(0, 5)
             .map((m, i) =>
               i
-                ? `${Figure.MUSCLES[m].label.toLowerCase()} ${n(sets[m])}`
+                ? `${Figure.MUSCLES[m].label.toLowerCase()}\u00a0${n(sets[m])}`
                 : `${Figure.MUSCLES[m].label} ${plural(+n(sets[m]), "set")}`,
             )
             .join(", ")
@@ -305,7 +305,7 @@ function actForm(k, d) {
     ui.again = false;
     if (far) logRun(k, km, sec, d.own ? d.id : undefined);
     else logTime(k, sec, d.id);
-    render();
+    handOn("#main [data-again]");
   };
   return h(
     "form",
@@ -421,7 +421,7 @@ Pages.workout = {
         ),
       });
     const did = w.runs.map((r, i) => ["runs", r, i]).concat(w.timed.map((r, i) => ["timed", r, i])),
-      drop = (list, r, i) =>
+      drop = (list, r, i) => {
         remove(
           `Deleted ${list === "timed" ? `${lasted(r.sec)} of ${actName(r)}` : r.act ? `${actName(r)}, ${U.dist(r.km)}` : `a ${U.dist(r.km)} run`}`,
           t =>
@@ -433,6 +433,8 @@ Pages.workout = {
               w[list].filter((_, n) => n !== i),
             ),
         );
+        handOn(".ex-row .ib", "#main .actf .btn.primary", ADD_EX);
+      };
     return [
       h(
         "div",
@@ -463,7 +465,17 @@ Pages.workout = {
               "Rest",
               h("b", { "data-rest": true }, D.mmss(Math.ceil((rest.endsAt - Clock.ms()) / 1000))),
               h("button", { class: "btn sm", onclick: Rest.add }, "+30 s"),
-              h("button", { class: "btn sm", onclick: Rest.skip }, "Skip"),
+              h(
+                "button",
+                {
+                  class: "btn sm",
+                  onclick: () => {
+                    Rest.skip();
+                    handOn(...NEXT_SET, ".head .right .btn");
+                  },
+                },
+                "Skip",
+              ),
             ),
           planned &&
             h(
@@ -480,17 +492,31 @@ Pages.workout = {
                   class: "btn on",
                   key: "again",
                   title: "Reopen this workout",
-                  onclick: once(() =>
+                  onclick: once(() => {
                     toast("Workout reopened", {
                       undo: act("Reopened the workout", t => t.del("days", k, "workout", "finishedAt")),
-                    }),
-                  ),
+                    });
+                    handOn("[data-end]");
+                  }),
+                  "data-end": true,
                 },
                 icon("check"),
                 "Finished",
               )
             : trained(k) &&
-                h("button", { class: "btn primary", key: "finish", onclick: once(() => finishWorkout(k)) }, "Finish"),
+                h(
+                  "button",
+                  {
+                    class: "btn primary",
+                    key: "finish",
+                    "data-end": true,
+                    onclick: once(() => {
+                      finishWorkout(k);
+                      handOn("[data-end]");
+                    }),
+                  },
+                  "Finish",
+                ),
         ),
       ),
       today && sameTimeLine("workouts"),
@@ -577,6 +603,7 @@ Pages.workout = {
                       onclick: () => {
                         saveWeek(ui.draftWeek || STARTER);
                         toast("Your training week is set");
+                        handOn("#main h1");
                       },
                     },
                     "Use this week",
@@ -635,9 +662,10 @@ Pages.workout = {
                         {
                           class: "link",
                           key: "again",
+                          "data-again": true,
                           onclick: () => {
                             ui.again = true;
-                            render();
+                            handOn("#main .actf .ib", "#main .actf input");
                           },
                         },
                         "Log another",
@@ -677,6 +705,7 @@ Pages.workout = {
                       "button",
                       {
                         class: "btn sm quiet",
+                        "data-add": true,
                         onclick: () =>
                           pickEx("Add an exercise", id => {
                             act(`Added ${exOf(id).name}`, t => {

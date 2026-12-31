@@ -431,6 +431,7 @@ function dayBuilder(o = {}) {
                   ok = true;
                   me.close();
                   dropDay(o.id);
+                  handOn("[data-new]", "#main h1");
                 },
               },
               "Delete",
@@ -497,7 +498,7 @@ const myDaysList = () =>
               e.currentTarget,
               [
                 { label: "Duplicate", icon: "copy", run: () => copyDay(c.id) },
-                { label: "Delete", icon: "trash", danger: true, run: () => dropDay(c.id) },
+                { label: "Delete", icon: "trash", danger: true, run: () => (dropDay(c.id), handOn("[data-new]", "#main h1")) },
               ],
               c.name,
             ),
@@ -596,7 +597,7 @@ function planSheet(tab = "week") {
                 "div",
                 h(
                   "button",
-                  { class: "btn", type: "button", onclick: () => dayBuilder() },
+                  { class: "btn", type: "button", "data-new": true, onclick: () => dayBuilder() },
                   icon("plus"),
                   "Create custom day",
                 ),
@@ -700,6 +701,7 @@ function planSheet(tab = "week") {
                     onclick: () => {
                       const u = act(`Reset ${d.name}`, t => t.del("plans", tab));
                       toast(`${d.name} is back to the starting list`, { undo: u });
+                      handOn("[data-add]");
                     },
                   },
                   "Reset to the starting list",

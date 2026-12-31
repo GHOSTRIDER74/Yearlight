@@ -51,6 +51,57 @@ Tests.add(({ T, group, at, reset, lift }) => {
     T("12 hour clock", [D.time(1050), D.time(0), D.time(720)], ["5:30 PM", "12:00 AM", "12:00 PM"]);
   });
 
+  group("The focus on Goals and Year", () => {
+    at("2027-02-26");
+    const one = id => ({
+      id,
+      name: "Goal " + id,
+      why: "",
+      steps: ["a", "b"].map(x => ({ id: x, text: "Step " + x, done: false })),
+      target: null,
+      unit: "",
+      count: "none",
+      manual: 0,
+      month: null,
+      year: 2027,
+      order: id === "g" ? 1 : 2,
+      created: "2027-01-01",
+    });
+    reset({ goals: { g: one("g"), z: one("z") } });
+    const show = (page, o) => {
+        ui.page = page;
+        Object.assign(ui, o);
+        draw();
+      },
+      press = label => {
+        const e = [...document.querySelectorAll("#main button")].find(
+          x => (x.getAttribute("aria-label") || x.textContent) === label,
+        );
+        if (!e) return "missing";
+        e.focus();
+        e.click();
+        draw();
+        const f = document.activeElement;
+        return f && f !== document.body && !f.disabled ? f.getAttribute("aria-label") || f.textContent : "lost";
+      };
+    show("goals", { goal: "g", goalYear: 2027 });
+    T("Deleting a step goes to the next one", press("Delete the step Step a"), "Step b");
+    T("Deleting the last step stays on its goal", press("Delete the step Step b").startsWith("Goal g"), true);
+    T("Deleting a goal goes to the next one", press("Delete goal").startsWith("Goal z"), true);
+    T(
+      "At the last year the focus goes to the other arrow",
+      press("Goals of 2028"),
+      "Goals of 2027",
+    );
+    show("year", { year: 2027, month: 2, star: null });
+    T("Closing a month goes to the chart", press("Whole year").startsWith("2027, one light"), true);
+    ui.goal = null;
+    ui.goalYear = 2027;
+    ui.month = 0;
+    ui.page = "test";
+    draw();
+  });
+
   group("Goals", () => {
     const steps = (d, n) => Array.from({ length: n }, (_, i) => ({ id: "s" + i, text: "s", done: i < d })),
       G = (o, day = "2027-02-26") => {

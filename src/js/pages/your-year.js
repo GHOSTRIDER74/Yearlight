@@ -183,7 +183,7 @@ function compareCard(year) {
     { class: "card glass", key: "cmp", "aria-label": "Year on year" },
     h(
       "div",
-      { class: "card-h" },
+      { class: "card-h yy-h" },
       h("h2", "Year on year"),
       h(
         "div",

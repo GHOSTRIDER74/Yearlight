@@ -684,7 +684,7 @@ Pages.year = {
         ui.year = v;
         ui.star = null;
         ui.month = 0;
-        render();
+        handOn(".head .ib:not(:disabled)");
       },
       had = beforeKnown(y).some(m => m.some(v => v !== null)),
       at = ui.star;
@@ -754,7 +754,7 @@ Pages.year = {
                 onclick: () => {
                   ui.month = 0;
                   ui.star = null;
-                  render();
+                  handOn(".horizon canvas");
                 },
               },
               "Whole year",

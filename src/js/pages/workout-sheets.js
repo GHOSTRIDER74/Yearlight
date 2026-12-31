@@ -117,7 +117,7 @@ function customEx(name, done) {
       ),
       h(
         "div",
-        { class: "lab" },
+        { class: "lab kinds" },
         "How it is loaded",
         seg(
           "How it is loaded",

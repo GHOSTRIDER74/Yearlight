@@ -46,6 +46,152 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     );
   });
 
+  /* The page as it is, in a window as wide as a phone */
+  const asPhone = (wide, look) => {
+    const box = document.createElement("iframe");
+    box.style.cssText = `position:fixed;left:0;top:0;width:${wide}px;height:800px`;
+    document.body.appendChild(box);
+    const d = box.contentDocument;
+    d.open();
+    d.write("<!doctype html><title>phone</title><body></body>");
+    d.close();
+    for (const s of document.querySelectorAll("style")) d.head.appendChild(d.importNode(s, true));
+    for (const x of document.body.children) if (x !== box) d.body.appendChild(d.importNode(x, true));
+    try {
+      return look(d);
+    } finally {
+      box.remove();
+    }
+  };
+  const legs = (o = {}) => {
+      at("2026-12-30", "18:00");
+      reset({
+        weekPlans: [{ from: "2026-12-21", map: { ...STARTER, 3: "legs" } }],
+        days: {
+          "2026-12-23": {
+            workout: {
+              split: "legs",
+              runs: [],
+              items: [
+                lift("squat", 5, [[110, 5], [110, 5], [110, 5], [110, 4]]),
+                lift("rdl", 8, [[97.5, 8], [97.5, 8], [97.5, 7]]),
+              ],
+            },
+          },
+        },
+        ...o,
+      });
+      ui.page = "workout";
+      ui.day = D.today();
+      Pages.workout.enter();
+      draw();
+    },
+    q = sel => document.querySelector(sel),
+    here = () => {
+      const e = document.activeElement;
+      return e && e !== document.body ? e.getAttribute("aria-label") || e.textContent : "lost";
+    },
+    press = (sel, detail = 0) => {
+      const e = typeof sel === "string" ? q(sel) : sel;
+      if (!e) return "missing";
+      e.focus();
+      e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+      draw();
+      return here();
+    };
+
+  group("Sets by keyboard, mouse and thumb", () => {
+    legs();
+    T("Ticking a set hands the focus to the next one", press(".set.on .set-ok"), "Squat, set 2 done, 110 kg × 5");
+    const again = q(".set .tick");
+    again.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    T("The second half of a double click does not take the tick away", workoutOn(D.today()).done, 1);
+    T("A single click does", (press(again, 1), workoutOn(D.today()).done), 0);
+    T(
+      "Enter in the weight goes on to the button that ticks the set",
+      (() => {
+        const f = q(".set.on .step input");
+        f.focus();
+        f.value = "112.5";
+        f.dispatchEvent(new Event("change", { bubbles: true }));
+        f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        return here();
+      })(),
+      "Squat, set 1 done, 112.5 kg × 5",
+    );
+    T(
+      "A key held down ticks one set, not all of them",
+      (() => {
+        const e = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+        q(".set.on .set-ok").dispatchEvent(e);
+        return e.defaultPrevented;
+      })(),
+      true,
+    );
+    legs();
+    T("Opening another exercise keeps the focus in it", press("button.nm"), "Romanian deadlift");
+    legs();
+    T(
+      "So do the reps of a later set",
+      press(q('[aria-label="Change the reps of set 3"]')),
+      phone() ? "Fewer reps" : "Reps of set 3",
+    );
+    legs();
+    press(".set.on .set-ok");
+    T("Skip gives the focus to the next set", press(".rest .btn:last-child"), "Squat, set 2 done, 110 kg × 5");
+    T("Finish leaves it on the same button", press("[data-end]"), "Finished");
+    T(
+      "Deleting the only run leaves it on the page",
+      (runQuick(quickLog("run 5k 24:39", []), D.today()), draw(), press('[aria-label="Delete this run"]') !== "lost"),
+      true,
+    );
+    legs();
+    T(
+      "The weekday strip counts one set as one set",
+      (() => {
+        act("m", t => {
+          t.set("customDays", "one", { id: "one", name: "One", type: "sets", order: 1, items: [{ ex: "curl", sets: 1, reps: 5 }] });
+          t.set("days", D.today(), "split", "one");
+        });
+        draw();
+        return q(".wkstrip .cur small").textContent;
+      })(),
+      "1 set",
+    );
+    legs();
+    const cut = e => e.scrollWidth > e.clientWidth + 1,
+      box = e => e.getBoundingClientRect();
+    for (const wide of [320, 360, 390])
+      T(
+        `On a phone ${wide} wide no name is cut, no button lies on another and nothing sticks out`,
+        () =>
+          asPhone(wide, d => [
+            [...d.querySelectorAll(".ex-row .nm .clip")].filter(cut).map(e => e.textContent),
+            box(d.querySelector(".set.on .step .ib:last-child")).right >
+              box(d.querySelector(".set.on .set-ok")).left &&
+              box(d.querySelector(".set.on .step .ib:last-child")).bottom >
+                box(d.querySelector(".set.on .set-ok")).top,
+            d.documentElement.scrollWidth > wide,
+          ]),
+        [[], false, false],
+      );
+    T(
+      "Last time stands above the sets there",
+      () => asPhone(390, d => {
+        const e = d.querySelector(".last-line");
+        return e.offsetHeight > 0 && e.textContent;
+      }),
+      "Last time: 110 kg × 5, 5, 5, 4",
+    );
+    T(
+      "Different weights are each written out",
+      setsText("bench", [{ w: 80, r: 5 }, { w: 82.5, r: 3 }]),
+      "80 kg × 5, 82.5 kg × 3",
+    );
+    ui.page = "test";
+    draw();
+  });
+
   group("Your own workout days", () => {
     const wed = "2026-12-30",
       fri = "2027-01-01",

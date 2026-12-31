@@ -269,6 +269,11 @@ function goalBody(g) {
                     ),
                   );
                 if (x) toast(label, { undo: x });
+                handOn(
+                  `.goal.open .steps li:nth-child(${i + 1}) .tick`,
+                  ".goal.open .steps li:last-child .tick",
+                  ".goal.open .goal-h",
+                );
               },
               "sm danger",
             ),
@@ -426,7 +431,7 @@ function goalBody(g) {
               ui.goal = next.id;
               ui.goalYear = now;
               toast(`${g.name} goes on in ${now}`, { undo: x });
-              render();
+              handOn(".goal.open .goal-h");
             },
           },
           icon("right"),
@@ -440,6 +445,7 @@ function goalBody(g) {
           onclick: () => {
             ui.goal = null;
             remove(`Deleted ${g.name}`, t => t.del("goals", g.id));
+            handOn("#main .goal-h", "#main h1");
           },
         },
         icon("trash"),
@@ -562,7 +568,7 @@ Pages.goals = {
       to = v => {
         ui.goalYear = v;
         ui.goal = null;
-        render();
+        handOn(".head .ib:not(:disabled)");
       },
       add = e => {
         e.preventDefault();

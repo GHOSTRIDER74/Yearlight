@@ -736,6 +736,7 @@ dialog.bare .sheet-in {
   padding: 6px 10px 6px 0;
   font-weight: 400;
 }
+.yy-t b,
 .yy-t small {
   white-space: nowrap;
 }
@@ -752,6 +753,18 @@ dialog.bare .sheet-in {
   .yy li {
     grid-template-columns: 1fr 1fr;
   }
+  .yy li > p {
+    grid-column: 1 / -1;
+  }
+  .yy-h {
+    flex-wrap: wrap;
+  }
+  .yy-h .r {
+    margin-left: 0;
+  }
+  .yy-t small {
+    display: block;
+  }
   .yy-c {
     grid-column: 1 / -1;
   }
@@ -765,6 +778,9 @@ dialog.bare .sheet-in {
 }
 .steps.todo li::before {
   content: none;
+}
+.goals > .quick .field {
+  text-overflow: ellipsis;
 }
 /* ---- CALENDAR FILES ---- */
 .cal-l {
