@@ -179,7 +179,7 @@ button {
 
 .main {
   margin-left: calc(var(--side) + 12px);
-  padding: 34px 30px 28px 30px;
+  padding: calc(34px + var(--note, 0px)) 30px 28px 30px;
   min-height: 100vh;
   min-height: 100dvh;
   max-width: 1720px;

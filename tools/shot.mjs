@@ -28,6 +28,7 @@ async function series(size, scheme) {
     for (const id of pages) {
       await page.run(`go(${JSON.stringify(id)})`);
       await wait(700);
+      await page.until("!Sky.canvas || Sky.canvas.isConnected && !Sky.state.busy && Sky.canvas.style.opacity === '1' && document.querySelectorAll('canvas.scene').length === 1", 60000, "the sky");
       console.log(await page.shot(join(out, [id, state, size, scheme].filter(Boolean).join("-") + ".png"), { full }));
     }
   }

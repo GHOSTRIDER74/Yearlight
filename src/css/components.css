@@ -809,6 +809,10 @@ dialog[open]::backdrop {
   padding: 10px 12px 10px 16px;
   border-radius: 15px;
 }
+/* The page starts a little lower, so the note covers nothing */
+.main:has(> .ribbon) {
+  --note: 12px;
+}
 .ribbon .btn {
   min-height: 24px;
   border-radius: 8px;

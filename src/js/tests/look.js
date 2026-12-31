@@ -46,6 +46,35 @@ Tests.add(({ T, group, at, reset }) => {
     T("A look nobody knows becomes dark", sanitize({ v: 3, settings: { theme: "pink" } }).settings.theme, "dark");
     set("dark");
   });
+  group("The first picture comes soon, and the note covers nothing", () => {
+    /* Steps, not seconds: a slow computer must not fail this */
+    const land = quick => {
+      const g = Scene.bake(120, 80, { quick });
+      let r;
+      do r = g.next();
+      while (!r.done);
+      return r.value;
+    };
+    const rough = land(true),
+      fine = land(false),
+      top = g => [20, 60, 100].map(c => g.top[c]);
+    T("The rough land and the fine land share one shadow map", rough.map === fine.map, true);
+    T(
+      "The rough skyline is the fine one, give or take a few dots",
+      top(rough).every((y, i) => Math.abs(y - top(fine)[i]) <= 6),
+      true,
+    );
+    at("2027-01-05", "10:00");
+    reset();
+    const gap = id => {
+      ui.page = id;
+      draw();
+      const note = document.querySelector(".ribbon").getBoundingClientRect(),
+        page = document.querySelector(".page").getBoundingClientRect();
+      return page.top - note.bottom;
+    };
+    T("Every page starts below the note about sample data", PAGES.filter(p => Pages[p[0]] && gap(p[0]) < 0).map(p => p[0]), []);
+  });
   group("Now and next", () => {
     const words = () => {
         ui.page = "today";

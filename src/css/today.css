@@ -2,8 +2,8 @@
    TODAY
    ================================================================== */
 .p-today {
-  min-height: calc(100vh - 62px);
-  min-height: calc(100dvh - 62px);
+  min-height: calc(100vh - 62px - var(--note, 0px));
+  min-height: calc(100dvh - 62px - var(--note, 0px));
   gap: var(--gap);
 }
 .t-top {

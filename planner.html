@@ -261,7 +261,7 @@ button {
 
 .main {
   margin-left: calc(var(--side) + 12px);
-  padding: 34px 30px 28px 30px;
+  padding: calc(34px + var(--note, 0px)) 30px 28px 30px;
   min-height: 100vh;
   min-height: 100dvh;
   max-width: 1720px;
@@ -1131,6 +1131,10 @@ dialog[open]::backdrop {
   padding: 10px 12px 10px 16px;
   border-radius: 15px;
 }
+/* The page starts a little lower, so the note covers nothing */
+.main:has(> .ribbon) {
+  --note: 12px;
+}
 .ribbon .btn {
   min-height: 24px;
   border-radius: 8px;
@@ -1199,8 +1203,8 @@ dialog[open]::backdrop {
    TODAY
    ================================================================== */
 .p-today {
-  min-height: calc(100vh - 62px);
-  min-height: calc(100dvh - 62px);
+  min-height: calc(100vh - 62px - var(--note, 0px));
+  min-height: calc(100dvh - 62px - var(--note, 0px));
   gap: var(--gap);
 }
 .t-top {
@@ -1635,8 +1639,8 @@ dialog[open]::backdrop {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  height: calc(100vh - 62px);
-  height: calc(100dvh - 62px);
+  height: calc(100vh - 62px - var(--note, 0px));
+  height: calc(100dvh - 62px - var(--note, 0px));
 }
 .plan-grid {
   flex: 1;
@@ -4896,11 +4900,11 @@ body[data-page="year"] #sky canvas.scene {
 }
 @media (max-height: 790px) and (min-width: 821px) {
   .main {
-    padding-top: 24px;
+    padding-top: calc(24px + var(--note, 0px));
     padding-bottom: 18px;
   }
   .p-today {
-    min-height: calc(100vh - 42px);
+    min-height: calc(100vh - 42px - var(--note, 0px));
   }
   .p-today .t-sky {
     min-height: 26px;
@@ -11477,7 +11481,13 @@ const Scene = (() => {
     rows = 0,
     G = null;
 
-  /* baking, in slices: yields between columns so a page never waits for it */
+  /* the heights for cast shadows are the same at every size, so they are worked out once */
+  const MW = 260,
+    MD = 260,
+    maps = new Map();
+
+  /* baking, in slices: yields between columns so a page never waits for it.
+     With o.quick the land is measured half as finely, for the small first picture. */
   function* bake(w, h, o = {}) {
     W = w;
     H = h;
@@ -11486,8 +11496,8 @@ const Scene = (() => {
     cx = w * (w < h ? 0.42 : 0.5);
     tall = w < h ? 1.28 : 1;
     rows = min(h, hor + Math.ceil((F * CAM) / Z0) + 3);
-    const CC = min(w, 480) | 0,
-      CS = 330,
+    const CC = min(o.quick ? 160 : w, 480) | 0,
+      CS = o.quick ? 165 : 330,
       coarse = new Float32Array((CC + 3) * (CS + 1)),
       cb = new Float32Array((CC + 3) * (CS + 1));
     const kz = Math.log(Z1 / Z0) / CS;
@@ -11512,7 +11522,7 @@ const Scene = (() => {
       if (!(c & 7)) yield 0;
     }
     /* full size: the coarse land plus rock-sized roughness */
-    const S = o.steps || (h > 700 ? 860 : 700),
+    const S = o.steps || (o.quick ? 400 : h > 700 ? 860 : 700),
       fz = Math.log(Z1 / Z0) / S,
       N = w * rows;
     const g = {
@@ -11646,17 +11656,18 @@ const Scene = (() => {
     g.shore = sh;
     g.stars = null;
     /* a small map of the heights, for cast shadows */
-    const mw = 260,
-      md = 260,
-      map = new Float32Array(mw * md);
-    for (let j = 0; j < md; j++) {
-      const z = 6 + (j * 41) / md;
-      for (let i = 0; i < mw; i++) map[j * mw + i] = max(0, base(-30 + (i * 60) / mw, z)) * tall;
-      if (!(j & 15)) yield 0;
+    if (!maps.has(tall)) {
+      const map = new Float32Array(MW * MD);
+      for (let j = 0; j < MD; j++) {
+        const z = 6 + (j * 41) / MD;
+        for (let i = 0; i < MW; i++) map[j * MW + i] = max(0, base(-30 + (i * 60) / MW, z)) * tall;
+        if (!(j & 7)) yield 0;
+      }
+      maps.set(tall, map);
     }
-    g.map = map;
-    g.mw = mw;
-    g.md = md;
+    g.map = maps.get(tall);
+    g.mw = MW;
+    g.md = MD;
     G = g;
     return g;
   }
@@ -12669,8 +12680,9 @@ const Sky = (() => {
       still || instant ? 0 : ms + 60,
     );
   }
-  function picture(w, h, lv, hr, id, ms, then) {
+  function picture(w, h, lv, hr, id, ms, then, rough) {
     const key = w + "x" + h,
+      slice = rough ? 24 : 9 /* the first picture hurries: an empty sky looks broken */,
       k = D.today(),
       go = () => {
         const q = Scene.lightAt(hr, doyOf(k));
@@ -12704,14 +12716,15 @@ const Sky = (() => {
             shown = [hr, lv, k, key].join();
             then && then();
           },
+          slice,
         );
       };
     if (baked === key) go();
     else
-      run(Scene.bake(w, h), id, () => {
+      run(Scene.bake(w, h, { quick: rough }), id, () => {
         baked = key;
         go();
-      });
+      }, slice);
   }
   function clean() {
     for (const c of [...host.querySelectorAll("canvas.scene")])
@@ -12757,8 +12770,15 @@ const Sky = (() => {
         busy = false;
       });
     if (quick)
-      picture(Math.round(w / 3), Math.round(h / 3), target, hr, id, 400, () =>
-        setTimeout(() => id === job && full(), 60),
+      picture(
+        Math.round(w / 3),
+        Math.round(h / 3),
+        target,
+        hr,
+        id,
+        400,
+        () => setTimeout(() => id === job && full(), 60),
+        true,
       );
     else full();
   }
@@ -29755,6 +29775,35 @@ Tests.add(({ T, group, at, reset }) => {
     T("Dark to begin with, then as chosen", [look(), set("light"), set("dark")], ["dark", "light", "dark"]);
     T("A look nobody knows becomes dark", sanitize({ v: 3, settings: { theme: "pink" } }).settings.theme, "dark");
     set("dark");
+  });
+  group("The first picture comes soon, and the note covers nothing", () => {
+    /* Steps, not seconds: a slow computer must not fail this */
+    const land = quick => {
+      const g = Scene.bake(120, 80, { quick });
+      let r;
+      do r = g.next();
+      while (!r.done);
+      return r.value;
+    };
+    const rough = land(true),
+      fine = land(false),
+      top = g => [20, 60, 100].map(c => g.top[c]);
+    T("The rough land and the fine land share one shadow map", rough.map === fine.map, true);
+    T(
+      "The rough skyline is the fine one, give or take a few dots",
+      top(rough).every((y, i) => Math.abs(y - top(fine)[i]) <= 6),
+      true,
+    );
+    at("2027-01-05", "10:00");
+    reset();
+    const gap = id => {
+      ui.page = id;
+      draw();
+      const note = document.querySelector(".ribbon").getBoundingClientRect(),
+        page = document.querySelector(".page").getBoundingClientRect();
+      return page.top - note.bottom;
+    };
+    T("Every page starts below the note about sample data", PAGES.filter(p => Pages[p[0]] && gap(p[0]) < 0).map(p => p[0]), []);
   });
   group("Now and next", () => {
     const words = () => {

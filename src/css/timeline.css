@@ -3,8 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  height: calc(100vh - 62px);
-  height: calc(100dvh - 62px);
+  height: calc(100vh - 62px - var(--note, 0px));
+  height: calc(100dvh - 62px - var(--note, 0px));
 }
 .plan-grid {
   flex: 1;

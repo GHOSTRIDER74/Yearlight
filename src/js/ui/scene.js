@@ -186,7 +186,13 @@ const Scene = (() => {
     rows = 0,
     G = null;
 
-  /* baking, in slices: yields between columns so a page never waits for it */
+  /* the heights for cast shadows are the same at every size, so they are worked out once */
+  const MW = 260,
+    MD = 260,
+    maps = new Map();
+
+  /* baking, in slices: yields between columns so a page never waits for it.
+     With o.quick the land is measured half as finely, for the small first picture. */
   function* bake(w, h, o = {}) {
     W = w;
     H = h;
@@ -195,8 +201,8 @@ const Scene = (() => {
     cx = w * (w < h ? 0.42 : 0.5);
     tall = w < h ? 1.28 : 1;
     rows = min(h, hor + Math.ceil((F * CAM) / Z0) + 3);
-    const CC = min(w, 480) | 0,
-      CS = 330,
+    const CC = min(o.quick ? 160 : w, 480) | 0,
+      CS = o.quick ? 165 : 330,
       coarse = new Float32Array((CC + 3) * (CS + 1)),
       cb = new Float32Array((CC + 3) * (CS + 1));
     const kz = Math.log(Z1 / Z0) / CS;
@@ -221,7 +227,7 @@ const Scene = (() => {
       if (!(c & 7)) yield 0;
     }
     /* full size: the coarse land plus rock-sized roughness */
-    const S = o.steps || (h > 700 ? 860 : 700),
+    const S = o.steps || (o.quick ? 400 : h > 700 ? 860 : 700),
       fz = Math.log(Z1 / Z0) / S,
       N = w * rows;
     const g = {
@@ -355,17 +361,18 @@ const Scene = (() => {
     g.shore = sh;
     g.stars = null;
     /* a small map of the heights, for cast shadows */
-    const mw = 260,
-      md = 260,
-      map = new Float32Array(mw * md);
-    for (let j = 0; j < md; j++) {
-      const z = 6 + (j * 41) / md;
-      for (let i = 0; i < mw; i++) map[j * mw + i] = max(0, base(-30 + (i * 60) / mw, z)) * tall;
-      if (!(j & 15)) yield 0;
+    if (!maps.has(tall)) {
+      const map = new Float32Array(MW * MD);
+      for (let j = 0; j < MD; j++) {
+        const z = 6 + (j * 41) / MD;
+        for (let i = 0; i < MW; i++) map[j * MW + i] = max(0, base(-30 + (i * 60) / MW, z)) * tall;
+        if (!(j & 7)) yield 0;
+      }
+      maps.set(tall, map);
     }
-    g.map = map;
-    g.mw = mw;
-    g.md = md;
+    g.map = maps.get(tall);
+    g.mw = MW;
+    g.md = MD;
     G = g;
     return g;
   }

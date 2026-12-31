@@ -417,11 +417,11 @@ body[data-page="year"] #sky canvas.scene {
 }
 @media (max-height: 790px) and (min-width: 821px) {
   .main {
-    padding-top: 24px;
+    padding-top: calc(24px + var(--note, 0px));
     padding-bottom: 18px;
   }
   .p-today {
-    min-height: calc(100vh - 42px);
+    min-height: calc(100vh - 42px - var(--note, 0px));
   }
   .p-today .t-sky {
     min-height: 26px;

@@ -116,8 +116,9 @@ const Sky = (() => {
       still || instant ? 0 : ms + 60,
     );
   }
-  function picture(w, h, lv, hr, id, ms, then) {
+  function picture(w, h, lv, hr, id, ms, then, rough) {
     const key = w + "x" + h,
+      slice = rough ? 24 : 9 /* the first picture hurries: an empty sky looks broken */,
       k = D.today(),
       go = () => {
         const q = Scene.lightAt(hr, doyOf(k));
@@ -151,14 +152,15 @@ const Sky = (() => {
             shown = [hr, lv, k, key].join();
             then && then();
           },
+          slice,
         );
       };
     if (baked === key) go();
     else
-      run(Scene.bake(w, h), id, () => {
+      run(Scene.bake(w, h, { quick: rough }), id, () => {
         baked = key;
         go();
-      });
+      }, slice);
   }
   function clean() {
     for (const c of [...host.querySelectorAll("canvas.scene")])
@@ -204,8 +206,15 @@ const Sky = (() => {
         busy = false;
       });
     if (quick)
-      picture(Math.round(w / 3), Math.round(h / 3), target, hr, id, 400, () =>
-        setTimeout(() => id === job && full(), 60),
+      picture(
+        Math.round(w / 3),
+        Math.round(h / 3),
+        target,
+        hr,
+        id,
+        400,
+        () => setTimeout(() => id === job && full(), 60),
+        true,
       );
     else full();
   }

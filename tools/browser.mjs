@@ -61,9 +61,9 @@ export async function openBrowser({ args = [] } = {}) {
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
 
-  /** Opens a tab. `problems` collects console errors and uncaught exceptions as they happen. */
+  /** Opens a page in a window of its own: the planner does not paint its sky in a tab nobody sees. `problems` collects console errors and uncaught exceptions as they happen. */
   async function newPage({ width = 1440, height = 900, scale = 1, phone = false, dark = null, reducedMotion = false } = {}) {
-    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", newWindow: true });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     const call = (method, params) => send(method, params, sessionId);
     const problems = [], loads = [];
