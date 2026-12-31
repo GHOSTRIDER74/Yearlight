@@ -779,6 +779,24 @@ dialog.bare .sheet-in {
 .steps.todo li::before {
   content: none;
 }
+.steps.todo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.steps.todo textarea.plain {
+  min-height: 34px;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding-block: max(4px, calc((34px - 1.4em) / 2));
+}
+@media (max-width: 820px) {
+  .steps.todo textarea.plain {
+    min-height: 44px;
+    padding-block: calc((44px - 1.4em) / 2);
+  }
+}
 .goals > .quick .field {
   text-overflow: ellipsis;
 }

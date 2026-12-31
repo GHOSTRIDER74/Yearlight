@@ -149,6 +149,20 @@ function askYear(id, then) {
     { closed: then },
   );
 }
+/* A step is as tall as its words. Browsers that cannot do that by themselves get the height from here. */
+const growing = el => {
+  if (CSS.supports("field-sizing", "content")) return;
+  const fit = () => {
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  };
+  el.addEventListener("input", fit);
+  let wide = 0;
+  new ResizeObserver(() => {
+    if (el.clientWidth !== wide) fit();
+    wide = el.clientWidth;
+  }).observe(el);
+};
 let goalBad = null; /* the goal whose number could not be read */
 function goalBody(g) {
   const info = goalInfo(g.id),
@@ -242,17 +256,28 @@ function goalBody(g) {
               steps(l.map((x, n) => (n === i ? { ...x, done: on } : x)));
               say(`${s.text}, ${on ? "done" : "not done"}`);
             }),
-            h("input", {
+            h("textarea", {
               class: "plain" + (s.done ? " struck" : ""),
               "aria-label": `Step ${i + 1}`,
               value: s.text,
+              rows: 1,
               maxlength: 400,
+              enterkeyhint: "done",
+              ref: growing,
               oninput: e => {
-                const v = e.currentTarget.value;
+                const el = e.currentTarget,
+                  at = el.selectionEnd,
+                  v = el.value.replace(/\r?\n/g, " "); /* pasted lines stay one step */
+                if (v !== el.value) {
+                  el.value = v;
+                  el.setSelectionRange(at, at);
+                }
                 act("Changed a step", t => t.set("goals", g.id, "steps", i, "text", v), typing1("gstep" + s.id));
               },
               onkeydown: e => {
-                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key !== "Enter" || e.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.blur();
               },
             }),
             ib(

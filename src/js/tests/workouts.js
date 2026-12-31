@@ -1,4 +1,21 @@
 /* CHECKS: workouts, the coach, and your own workout days */
+/* The page as it is, in a window as wide as a phone */
+const asPhone = (wide, look) => {
+  const box = document.createElement("iframe");
+  box.style.cssText = `position:fixed;left:0;top:0;width:${wide}px;height:800px`;
+  document.body.appendChild(box);
+  const d = box.contentDocument;
+  d.open();
+  d.write("<!doctype html><title>phone</title><body></body>");
+  d.close();
+  for (const s of document.querySelectorAll("style")) d.head.appendChild(d.importNode(s, true));
+  for (const x of document.body.children) if (x !== box) d.body.appendChild(d.importNode(x, true));
+  try {
+    return look(d);
+  } finally {
+    box.remove();
+  }
+};
 Tests.add(({ T, group, at, reset, mem, lift }) => {
   group("Workouts", () => {
     at("2026-12-30", "18:00");
@@ -46,23 +63,6 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
     );
   });
 
-  /* The page as it is, in a window as wide as a phone */
-  const asPhone = (wide, look) => {
-    const box = document.createElement("iframe");
-    box.style.cssText = `position:fixed;left:0;top:0;width:${wide}px;height:800px`;
-    document.body.appendChild(box);
-    const d = box.contentDocument;
-    d.open();
-    d.write("<!doctype html><title>phone</title><body></body>");
-    d.close();
-    for (const s of document.querySelectorAll("style")) d.head.appendChild(d.importNode(s, true));
-    for (const x of document.body.children) if (x !== box) d.body.appendChild(d.importNode(x, true));
-    try {
-      return look(d);
-    } finally {
-      box.remove();
-    }
-  };
   const legs = (o = {}) => {
       at("2026-12-30", "18:00");
       reset({

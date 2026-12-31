@@ -85,6 +85,33 @@ Tests.add(({ T, group, at, reset, lift }) => {
         return f && f !== document.body && !f.disabled ? f.getAttribute("aria-label") || f.textContent : "lost";
       };
     show("goals", { goal: "g", goalYear: 2027 });
+    const long = "Buy a cap and goggles that do not leak at all, not even after an hour in the water";
+    act("l", t => t.set("goals", "g", "steps", 0, "text", long));
+    draw();
+    for (const wide of [320, 360, 390, 1200])
+      T(
+        `On a screen ${wide} wide a long step shows all its words, a short one is one line, and the X stays inside the goal`,
+        () =>
+          asPhone(wide, d => {
+            const e = d.querySelector(".steps .plain"),
+              x = d.querySelector(".steps .ib").getBoundingClientRect(),
+              goal = d.querySelector(".goal.open").getBoundingClientRect();
+            return [e.value, e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight,
+              d.querySelectorAll(".steps .plain")[1].offsetHeight, x.right <= goal.right - 8];
+          }),
+        [long, true, wide > 820 ? 34 : 44, true],
+      );
+    const field = document.querySelector(".steps .plain");
+    field.value = "One\ntwo";
+    field.setSelectionRange(5, 5);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    T(
+      "Pasted lines stay one step, with the cursor where it was",
+      [S().goals.g.steps[0].text, field.value, field.selectionEnd],
+      ["One two", "One two", 5],
+    );
+    act("l", t => t.set("goals", "g", "steps", 0, "text", "Step a"));
+    draw();
     T("Deleting a step goes to the next one", press("Delete the step Step a"), "Step b");
     T("Deleting the last step stays on its goal", press("Delete the step Step b").startsWith("Goal g"), true);
     T("Deleting a goal goes to the next one", press("Delete goal").startsWith("Goal z"), true);
