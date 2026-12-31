@@ -140,4 +140,56 @@ Tests.add(({ T, group, at, reset, mem }) => {
     );
     if (s) s.close();
   });
+  group("Dialogs, lists and fields", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    const wait = ms => new Promise(done => setTimeout(done, ms)),
+      press = el => {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      };
+    toast("Brought in 1 block");
+    $("toasts").className = "sky"; /* where Today shows it: in the middle, on the open sky */
+    let picked = 0;
+    const s = sheet("Try", () =>
+      choice(
+        "Day",
+        1,
+        [
+          { v: 1, label: "One" },
+          { v: 2, label: "Two" },
+        ],
+        v => (picked = v),
+      ),
+    );
+    T("A message from before does not lie over the words of a dialog", $("toasts").className, "");
+    await wait(450); /* a dialog ignores presses in its first moment */
+    const open = () => !!s.el.querySelector(".pop");
+    s.el.querySelector(".choice").click();
+    const was = open();
+    press(s.el);
+    T(
+      "A press beside an open list closes the list, not the dialog below it",
+      [was, open(), Sheets.includes(s), picked],
+      [true, false, true, 0],
+    );
+    press(s.el);
+    T("The next one closes the dialog", Sheets.includes(s), false);
+    if (Sheets.includes(s)) s.close();
+    T(
+      "An import says one day as one day",
+      [coversText([]), coversText(["2026-12-31"]), coversText(["2026-12-30", "2026-12-31", "2027-01-02"])],
+      ["", "Covers Dec 31, 2026. ", "Covers Dec 30, 2026 to Jan 2, 2027. "],
+    );
+    let got = 0;
+    const box = document.createElement("div");
+    document.body.appendChild(box);
+    VDOM.render(box, numField("Water goal", "2500", "ml", 100, 20000, v => (got = v)));
+    const el = box.querySelector("input");
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(30);
+    T("Enter in a number field keeps the keyboard there", [document.activeElement === el, got], [true, 0]);
+    box.remove();
+  });
 });

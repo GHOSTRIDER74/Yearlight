@@ -1,4 +1,5 @@
 let openMenu = null;
+let shutBy = null; /* the press that closed a list or a menu: it does nothing else, so a dialog below stays open */
 function menu(anchor, items, cap) {
   if (openMenu) {
     const same = openMenu.anchor === anchor;
@@ -17,7 +18,9 @@ function menu(anchor, items, cap) {
     if (back === true && anchor.isConnected) anchor.focus();
   };
   const out = e => {
-    if (!el.contains(e.target) && !anchor.contains(e.target)) close();
+    if (el.contains(e.target) || anchor.contains(e.target)) return;
+    shutBy = e;
+    close();
   };
   const keys = e => {
     const b = [...el.querySelectorAll("button")],
@@ -105,7 +108,9 @@ function openList(anchor, o) {
     if (back === true && anchor.isConnected) anchor.focus({ preventScroll: true });
   };
   const out = e => {
-      if (!host.contains(e.target) && !anchor.contains(e.target)) close();
+      if (host.contains(e.target) || anchor.contains(e.target)) return;
+      shutBy = e;
+      close();
     },
     follow = e => {
       if (e.target !== host) place();

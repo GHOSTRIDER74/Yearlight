@@ -136,6 +136,12 @@ Tests.add(({ T, group, at, reset }) => {
       },
       ["That did not work.", true],
     );
+    a = fake({ error: "GitHub gave an answer that the app did not understand. Try again later, or open the download page." });
+    T(
+      "A failed check that speaks of the download page has a button for it",
+      () => [press(card(), "Open the download page"), a.said],
+      [true, ["page"]],
+    );
     a = fake({ found: "2.1.0", how: "blocked", error: "This computer does not let the app start it." });
     T(
       "A computer that refuses gets the download page, and is told which file to open",

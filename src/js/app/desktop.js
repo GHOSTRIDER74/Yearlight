@@ -492,7 +492,13 @@ const Desk =
                     "Turn quick add off",
                     () => {
                       note = "";
-                      change("shortcut", "");
+                      /* this button goes away, so the one beside it has the focus */
+                      change("shortcut", "").then(() =>
+                        queueMicrotask(() => {
+                          const b = document.querySelector("[data-rec]");
+                          if (b) b.focus();
+                        }),
+                      );
                     },
                     "sm",
                   ),

@@ -37,8 +37,8 @@ function sheet(title, view, o = {}) {
     },
   };
   el.addEventListener("pointerdown", e => {
-    down = performance.now() - born > 400 ? e.target : null;
-  }); /* not the second half of a double click */
+    down = e !== shutBy && performance.now() - born > 400 ? e.target : null;
+  }); /* not the second half of a double click, and not the press that closed a list */
   el.addEventListener("click", e => {
     if (e.target === el && down === el) s.close();
   });
@@ -68,6 +68,7 @@ function sheet(title, view, o = {}) {
   s.draw();
   Sheets.push(s);
   el.showModal();
+  $("toasts").className = ""; /* at the bottom, not over the words of the dialog */
   el.appendChild($("toasts"));
   const f = el.querySelector("[data-focus]");
   if (f) {
