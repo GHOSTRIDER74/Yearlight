@@ -992,6 +992,75 @@ Tests.add(({ T, group, at, reset }) => {
       [["03-05 10:00-11:00"]],
     ]);
 
+    /* The same file again, after its own day is over, says nothing about a day that was put off here */
+    const putOff = (text, from, day, today) => {
+      start("2027-01-04");
+      bring(text, IN);
+      const b = blocksOn(from)[0];
+      act("later", t => putBlock(t, b.id, { day }));
+      at(today, "08:00");
+      const x = [states(text), seen("2027-01-04", "2027-01-20", "Class").filter(l => l.startsWith(day.slice(5)))];
+      bring(text);
+      return [...x, seen(day, day, "Class")];
+    };
+    const lesson = (...l) => event("UID:c", "SUMMARY:Class", "DURATION:PT1H", ...l),
+      still = l => [["same"], [l], [l]];
+    T(
+      "A changed day of a repeat, put off here, stays when the same file comes again",
+      putOff(
+        file([
+          ...lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY"),
+          ...lesson("RECURRENCE-ID:20270104T090000", "DTSTART:20270105T150000"),
+        ]),
+        "2027-01-05",
+        "2027-01-12",
+        "2027-01-10",
+      ),
+      still("01-12 15:00-16:00"),
+    );
+    T(
+      "So does a day of a repeat that is kept as single days, such as every second week",
+      putOff(
+        file(lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY;INTERVAL=2")),
+        "2027-01-04",
+        "2027-01-12",
+        "2027-01-10",
+      ),
+      still("01-12 09:00-10:00"),
+    );
+    start("2027-03-22");
+    const night = file(lesson(`DTSTART;TZID=${DE}:20270322T023000`, "RRULE:FREQ=DAILY"));
+    bring(night, DE);
+    act("later", t => putBlock(t, blocksOn("2027-03-28")[0].id, { day: "2027-04-05", start: 600, end: 660 }));
+    at("2027-04-02", "08:00");
+    const put = states(night, DE);
+    bring(night, DE);
+    T("and the night the clocks change", [put, seen("2027-04-05", "2027-04-05")], [
+      ["same"],
+      [["04-05 02:30-03:30"], ["04-05 10:00-11:00"]].flat(),
+    ]);
+    start();
+    const mine = file(
+      lesson("DTSTART:20270104T090000", "RRULE:FREQ=DAILY;COUNT=3", "X-YEARLIGHT-DONE:20270104"),
+      "-//Yearlight//Yearlight 2//EN",
+    );
+    bring(mine, IN, { past: true });
+    act("later", t => putBlock(t, blocksOn("2027-01-04")[0].id, { day: "2027-01-12", done: false }));
+    at("2027-01-05", "08:00");
+    bring(mine);
+    T("and a day of your own file that you took the tick off", seen("2027-01-12", "2027-01-12"), ["01-12 09:00-10:00"]);
+    at("2027-01-10", "08:00");
+    const fourth = [
+      ...lesson("DTSTART:20270104T090000", "RRULE:FREQ=WEEKLY;INTERVAL=2"),
+      ...lesson("RECURRENCE-ID:20270104T090000", "DTSTART:20270104T090000", "STATUS:CANCELLED"),
+    ];
+    const there = putOff(file(fourth.slice(0, 7)), "2027-01-04", "2027-01-12", "2027-01-10")[2];
+    bring(file(fourth));
+    T("But it goes when the calendar cancels that day", [there, seen("2027-01-12", "2027-01-12")], [
+      ["01-12 09:00-10:00"],
+      [],
+    ]);
+
     start("2027-03-08");
     bring(file(weekly("RRULE:FREQ=WEEKLY;COUNT=2", "EXDATE:20270308T070000")));
     T("A repeat with no day left shows nothing", everything("2027-03-01", "2027-04-30"), []);
@@ -1275,6 +1344,61 @@ Tests.add(({ T, group, at, reset }) => {
         ),
       ]),
     );
+    /* A time zone can list its clock changes one by one, and one event can name many zones */
+    const part = (...l) => [
+        "BEGIN:STANDARD",
+        "DTSTART:20200101T000000",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        ...l,
+        "END:STANDARD",
+      ],
+      clock = (id, ...parts) => ["BEGIN:VTIMEZONE", `TZID:${id}`, ...parts.flat(), "END:VTIMEZONE"],
+      list = `RDATE:${days(390, "2020-01-01")}`,
+      fine = event("UID:fine", "SUMMARY:Fine", "DTSTART:20270105T090000Z"),
+      told = x => [x.slow < 400, x.r.events.map(e => e.title), x.r.skipped.map(y => y.why)],
+      tooLong = [true, ["Fine"], ["Its time zone is too long to work out"]];
+    const oneZone = parts =>
+      told(
+        count(file([...clock("Odd", ...parts), ...event("UID:z", "DTSTART;TZID=Odd:20270105T090000"), ...fine])),
+      );
+    T("A time zone with a million clock changes in one part is left out at once", oneZone([part(...times(3000, () => [list]))]), tooLong);
+    T(
+      "and so is one that spreads them over many parts",
+      oneZone(times(240, () => [part(...times(12, () => [list]))])),
+      tooLong,
+    );
+    const many9 = parts =>
+      count(
+        file([
+          ...times(40, i => clock(`Odd${i}`, ...parts)),
+          ...event("UID:z", "DTSTART:20270105T090000", ...times(40, i => [`RDATE;TZID=Odd${i}:20270106T090000`])),
+        ]),
+      );
+    const heavy = many9(times(20, () => [part("RRULE:FREQ=DAILY;COUNT=900000")]));
+    T("One event that names forty endless time zones is read in short turns", [heavy.steps > 5, heavy.slow < 900], [true, true]);
+    const listed = count(
+      file([
+        ...clock(
+          "Listed",
+          part(`RDATE:${days(450, "2021-01-01")},20261201T000000`),
+          part("RDATE:20260601T000000").map(l => l.replace(/0[12]00$/, x => (x === "0100" ? "0200" : "0100"))),
+        ),
+        ...event("UID:z", "SUMMARY:Z", "DTSTART;TZID=Listed:20270105T090000", "DURATION:PT1H"),
+      ]),
+    );
+    T("A long list of clock changes is used to its last line", listed.r.events.map(e => [e.lost, line(e.blocks[0])]), [
+      ["", "01-05 12:30-13:30"],
+    ]);
+    const workdays = count(
+      file(
+        times(400, i =>
+          event(`UID:w${i}`, "DTSTART:20210104T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"),
+        ),
+      ),
+      { past: true },
+    );
+    T("Four hundred repeats without an end, five years back, all come in", [workdays.r.events.length, workdays.r.skipped], [400, []]);
     T("One event alone with 5,000 dates is read in many turns", odd.steps > 20, true);
     start();
     const crowd = h9 =>

@@ -87,7 +87,7 @@ const CalendarFiles = (() => {
     }
     const found = have.reps.length + have.blks.size > 0,
       seen = new Set(),
-      keys = new Set();
+      keys = new Set(ev.over); /* a day that is over is still in the file, and may have been put off here */
     const mark = key => Ics.idOf(uid, key);
     const daysAfter = (rid, k) =>
       (daysOfRepeat().get(rid) || []).filter(b => b.id.slice(b.id.indexOf("@") + 1) >= k);
