@@ -120,6 +120,7 @@ Tests.add(({ T, group, at, mem }) => {
   /* A vault that keeps its copies in a list, and can be told to fail or to lose what it was given */
   const shelfOf = (o = {}) => {
     const m = new Map(),
+      logs = new Map(),
       go = f => async (...a) => {
         await null;
         if (o.down) throw new Error("no vault");
@@ -128,6 +129,12 @@ Tests.add(({ T, group, at, mem }) => {
     return {
       m,
       o,
+      logs,
+      log: go(pre => [...logs].filter(([k]) => k.startsWith(pre)).sort().map(([k, v]) => [k, structuredClone(v)])),
+      note: go((rows, gone) => {
+        for (const [k, v] of rows) logs.set(k, structuredClone(v));
+        for (const k of gone) logs.delete(k);
+      }),
       list: go(() => [...m].map(([k, [h]]) => [k, h])),
       get: go(k => (m.get(k) || [])[1]),
       put: go((k, h, t) => {
@@ -411,6 +418,122 @@ Tests.add(({ T, group, at, mem }) => {
     T("but never over something that was begun anew", [Q.s.profile.name, Object.keys(Q.s.days).length], ["New start", 0]);
   });
 
+  group("What never reached the disk", async () => {
+    at("2027-06-10", "21:00");
+    const rest = () => new Promise(done => setTimeout(done, 5)),
+      /* The browser is killed: localStorage is what it was at that moment, the vault has everything */
+      killed = (ls, then) => {
+        ls.m.clear();
+        for (const [k, v] of then) ls.m.set(k, v);
+      },
+      task = (s, id) => s.act(id, t => t.set("later", id, { id, title: id, len: 30, order: 1 })),
+      sip = (s, ml) => s.act("w", t => t.set("days", D.today(), "water", (s.s.days[D.today()].water || []).concat({ ml, at: ml }))),
+      drinks = s => s.s.days[D.today()].water.map(w => w.ml).filter(x => x < 100),
+      later = s => Object.keys(s.s.later).sort().join(" ");
+    const vault = shelfOf(),
+      [ls, A] = filled(vault);
+    await A.tidy();
+    task(A, "gone");
+    A.save();
+    await rest();
+    const disk = [...ls.m];
+    for (let i = 1; i < 6; i++) {
+      task(A, "t" + i);
+      sip(A, i);
+      A.save();
+    }
+    write(A, "2027-02-02", "An old month too");
+    A.act("d", t => t.del("later", "gone"));
+    write(A, "2027-06-10", "Dear");
+    write(A, "2027-06-10", "Dear diary");
+    A.save();
+    await rest();
+    killed(ls, disk);
+    const [how, B] = fresh(ls, vault);
+    T("After the browser was killed the planner opens as the disk has it", [how, later(B)], ["ok", "gone"]);
+    await B.tidy();
+    T("and a moment later nothing is missing, not even what was deleted", content(B.s) === content(A.s) && later(B), "t1 t2 t3 t4 t5");
+    T("It is saved again, and nobody is alarmed", [content(fresh(ls)[1].s) === content(A.s), B.notices.length], [true, 0]);
+    const [, C] = fresh(ls, vault);
+    await C.tidy();
+    C.act("d", t => t.del("later", "t1"));
+    C.save();
+    await rest();
+    const [, C2] = fresh(ls, vault);
+    await C2.tidy();
+    T("Nothing comes back twice, or after it was deleted", [later(C2), drinks(C2)], ["t2 t3 t4 t5", [1, 2, 3, 4, 5]]);
+
+    killed(ls, disk);
+    const [, X] = fresh(ls, vault),
+      [, Y] = fresh(ls, vault);
+    task(X, "mine");
+    sip(X, 6);
+    write(X, "2027-06-10", "Written meanwhile");
+    await Promise.all([X.tidy(), Y.tidy()]);
+    for (const s of [X, Y, X, Y]) s.save(), s.syncIn();
+    const all = "mine t2 t3 t4 t5";
+    T("What is done before the log is read stays, on top", [later(X), drinks(X), words(X, "2027-06-10")], [all, [6, 1, 2, 3, 4, 5], "Written meanwhile"]);
+    T("Two tabs opened again together agree", [later(Y), drinks(Y).length], [all, 6]);
+
+    killed(ls, disk);
+    const [, I] = fresh(ls, vault);
+    await I.tidy();
+    I.replace(sanitize({ ...blankState(), profile: { name: "Imported", created: "2027-01-01" } }), "Import");
+    task(I, "after");
+    I.save();
+    await rest();
+    killed(ls, disk);
+    const [, J] = fresh(ls, vault);
+    await J.tidy();
+    T("An import that never reached the disk comes back whole, with the work after it", [J.s.profile.name, later(J), Object.keys(J.s.days).length], ["Imported", "after", 0]);
+
+    ls.m.clear();
+    const [, N] = fresh(ls, vault);
+    await N.tidy();
+    T("An emptied store comes back from the copy, and then up to the last save", [N.s.profile.name, later(N)], ["Imported", "after"]);
+
+    const new1 = shelfOf(),
+      none = mem(),
+      [, K] = fresh(none, new1);
+    K.act("p", t => t.set("profile", { name: "Asha", created: "2027-06-10" }));
+    K.save();
+    await rest();
+    none.m.clear();
+    const [, L] = fresh(none, new1);
+    await L.tidy();
+    T("Someone new, killed in the first minutes, is still known", L.s.profile.name, "Asha");
+
+    const full = shelfOf(),
+      [fl, F] = filled(full);
+    await F.tidy();
+    fl.setItem = () => {
+      throw new Error("full");
+    };
+    task(F, "no room");
+    T("A full store says so", [F.save(), F.notices.map(n => n.id)], [false, ["full"]]);
+    await rest();
+    delete fl.setItem;
+    const [, G] = fresh(Object.assign(mem(), { m: fl.m }), full);
+    await G.tidy();
+    T("and what it refused is there next time", later(G), "no room");
+
+    const long = shelfOf(),
+      [pl, P] = filled(long);
+    await P.tidy();
+    for (const [k, e] of long.logs) long.logs.set(k, { ...e, at: e.at - 4 * 36e5 });
+    const [, Q] = fresh(pl, long);
+    await Q.tidy();
+    task(Q, "q");
+    Q.save();
+    await rest();
+    T("The log keeps a few hours, not everything", long.logs.size, 1);
+    long.logs.set("k.log.9999.x", { rev: 9999, by: "x", at: 1, steps: [["later"], 5, null] });
+    long.logs.set("k.log.9998.x", null);
+    const [, R] = fresh(pl, long);
+    await R.tidy();
+    T("A damaged log changes nothing", [later(R), Object.keys(R.s.days).length > 100], ["q", true]);
+  });
+
   group("The vault itself", async () => {
     const name = "planner2027.test.vault";
     if (typeof indexedDB === "undefined" || !indexedDB) return;
@@ -418,6 +541,9 @@ Tests.add(({ T, group, at, mem }) => {
       text = "x\ud800y\u8000 " + "z".repeat(5000);
     await V.put("a", { at: 1 }, text);
     T("IndexedDB gives back what it got", [(await V.get("a")) === text, await V.list()], [true, [["a", { at: 1 }]]]);
+    await V.note([["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }], ["k.log.1", 1], ["other", 1]], []);
+    await V.note([], ["other"]);
+    T("The log is read in order, and is no copy", [await V.log("k.log."), (await V.list()).length], [[["k.log.1", 1], ["k.log.2", { steps: [["later", "x"], undefined, { id: "x" }] }]], 1]);
     await V.del(["a"]);
     T("and forgets what it should", await V.list(), []);
     const says = async idb => {

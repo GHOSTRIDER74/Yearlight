@@ -61,8 +61,9 @@ function joinLists(cur, from, to, mine) {
 }
 
 /* Where the copies live once they are safe there: IndexedDB, which has far more room than localStorage. The planner itself is
-   never only in here. Every step may fail or hang (private windows, blocked storage, a damaged profile), so each has a time
-   limit, and a copy counts as stored only after it was read back and found the same. */
+   never only in here, but for the changes of the last hours, which the browser may not have put on the disk yet. Every step
+   may fail or hang (private windows, blocked storage, a damaged profile), so each has a time limit, and a copy counts as
+   stored only after it was read back and found the same. */
 function makeVault(name, idb, wait = 8000) {
   const STORES = ["heads", "texts"];
   let db = null;
@@ -111,8 +112,16 @@ function makeVault(name, idb, wait = 8000) {
     );
   };
   const get = async k => (await run("readonly", (_, texts) => [texts.get(k)]))[0];
+  const range = pre => IDBKeyRange.bound(pre, pre + "\uffff");
   return {
     get,
+    /* The last saves, each with what it changed. They have no head, so they are never taken for a copy. */
+    async log(pre) {
+      const [ks, vs] = await run("readonly", (_, texts) => [texts.getAllKeys(range(pre)), texts.getAll(range(pre))]);
+      return ks.map((k, i) => [k, vs[i]]);
+    },
+    note: (rows, gone) =>
+      run("readwrite", (_, texts) => rows.map(([k, v]) => texts.put(v, k)).concat(gone.map(k => texts.delete(k)))),
     /* [[key, head]] without reading the copies themselves */
     async list() {
       const [ks, vs] = await run("readonly", heads => [heads.getAllKeys(), heads.getAll()]);
@@ -135,7 +144,10 @@ function makeVault(name, idb, wait = 8000) {
      key.copy.DAY, key.saved.TIME   copies to go back to: a head, the packed key, and the names of the months they share with it
      key.snap.DAY, key.extra.TIME   the same, made by version 1.0.0. An old tab may still write, replace or drop these, so
                       it must never meet the new ones under its own names
-   All of this is written at once, also while the tab closes. The vault only holds copies, with their months inside.
+   All of this is written at once, also while the tab closes. The vault holds the copies, with their months inside, and
+     key.log.REV.TAB  what one save changed. Browsers write localStorage to the disk late, a big planner only after many
+                      minutes, and lose the rest when they are killed or the power fails. These are on the disk at once.
+                      The next start puts back whatever is missing. `seen` in key says which saves are in it.
    Version 1.0.0 of this page sees data of a newer version under key, says so and writes nothing over it. */
 function makeStore(key, ls, vault = null) {
   let S = blankState(),
@@ -166,6 +178,17 @@ function makeStore(key, ls, vault = null) {
   const held = new Map(),
     ours = new Set();
   const TAB = uid();
+  /* The last save of each tab that is in here, { tab: rev }. news: what this tab changed since its last save, as it came out.
+     early: what it changed before the log of the last hours was read. over: the saves of others that news holds once more. known: the rev this planner was loaded with. */
+  let seen = {},
+    news = [],
+    early = [],
+    over = [],
+    known = 0,
+    checked = false,
+    jots = [],
+    jotting = null,
+    jotted = [];
   const undoStack = [],
     redoStack = [],
     subs = new Set(),
@@ -211,6 +234,15 @@ function makeStore(key, ls, vault = null) {
     for (const id of Object.keys(x.blocks)) home(String(x.blocks[id].day)).blocks[id] = x.blocks[id];
     return { open, old };
   }
+  const seenBy = rev => {
+    const all = Object.entries({ ...seen, [TAB]: rev }).sort((a, b) => b[1] - a[1]);
+    return Object.fromEntries(all.slice(0, 40));
+  };
+  const learn = x => {
+    seen = {};
+    for (const [tab, rev] of Object.entries(isObj(x.seen) ? x.seen : {})) if (typeof rev === "number") seen[tab] = rev;
+    if (typeof x.by === "string" && x.by) seen[x.by] = Math.max(seen[x.by] || 0, +x.rev || 0);
+  };
   /* The text for key, the names of its months, and the months that have to be written first */
   function cut(x, known) {
     const { open, old } = deal(x),
@@ -230,7 +262,7 @@ function makeStore(key, ls, vault = null) {
     }
     for (const m of Object.keys(gaps)) if (!old[m]) index[m] = gaps[m]; /* still looking for it */
     const more = Object.keys(index).length ? { parts: index } : {};
-    return { text: JSON.stringify({ ...x, ...open, ...more, by: TAB }), index, made };
+    return { text: JSON.stringify({ ...x, ...open, ...more, by: TAB, seen: seenBy(x.rev) }), index, made };
   }
   const unmake = made => Object.keys(made).forEach(n => ls.removeItem(partKey(n)));
   function lay(made) {
@@ -315,24 +347,25 @@ function makeStore(key, ls, vault = null) {
 
   function read1(raw, find, lost) {
     const [x, index] = whole1(raw, find, lost);
-    return [sanitize(upgrade(x)), index, x.v];
+    return [sanitize(upgrade(x)), index, x.v, x];
   }
   /* Takes what is stored under key as the state. live: another tab wrote it just now, so months it did not touch are the ones here */
   function take(raw, live) {
-    let next, index, v;
+    let next, index, v, x;
     const mine = live && deal(S).old;
     if (live)
-      [next, index, v] = read1(
+      [next, index, v, x] = read1(
         raw,
         (n, m) => (parts[m] === n && !stale.has(m) && mine[m]) || get(partKey(n)),
         (m, n) => gaps[m] === n,
       );
     else
-      [next, index, v] = read1(raw, undefined, (m, n) => {
+      [next, index, v, x] = read1(raw, undefined, (m, n) => {
         gaps[m] = n;
         return true;
       });
     if (live && v < CUSTOM) next = carry(next);
+    learn(x);
     before = parts;
     parts = index;
     stale.clear();
@@ -399,13 +432,15 @@ function makeStore(key, ls, vault = null) {
       try {
         rebase(get(key), pending);
       } catch (e) {
-        if (e.newer) return outgrown(); /* or theirs is unreadable, so ours stands */
+        if (e.newer) return outgrown();
+        whole = true; /* theirs is unreadable, so ours stands */
       }
     S.rev = Math.max(S.rev, revOf()) + 1;
     S.savedAt = Clock.ms();
     const index = commit(S, parts),
       ok = !!index && put(key + ".rev", String(S.rev));
-    if (after) after(JSON.stringify({ ...S, by: TAB }));
+    jot();
+    if (after) after(JSON.stringify({ ...S, by: TAB, seen: seenBy(S.rev) }));
     if (index) {
       const moved = !same(index, parts);
       before = parts;
@@ -418,6 +453,8 @@ function makeStore(key, ls, vault = null) {
       base = S.rev;
       recent = pending;
       pending = [];
+      news = [];
+      over = [];
       dropNotice("full");
     } else
       addNotice({
@@ -426,6 +463,98 @@ function makeStore(key, ls, vault = null) {
         act: "export",
       });
     return ok;
+  }
+
+  /* ---- the log of the last hours ---- */
+  const LOG = key + ".log.",
+    HOURS = 3 * 36e5; /* the longest a browser may take, with room to spare */
+  /* Several changes to one thing, such as typing, become one */
+  const brief = steps => {
+    const out = [];
+    for (const [p, was, now] of steps) {
+      const last = out[out.length - 1];
+      if (last && same(last[0], p)) last[2] = now;
+      else out.push([p, was, now]);
+    }
+    return out;
+  };
+  function jot() {
+    if (!vault) return;
+    jots.push([
+      `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}`,
+      { rev: S.rev, by: TAB, at: Date.now(), over, ...(whole ? { text: JSON.stringify(S) } : { steps: brief(news) }) },
+    ]);
+    jotting = jotting || write1();
+  }
+  async function write1() {
+    await null; /* until this save is over, so it is known whether it worked */
+    while (jots.length) {
+      const rows = jots;
+      jots = [];
+      const gone = dirty ? [] : jotted.filter(([, at]) => at < Date.now() - HOURS).map(([k]) => k);
+      try {
+        await vault.note(rows, gone);
+        jotted = jotted.filter(([k]) => !gone.includes(k)).concat(rows.map(([k, e]) => [k, e.at]));
+      } catch (e) {
+        jots = rows.concat(jots).slice(-300); /* the next save tries again */
+        break;
+      }
+    }
+    jotting = null;
+  }
+  /* After a start: puts back what was saved but never reached the disk, and goes on from there */
+  async function catchUp() {
+    const rows = await vault.log(LOG);
+    syncIn(); /* another tab may have done it already */
+    if (frozen || checked) return;
+    checked = true;
+    const inside = e => e.by === TAB || (seen[e.by] || 0) >= e.rev,
+      good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || Array.isArray(e.steps));
+    const found = rows.filter(r => good(r) && r[1].rev > known && !inside(r[1])),
+      again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
+      lost = found.filter(([k]) => !again.has(k)).map(r => r[1]);
+    jotted = rows.map(([k, e]) => [k, (e && e.at) || 0]).concat(jotted);
+    const mine = early;
+    early = [];
+    if (!lost.length) return;
+    lost.sort((a, b) => a.rev - b.rev || a.at - b.at);
+    const full = lost.findLastIndex(e => e.text),
+      top = lost[lost.length - 1].rev,
+      put1 = (p, was, now, over) => {
+        const cur = clone(read(p)),
+          v = clone(join(cur, was, now, over));
+        if (same(cur, v)) return;
+        write(p, v);
+        pending.push([p, cur, clone(v)]);
+        news.push([p, cur, clone(v)]);
+      };
+    const old = clone({ ...S }),
+      was = [pending.length, news.length];
+    try {
+      if (full >= 0) {
+        S = sanitize(upgrade(JSON.parse(lost[full].text)));
+        parts = {};
+        whole = true;
+      }
+      for (const e of lost.slice(full + 1))
+        /* what they have done here since the start is newer still */
+        for (const [p, was, now] of e.steps) put1(p, was, now, !(full < 0 && mine.some(([q]) => meets(p, q))));
+      if (full >= 0) for (const [p, was, now] of mine) put1(p, was, now, true);
+      const { rev } = S;
+      S = { ...sanitize(S), rev };
+    } catch (e) {
+      S = old; /* a log that makes no sense changes nothing */
+      parts = {};
+      [pending.length, news.length] = was;
+      return;
+    }
+    over = found.map(([k]) => k);
+    for (const [, e] of found) seen[e.by] = Math.max(seen[e.by] || 0, e.rev);
+    S.rev = Math.max(S.rev, old.rev, top);
+    absent = "";
+    dirty = true;
+    save();
+    emit("sync");
   }
   const touch = () => {
     dirty = true;
@@ -511,11 +640,12 @@ function makeStore(key, ls, vault = null) {
       if (get(partKey(n)) === null || Object.values(gaps).includes(n)) throw fail("a month is missing or damaged");
     return withParts(raw, index);
   }
-  function openBundle(raw) {
+  function readBundle(raw) {
     const [, z, ...rest] = raw.split("\n"),
       inside = new Map(rest.map(l => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)]));
-    return read1(Zip.unpack(z), n => inside.get(n) ?? get(partKey(n)))[0];
+    return read1(Zip.unpack(z), n => inside.get(n) ?? get(partKey(n)));
   }
+  const openBundle = raw => readBundle(raw)[0];
   /* readSnap: a copy that is still at hand. openCopy: any copy, also from the vault. */
   const readSnap = k => openBundle(get(k) ?? held.get(k));
   async function openCopy(k) {
@@ -547,8 +677,10 @@ function makeStore(key, ls, vault = null) {
   }
   async function move() {
     shelf = new Map(await vault.list());
+    if (absent && used(S)) checked = true; /* they have begun anew */
     if (absent) await comeBack();
     if (Object.keys(gaps).length) await fill();
+    if (!checked) await catchUp();
     const todo = new Set([...held.keys(), ...copies(), ...keys(key + ".corrupt.")]);
     for (const k of todo) {
       const src = get(k);
@@ -585,15 +717,17 @@ function makeStore(key, ls, vault = null) {
   /* localStorage was emptied or damaged beyond repair, but the vault still has copies */
   async function comeBack() {
     for (const k of onShelf()) {
-      let x;
+      let x, all;
       try {
-        x = openBundle(await vault.get(k));
+        [x, , , all] = readBundle(await vault.get(k));
       } catch (e) {
         continue;
       }
       if (!absent || used(S)) break; /* they have begun again: the copies wait in Settings */
-      const rev = Math.max(S.rev, revOf());
+      const rev = Math.max(S.rev, revOf(), x.rev);
       S = x;
+      known = x.rev;
+      learn(all);
       S.rev = rev;
       parts = {};
       pending = [];
@@ -658,6 +792,8 @@ function makeStore(key, ls, vault = null) {
     const rev = S.rev;
     S = next;
     S.rev = rev;
+    news = [];
+    checked = true; /* what they chose now is what counts */
     before = parts;
     parts = {};
     gaps = {};
@@ -689,6 +825,9 @@ function makeStore(key, ls, vault = null) {
   }
   function load() {
     const raw = get(key);
+    checked = false;
+    early = [];
+    known = 0;
     if (raw === null) {
       S = blankState();
       absent = "new";
@@ -697,6 +836,7 @@ function makeStore(key, ls, vault = null) {
     }
     try {
       S = mend(take(raw), raw);
+      known = S.rev;
       base = S.rev = Math.max(S.rev, revOf());
       if (!used(S)) absent = "new"; /* begun, but nothing in it: perhaps closed before a copy could come back */
       const bad = Object.keys(gaps);
@@ -726,7 +866,10 @@ function makeStore(key, ls, vault = null) {
       let got = null;
       for (const s of best(snapshots())) {
         try {
-          S = readSnap(s.key);
+          const [x, , , all] = readBundle(get(s.key) ?? held.get(s.key));
+          S = x;
+          known = x.rev;
+          learn(all);
           got = s;
           break;
         } catch (e2) {
@@ -768,7 +911,12 @@ function makeStore(key, ls, vault = null) {
   /* Another tab saved: take its version. Work this tab has not saved yet is put on top of it. */
   function rebase(raw, changes) {
     S = take(raw, true);
-    for (const [p, was, now] of changes) write(p, clone(join(read(p), was, now, true)));
+    news = changes.map(([p, was, now]) => {
+      const cur = clone(read(p)),
+        v = clone(join(cur, was, now, true));
+      write(p, v);
+      return [p, cur, clone(v)];
+    });
     emit("sync");
   }
   function syncIn() {
@@ -851,6 +999,8 @@ function makeStore(key, ls, vault = null) {
         write(p, v);
         steps.push(x);
         pending.push(x.slice());
+        news.push(x.slice());
+        if (vault && !checked) early.push(x.slice());
         gen++;
       },
       del(...p) {
@@ -881,15 +1031,15 @@ function makeStore(key, ls, vault = null) {
     touch();
     return x;
   }
+  const meets = (a, b) => {
+    for (let j = 0; j < Math.min(a.length, b.length); j++) if (a[j] !== b[j]) return false;
+    return true;
+  };
   function undo(x) {
     x = x || undoStack[undoStack.length - 1];
     const i = undoStack.indexOf(x);
     if (i < 0) return null;
     /* An older action may only be undone out of turn if nothing since has touched the same data */
-    const meets = (a, b) => {
-      for (let j = 0; j < Math.min(a.length, b.length); j++) if (a[j] !== b[j]) return false;
-      return true;
-    };
     if (undoStack.slice(i + 1).some(y => y.steps.some(([q]) => x.steps.some(([p]) => meets(p, q)))))
       return { blocked: true, label: x.label };
     undoStack.splice(i, 1);
@@ -917,6 +1067,8 @@ function makeStore(key, ls, vault = null) {
       hit = true;
       write(p, v);
       pending.push([p, cur, clone(v)]);
+      news.push([p, cur, clone(v)]);
+      if (vault && !checked) early.push([p, cur, clone(v)]);
     }
     if (!hit && steps.some(e => !same(e[1], e[2]))) return { kept: true, label: x.label };
     stack.push(x);
@@ -1006,7 +1158,7 @@ function makeStore(key, ls, vault = null) {
         const x = JSON.parse(raw);
         /* An older version's text goes in as it is, so load() knows it for one, unless it does not fit */
         if (looksLikeState(x) && x.v <= VERSION)
-          ok = (x.v < VERSION && put(key, raw)) || !!commit(sanitize(upgrade(x)), {});
+          ok = (x.v < VERSION && put(key, raw)) || (learn(x), !!commit(sanitize(upgrade(x)), {}));
         else ok = put(key, raw);
       } catch (e) {
         ok = put(key, raw); /* load() deals with it */
