@@ -241,6 +241,8 @@ function leadRow(b, now, today) {
   );
 }
 const lenWords = m => (m < 60 ? `${m} min` : D.len(m));
+/* Letters in the longest word. The styles use it to make a large name smaller rather than break a word in two. */
+const longest = name => Math.max(...name.split(/[\s/-]+/).map(w => [...w].length));
 function leadCard(k) {
   const today = k === D.today(),
     now = Clock.min(),
@@ -317,7 +319,7 @@ function leadCard(k) {
       h("p", { class: "l-k on num" }, h("i"), "Now"),
       h(
         "h2",
-        { class: "l-t clip2" },
+        { class: "l-t clip2", style: { "--letters": longest(cur.title) } },
         h("button", { onclick: () => editBlock(cur.id), title: "Edit " + cur.title }, cur.title),
       ),
       h("p", { class: "l-m num" }, h("b", `${lenWords(cur.end - now)} left`), ` ${D.span(cur.start, cur.end)}`),
@@ -446,6 +448,7 @@ function workoutCard(k) {
               ? "Log it"
               : "Log run"
           : "Start";
+  const name = split || trained(k) ? workName(k) : "Not set";
   return h(
     "section",
     { class: "card glass", "aria-label": "Workout" },
@@ -457,7 +460,7 @@ function workoutCard(k) {
         "div",
         { class: "txt" },
         h("div", { class: "card-h" }, h("h2", "Workout")),
-        h("div", { class: "big clip2" }, split || trained(k) ? workName(k) : "Not set"),
+        h("div", { class: "big clip2", style: { "--letters": longest(name) } }, name),
         h("p", { class: "muted num", style: "margin-top:4px" }, line),
         h("div", { class: "sp" }),
         h(

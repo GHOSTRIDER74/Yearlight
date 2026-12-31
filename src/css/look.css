@@ -166,6 +166,9 @@ body:not([data-page="today"]) #sky::after {
   grid-template-columns: 116px 1fr;
   gap: 20px;
 }
+.t-deck .t-work .big {
+  --fs: 25px;
+}
 .t-deck .t-work .fig svg {
   height: 296px;
   bottom: -8px;
@@ -203,8 +206,20 @@ body:not([data-page="today"]) #sky::after {
   background: var(--mint);
   box-shadow: 0 0 12px var(--mint);
 }
+/* A large name gets smaller until its longest word fits: "Workout" is not to be read as "Worko" and "ut" */
+.l-now,
+.t-deck .t-work .txt {
+  container-type: inline-size;
+}
+.l-t,
+.t-deck .t-work .big {
+  font-size: clamp(16px, calc(170cqw / var(--letters, 1)), var(--fs));
+}
 .l-t {
-  font: 300 39px/1.08 var(--font-d);
+  --fs: 39px;
+  font-family: var(--font-d);
+  font-weight: 300;
+  line-height: 1.08;
   letter-spacing: -0.03em;
   margin-top: 8px;
   padding-bottom: 3px;
@@ -312,8 +327,8 @@ body:not([data-page="today"]) #sky::after {
   margin-left: auto;
   margin-right: -8px;
 }
-.lead.bare .l-now {
-  max-width: 460px;
+.lead.bare .l-m {
+  max-width: 420px;
 }
 .strip .d b {
   font-size: 19px;
@@ -385,7 +400,7 @@ body[data-page="year"] #sky canvas.scene {
     height: 272px;
   }
   .l-t {
-    font-size: 32px;
+    --fs: 32px;
   }
 }
 @media (max-width: 1240px) and (min-width: 821px) {
@@ -459,7 +474,7 @@ body[data-page="year"] #sky canvas.scene {
     bottom: 34px;
   }
   .t-deck .t-work .big {
-    font-size: 21px;
+    --fs: 21px;
   }
   .t-deck .t-water .big {
     font-size: 24px;
@@ -476,7 +491,7 @@ body[data-page="year"] #sky canvas.scene {
     padding: 18px 18px 16px;
   }
   .l-t {
-    font-size: 36px;
+    --fs: 36px;
   }
   .l-b {
     margin-top: 6px;

@@ -161,4 +161,47 @@ Tests.add(({ T, group, at, reset }) => {
     });
     T("Everything done", words(), "All done");
   });
+  group("A large name is never broken in the middle of a word", () => {
+    const words = () => document.querySelector(".lead .l-t").textContent;
+    /* how many lines each word takes, with the name in a space this wide */
+    const lines = (sel, wide) => {
+      const e = document.querySelector(sel),
+        t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(),
+        box = e.closest(".l-now, .txt");
+      box.style.cssText = `width:${wide}px;flex:none`;
+      const r = document.createRange(),
+        n = [...t.data.matchAll(/\S+/g)].map(m => {
+          r.setStart(t, m.index);
+          r.setEnd(t, m.index + m[0].length);
+          return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;
+        });
+      return [n, parseFloat(getComputedStyle(e).fontSize) >= 16];
+    };
+    at("2027-01-05", "10:00");
+    reset();
+    draw();
+    const size = () => parseFloat(getComputedStyle(document.querySelector(".lead .l-t")).fontSize) > 30;
+    T("Short words stay large", [words(), size()], ["A free day", true]);
+    const now = title => {
+      act("p", t => {
+        for (const b of blocksOn(D.today())) t.del("blocks", b.id);
+        addBlock(t, { title, day: D.today(), start: 540, end: 660 });
+      });
+      draw();
+      return lines(".lead .l-t", 230);
+    };
+    T("What is on now", ["Physiotherapy", "Weiterbildung Mathe", "Gym"].map(now), [
+      [[1], true],
+      [[1, 1], true],
+      [[1], true],
+    ]);
+    act("w", t =>
+      t.set("days", D.today(), {
+        ...dayRec(D.today()),
+        workout: { split: "", items: [], runs: [{ km: 5, sec: 1680, at: Clock.ms() }] },
+      }),
+    );
+    draw();
+    T("The workout beside its figure", lines(".t-work .big", 90), [[1], true]);
+  });
 });
