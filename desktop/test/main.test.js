@@ -37,7 +37,7 @@ if (process.argv[2] === "run") {
       listeners.start(e); out.start = e.returnValue; listeners.ready(real);
       out.demo = await handlers.update(from("app://planner/?demo"), "check"); out.stranger = await handlers.update(from("https://evil.example/"), "page");
       out.odd = await handlers.update(real, "https://evil.example/");
-      for (const step of JSON.parse(process.env.STEPS || "[]")) { await (handlers[step[0]] || listeners[step[0]])(real, ...step.slice(1));
+      for (const step of JSON.parse(fs.readFileSync(process.env.STEPS, "utf8"))) { await (handlers[step[0]] || listeners[step[0]])(real, ...step.slice(1));
         await new Promise(done => setTimeout(done, step[0] === "save" ? 251 : 400)); }
       out.saved = [`planner.json`, `sky.png`, `yearlight-calendar-2027-01-05.ics`, `run.exe`].filter(name => { let to = ""; listeners["will-download"]({ preventDefault() {} }, Object.assign(new EventEmitter(), { getURL: () => "blob:app://planner/1", getFilename: () => name, setSavePath(x) { to = x; }, cancel() {} })); return to === path.join(paths.downloads, name); });
       out.other = handlers.other ? await handlers.other(real) : "no such thing"; out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
@@ -54,7 +54,8 @@ if (process.argv[2] === "run") {
   const write = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, x); };
   const room = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-main-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
   const run = async (dir, steps = [], env = {}) => {
-    const p = spawn(process.execPath, [__filename, "run"], { env: { ...process.env, NODE_TEST_CONTEXT: "", PLANNER_DATA_DIR: dir, STEPS: JSON.stringify(steps), ...env } }); let out = "", err = "";
+    const file = path.join(dir, "steps.json"); write(file, JSON.stringify(steps));   /* in a file: Linux takes no setting this long (E2BIG) */
+    const p = spawn(process.execPath, [__filename, "run"], { env: { ...process.env, NODE_TEST_CONTEXT: "", PLANNER_DATA_DIR: dir, STEPS: file, ...env } }); let out = "", err = "";
     p.stdout.on("data", x => { out += x; }); p.stderr.on("data", x => { err += x; }); await new Promise(done => p.on("close", done));
     const line = out.split("\n").find(x => x.startsWith("OUT")); assert.ok(line, err || out); assert.equal(err, ""); return JSON.parse(line.slice(3));
   };
