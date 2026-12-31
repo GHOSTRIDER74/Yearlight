@@ -104,7 +104,9 @@ if (process.argv[2] === "run") {
     /* the first text is being written while the second comes and the window closes, and the page hands over a third as it goes */
     fs.mkdirSync(path.join(dir, "yearlight"), { recursive: true });
     const a = await run(dir, [["save", big(1)]], { LAST: planner(2, "Asha"), LATE: planner(3, "Asha B") });
-    assert.deepEqual(a.disk.map(([n, x]) => [n, JSON.parse(x).rev, JSON.parse(x).profile.name]), [["planner.json", 3, "Asha B"]]);
+    const x = JSON.parse(a.disk.find(([n]) => n === "planner.json")[1]); assert.deepEqual([x.rev, x.profile.name], [3, "Asha B"]);
+    /* half a file beside it may be left when the app goes that fast: the next start clears it away and never reads it */
+    assert.equal(JSON.parse((await run(dir)).start.text).rev, 3); assert.deepEqual(fs.readdirSync(path.join(dir, "yearlight")).filter(n => /^planner\.json/.test(n)), ["planner.json"]);
   });
 
   test("the bridge lets only the known words through", () => {

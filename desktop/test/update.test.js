@@ -6,7 +6,9 @@ const { fake, BASE } = require("./fake-releases.js");
 
 const NAME = setupName("2.1.0"), BODY = crypto.randomBytes(300000), DAY = 864e5, WINDOWS = process.platform === "win32", only = { skip: !WINDOWS && "only Windows can refuse to share a file" };
 const wait = ms => new Promise(done => setTimeout(done, ms));
-const room = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-update-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 })); return dir; };
+/* Windows keeps a program that has just run for a moment longer */
+const clear = async dir => { for (let i = 0; ; i++) try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch (e) { if (i > 50) throw e; await wait(100); } };
+const room = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-update-")); t.after(() => clear(dir)); return dir; };
 const left = dir => fs.existsSync(dir) ? fs.readdirSync(dir) : [];
 /* The installers that lie somewhere below a folder */
 const setups = dir => fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map(String).filter(n => n.endsWith(".exe")) : [];
