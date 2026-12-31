@@ -153,7 +153,7 @@ const withUnit = (n, unit) => {
 function goalFrom(text) {
   let s = text.trim().replace(/\s+/g, " ");
   const out = { name: "", target: null, unit: "", count: "none", month: null, year: null },
-    now = D.parts(D.today())[0],
+    [now, thisMonth] = D.parts(D.today()),
     which = x => (/^next/i.test(x) ? now + 1 : /^this/i.test(x) ? now : +x),
     by = new RegExp(
       ` (?:by|before|in) (?:the )?(?:end of )?(${D.MON.map(m => m.slice(0, 3)).join("|")})(?:${D.MON.map(m =>
@@ -163,20 +163,24 @@ function goalFrom(text) {
         .join("|")}|t)?(?:,? (?:of )?(20\\d\\d|(?:next|this) year))?\\.?$`,
       "i",
     ).exec(s);
-  if (by) {
-    out.month = D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1;
-    if (by[2] && which(by[2]) >= now) out.year = which(by[2]);
+  const month = by ? D.MON.findIndex(m => m.slice(0, 3).toLowerCase() === by[1].toLowerCase()) + 1 : 0,
+    year = by && by[2] ? which(by[2]) : null;
+  /* A month that is over is part of the name, as in "beat the time I ran in april 2025" */
+  if (by && (!year || year > now || (year === now && month >= thisMonth))) {
+    out.month = month;
+    out.year = year;
     s = s.slice(0, by.index);
   } else {
-    /* "in 2028", "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already
-       over is part of the name, as in "file the taxes for 2026". */
+    /* "by the end of next year", "next year". Before 2028 means by the end of 2027. A year already over is part of the
+       name, as in "file the taxes for 2026". "in 2028" counts too, but its words stay: "books published in 2027" reads
+       just like it. */
     const y =
       / (by|before|in|for|during) (?:the )?(?:end of )?(20\d\d|(?:next|this) year)\.?$/i.exec(s) ||
       / ()((?:next|this) year)\.?$/i.exec(s);
     const to = y && which(y[2]) - (/^before$/i.test(y[1]) && !/end of/i.test(y[0]) ? 1 : 0);
     if (y && to >= now) {
       out.year = to;
-      s = s.slice(0, y.index);
+      s = /^(in|for|during)$/i.test(y[1]) && /^2/.test(y[2]) && !/end of/i.test(y[0]) ? s.replace(/\.$/, "") : s.slice(0, y.index);
     }
   }
   const cash = new RegExp(`(?:^| )(${MONEY}) ?(${NUMBER})(k\\b)?(?= |$)`, "i").exec(s),
