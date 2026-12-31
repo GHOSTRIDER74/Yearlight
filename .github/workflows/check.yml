@@ -11,6 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node build.mjs --check
+      - run: node tools/check-offline.mjs
       - run: node tools/check.mjs
       - run: npm ci --ignore-scripts
         working-directory: desktop

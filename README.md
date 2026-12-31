@@ -22,9 +22,11 @@ A personal planner for your day, your training and your whole year, which keeps 
 
 There is no account, no tracking and no server.
 
-- The planner page makes no network requests. In the desktop app it is also blocked from making any.
+- The planner page makes no network requests, and holds a rule that makes the browser refuse any. The desktop app blocks them a second time.
 - The desktop app can look for a new version on this project's GitHub releases. That is off until you turn it on, or press the button yourself. It sends nothing about you or your planner, though GitHub sees your internet address, as with any download.
 - A new version is checked against its published SHA-256 checksum before it is installed, and your data is backed up first.
+
+What is stored, where, how to delete it, and the limits: [PRIVACY.md](PRIVACY.md).
 
 ## Install
 
