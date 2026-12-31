@@ -55,6 +55,37 @@ Tests.add(({ T, group, at, reset }) => {
     Focus.end(false);
     go("today");
   });
+  group("The water comes to rest", () => {
+    /* The lake may ask for new frames only while something moves in it, or an idle planner would keep the computer busy */
+    at("2027-01-05", "10:00");
+    reset();
+    go("today");
+    draw();
+    const c = document.querySelector(".t-water canvas"),
+      asked = [],
+      was = [window.requestAnimationFrame, window.setTimeout, performance.now];
+    let t = 1e6;
+    window.requestAnimationFrame = f => asked.push(f);
+    window.setTimeout = f => (f(), 0);
+    performance.now = () => t;
+    const pump = () => {
+      let n = 0;
+      for (; asked.length && n < 3000; n++) {
+        t += 40;
+        asked.splice(0).forEach(f => f(t));
+      }
+      return n;
+    };
+    Wave.mount(c);
+    Wave.rest(false);
+    pump();
+    pourWater(500);
+    draw();
+    const after = pump(),
+      idle = (draw(), pump());
+    [window.requestAnimationFrame, window.setTimeout, performance.now] = was;
+    T("It moves for some seconds after a drink, then not at all", [after > 100, after < 600, idle], [true, true, 0]);
+  });
   group("Light and dark", () => {
     at("2027-01-05", "10:00");
     reset();

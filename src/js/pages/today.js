@@ -791,6 +791,8 @@ const Wave = (() => {
     vt = 0,
     amp = 0,
     last = 0,
+    flow = 0,
+    calmAt = 0,
     on = false,
     rests = false;
   /* the sun on the water, one row for each ripple: shift, width, strength */
@@ -876,9 +878,13 @@ const Wave = (() => {
       if (still) {
         tilt = vt = amp = 0;
       }
-      /* Nothing left to move: an empty glass, a still sky, or a computer without graphics help, where every frame is hard work */
-      paint(still ? 0 : t);
-      if (Math.abs(want - lvl) < 0.001 && (still || ((rests || lvl < 0.004) && Math.abs(tilt) < 0.2 && amp < 0.05))) {
+      /* The ripples die down some seconds after the last drink. Then nothing is painted any more, and the computer rests too.
+         Without graphics help, where every frame is hard work, they stop at once. */
+      const pace = still || rests ? 0 : clamp((calmAt - t) / 4000, 0, 1);
+      flow += dt * 1000 * pace;
+      paint(flow);
+      if (Math.abs(want - lvl) < 0.001 && !pace && (still || (Math.abs(tilt) < 0.2 && amp < 0.05))) {
+        lvl = want;
         on = false;
         return;
       }
@@ -888,6 +894,7 @@ const Wave = (() => {
     requestAnimationFrame(step);
   }
   const run = () => {
+    calmAt = performance.now() + 9000;
     if (!on && el) {
       on = true;
       requestAnimationFrame(step);
@@ -909,14 +916,17 @@ const Wave = (() => {
         H = c.clientHeight;
         c.width = Math.round(W * r);
         c.height = Math.round(H * r);
-        paint(last);
+        paint(flow);
         run();
       }).observe(c);
     },
     level(x) {
-      want = Math.max(0, x);
+      const to = Math.max(0, x);
+      if (to === want && lvl === want) return;
+      want = to;
       run();
     },
+    retint: run /* the other look has other water */,
     slosh(ml) {
       vt += clamp(ml / 3, -190, 190);
       amp = Math.min(5, amp + 2.6);

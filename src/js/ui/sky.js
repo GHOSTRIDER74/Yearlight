@@ -157,10 +157,15 @@ const Sky = (() => {
       };
     if (baked === key) go();
     else
-      run(Scene.bake(w, h, { quick: rough }), id, () => {
-        baked = key;
-        go();
-      }, slice);
+      run(
+        Scene.bake(w, h, { quick: rough }),
+        id,
+        () => {
+          baked = key;
+          go();
+        },
+        slice,
+      );
   }
   function clean() {
     for (const c of [...host.querySelectorAll("canvas.scene")])
@@ -269,6 +274,7 @@ const Sky = (() => {
     },
     retint() {
       if (lastQ) tint(lastQ);
+      Wave.retint();
     },
     setStill(b) {
       still = !!b;
