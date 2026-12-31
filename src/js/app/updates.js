@@ -159,6 +159,10 @@ const Updates = (() => {
   }
 
   /* ---- settings ---- */
+  const openPage = a =>
+    Promise.resolve(a.ask("page")).then(ok => {
+      if (!ok) toast("Your browser could not be opened");
+    });
   const percent = x => `${Math.round(x * 100)}%`;
   function found(a) {
     const v = a.state,
@@ -198,13 +202,7 @@ const Updates = (() => {
         !works &&
           h(
             "button",
-            {
-              class: v.how === "install" ? "btn" : "btn primary",
-              onclick: () =>
-                Promise.resolve(a.ask("page")).then(ok => {
-                  if (!ok) toast("Your browser could not be opened");
-                }),
-            },
+            { class: v.how === "install" ? "btn" : "btn primary", onclick: () => openPage(a) },
             v.how === "install" ? "See what changes" : "Open the download page",
           ),
       ),
@@ -258,6 +256,11 @@ const Updates = (() => {
               },
               "Check for updates",
             ),
+          /* the words of an error may send people there, so the way is always beside them */
+          v &&
+            v.error &&
+            !v.found &&
+            h("button", { class: "btn sm", key: "page", onclick: () => openPage(a) }, "Open the download page"),
           h("button", { class: "btn sm", onclick: newsSheet }, "What's new"),
         ),
         v &&

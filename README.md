@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/demo.svg" width="100%" alt="The mountains in Yearlight, from sunrise to a green aurora at night"></p>
+<p align="center"><img src="docs/demo.svg" width="100%" alt="One day in Yearlight, from sunrise to a green aurora at night"></p>
 
 # Yearlight
 
@@ -7,6 +7,17 @@ A personal planner for your day, your training and your whole year, which keeps 
 [**Try it in your browser**](https://ghostrider74.github.io/Yearlight/) · [**Windows**](https://github.com/GHOSTRIDER74/Yearlight/releases/latest) · [**Linux**](https://github.com/GHOSTRIDER74/Yearlight/releases/latest)
 
 <!-- screenshots -->
+## Screenshots
+
+These show the sample planner, not a real person's days.
+
+![Today at sunset, with the plan, the workout, water and habits](docs/today.jpg)
+![Workout, with the set you are on and the muscles it works](docs/workout.jpg)
+![Year, one light for each day and last year in the water](docs/year.jpg)
+
+| Light look | On a phone |
+| --- | --- |
+| ![Today in the light look](docs/today-light.jpg) | <img src="docs/today-phone.jpg" width="260" alt="Today on a phone"> |
 <!-- /screenshots -->
 
 ## What makes it different

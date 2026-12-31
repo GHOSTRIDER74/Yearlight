@@ -78,7 +78,10 @@ const numField = (label, value, unit, lo, hi, put) =>
       value,
       onfocus: e => e.currentTarget.select(),
       onkeydown: e => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key !== "Enter") return;
+        const el = e.currentTarget;
+        el.blur();
+        setTimeout(() => el.isConnected && el.focus()); /* what was typed is taken over, and the keyboard stays here */
       },
       onchange: e => {
         const v = readNum(e.currentTarget.value);
@@ -140,6 +143,11 @@ function swapState(next, label, done) {
   });
   return ok;
 }
+const coversText = days => {
+  if (!days.length) return "";
+  const [a, b] = [days[0], days[days.length - 1]].map(k => `${D.short(k)}, ${k.slice(0, 4)}`);
+  return a === b ? `Covers ${a}. ` : `Covers ${a} to ${b}. `;
+};
 /* done: called once it has been brought in */
 function importSheet(got, name, done = () => {}) {
   const fresh = !S().profile.created; /* nothing here yet: only the app offers this, on its first start */
@@ -181,7 +189,7 @@ function importSheet(got, name, done = () => {}) {
       h(
         "p",
         { class: "muted", style: "text-wrap:pretty" },
-        `${name ? name + ". " : ""}${got.state.profile.name ? `Belongs to ${got.state.profile.name}. ` : ""}${got.days.length ? `Covers ${D.short(got.days[0])}, ${got.days[0].slice(0, 4)} to ${D.short(got.days[got.days.length - 1])}, ${got.days[got.days.length - 1].slice(0, 4)}. ` : ""}${fresh ? "The file itself is not changed." : "Importing replaces everything here. A copy of what you have now is kept, so you can go back."}`,
+        `${name ? name + ". " : ""}${got.state.profile.name ? `Belongs to ${got.state.profile.name}. ` : ""}${coversText(got.days)}${fresh ? "The file itself is not changed." : "Importing replaces everything here. A copy of what you have now is kept, so you can go back."}`,
       ),
       h(
         "div",
@@ -342,7 +350,7 @@ const shortcutList = () =>
         { key: k },
         h(
           "dt",
-          k.split(" ").map(x => (x === "–" ? " to " : h("kbd", x))),
+          k.split(" ").map(x => (x === "–" ? h("span", { style: "margin-right:4px" }, "to") : h("kbd", x))),
         ),
         h("dd", t),
       ),
@@ -507,6 +515,7 @@ Pages.settings = {
             ),
             pref("Training week", h("button", { class: "btn sm", onclick: () => planSheet() }, "Change the plan")),
           ),
+          CalendarFiles.card(),
         ),
         h(
           "div",
@@ -553,7 +562,6 @@ Pages.settings = {
             h("div", { style: "margin-top:12px" }, shortcutList()),
           ),
           dataCard(),
-          CalendarFiles.card(),
           h(
             "section",
             { class: "card glass", key: "about", "aria-label": "Try it out" },

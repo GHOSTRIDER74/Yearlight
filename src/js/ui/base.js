@@ -31,6 +31,7 @@ function draw() {
   queued = false;
   VDOM.render($("app"), S().profile.created ? shell() : firstRun());
   for (const x of Sheets.slice()) x.draw();
+  placeToasts();
 }
 /* Redraws right after the current event, so the next key or tap always acts on what is really there */
 const render = () => {
@@ -69,12 +70,34 @@ const say = text => {
 };
 /* Toasts and menus live inside the top dialog while one is open, or they could not be reached */
 const layer = () => (Sheets.length ? Sheets[Sheets.length - 1].el : document.body);
+/* Where they stand: on Today in the open sky, or beside the plan. In a dialog on a phone above it, if there is room.
+   Asked again at every drawing, because the page or the dialog may have changed under a message. */
+const placeToasts = () => {
+  const host = $("toasts"),
+    box = host.closest("dialog"),
+    put = cls => host.className !== cls && (host.className = cls);
+  if (!box) return put(ui.page !== "today" ? "" : ui.plan ? "plan" : "sky");
+  if (!phone() || !host.childElementCount) return put("");
+  put("top"); /* measured like this, because at its end the dialog grows by the room for the message */
+  if (box.getBoundingClientRect().top < host.offsetHeight + 20) put("");
+};
 let said = ""; /* the last thing a toast said, for the quick-add box */
+let newest = null; /* the last message without a button: { text, el, arm, close } */
 function toast(text, o = {}) {
   said = text;
   const host = $("toasts");
-  host.className = Sheets.length || ui.page !== "today" ? "" : ui.plan ? "plan" : "sky";
-  if (host.parentNode !== layer()) layer().appendChild(host);
+  if (host.parentNode !== layer()) {
+    host.textContent = ""; /* those from before the dialog have been left behind it, see sheet() */
+    layer().appendChild(host);
+  }
+  /* The same words again: the message that is there stays longer, and is read out once more */
+  if (newest && newest.text === text && newest.el === host.lastElementChild && !newest.el.matches(".out")) {
+    if (!o.undo && !o.action) {
+      newest.arm();
+      say(text);
+      return { close: newest.close };
+    }
+  }
   while (host.childElementCount > 2) host.firstElementChild.remove();
   let t = 0,
     el;
@@ -126,6 +149,8 @@ function toast(text, o = {}) {
     ),
   );
   host.appendChild(el);
+  placeToasts();
+  newest = btn ? null : { text, el, arm, close };
   arm();
   return { close };
 }

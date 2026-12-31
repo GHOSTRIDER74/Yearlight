@@ -10,12 +10,14 @@ const DAY = "2027-06-16", W = 1440, H = 900;
 mkdirSync("docs", { recursive: true });
 const browser = await openBrowser();
 let bad = 0;
-const jpeg = async (page, quality = 82) => (await page.call("Page.captureScreenshot", { format: "jpeg", quality })).data;
+const jpeg = async (page, quality, scale = 1) =>
+  (await page.call("Page.captureScreenshot", { format: "jpeg", quality, ...(scale === 1 ? {} : { clip: { x: 0, y: 0, width: W, height: H, scale } }) })).data;
 async function open(time, o = {}) {
   const page = await browser.newPage({ width: W, height: H, ...o.size });
   await page.open(pageUrl("planner.html", `demo&now=${DAY}T${time}`));
   await page.until("typeof go === 'function' && !!document.querySelector('#main h1')", 30000, "the first page");
   await page.run(`document.head.append(Object.assign(document.createElement("style"), { textContent: ".ribbon{display:none!important}" }));
+    loadDemo(); /* made for this hour: the one from the picture before still thinks it is earlier */
     act("Look", t => t.set("settings", "theme", ${JSON.stringify(o.look || "dark")}), { undo: false }); go(${JSON.stringify(o.page || "today")}); 0`);
   await page.until("!Sky.state.busy && !!Sky.canvas", 60000, "the sky");
   await wait(2600); /* the fade */
@@ -25,8 +27,8 @@ const done = async page => { for (const p of page.problems) { bad++; console.log
 try {
   const frames = [];
   for (const time of ["06:20", "07:30", "10:00", "13:30", "17:10", "18:20", "19:10", "22:00"]) {
-    const page = await open(time, { size: { width: 1200, height: 750 } });
-    frames.push(await jpeg(page, 74));
+    const page = await open(time);
+    frames.push(await jpeg(page, 74, 1200 / W));
     await done(page);
     console.log("frame " + time);
   }

@@ -140,4 +140,105 @@ Tests.add(({ T, group, at, reset, mem }) => {
     );
     if (s) s.close();
   });
+  group("Dialogs, lists and fields", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    const wait = ms => new Promise(done => setTimeout(done, ms)),
+      press = el => {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      };
+    toast("Added Gym");
+    toast("Brought in 1 block");
+    let picked = 0;
+    const s = sheet("Try", () =>
+      choice(
+        "Day",
+        1,
+        [
+          { v: 1, label: "One" },
+          { v: 2, label: "Two" },
+        ],
+        v => (picked = v),
+      ),
+    );
+    T(
+      "Of the messages from before only the newest comes along, and it does not lie over the words of the dialog",
+      [$("toasts").className, [...$("toasts").children].map(x => x.textContent)],
+      ["", ["Brought in 1 block"]],
+    );
+    await wait(450); /* a dialog ignores presses in its first moment */
+    const open = () => !!s.el.querySelector(".pop");
+    s.el.querySelector(".choice").click();
+    const was = open();
+    press(s.el);
+    T(
+      "A press beside an open list closes the list, not the dialog below it",
+      [was, open(), Sheets.includes(s), picked],
+      [true, false, true, 0],
+    );
+    press(s.el);
+    T("The next one closes the dialog", Sheets.includes(s), false);
+    if (Sheets.includes(s)) s.close();
+    T(
+      "An import says one day as one day",
+      [coversText([]), coversText(["2026-12-31"]), coversText(["2026-12-30", "2026-12-31", "2027-01-02"])],
+      ["", "Covers Dec 31, 2026. ", "Covers Dec 30, 2026 to Jan 2, 2027. "],
+    );
+    let got = 0;
+    const box = document.createElement("div");
+    document.body.appendChild(box);
+    VDOM.render(box, numField("Water goal", "2500", "ml", 100, 20000, v => (got = v)));
+    const el = box.querySelector("input");
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(30);
+    T("Enter in a number field keeps the keyboard there", [document.activeElement === el, got], [true, 0]);
+    box.remove();
+  });
+  group("Where messages stand", async () => {
+    at("2027-01-05", "10:00");
+    reset();
+    const host = $("toasts"),
+      wait = ms => new Promise(done => setTimeout(done, ms)),
+      hash = location.hash;
+    host.textContent = "";
+    go("today");
+    toast("Added Dentist", { undo: 1 });
+    const seen = [host.className];
+    const s = sheet("Try", () => h("p", "Words"));
+    seen.push(host.className);
+    s.close();
+    await wait(0);
+    seen.push(host.className);
+    go("settings");
+    seen.push(host.className);
+    T(
+      "In the sky on Today, at the bottom in a dialog, in the sky again after it, at the bottom of the next page",
+      [seen, host.childElementCount],
+      [["sky", "", "sky", ""], 1],
+    );
+    host.textContent = "";
+    for (let i = 0; i < 3; i++) toast("Water goal: type a number");
+    toast("Another");
+    toast("Water goal: type a number");
+    T(
+      "The same words said again and again are one message",
+      [...host.children].map(x => x.textContent),
+      ["Water goal: type a number", "Another", "Water goal: type a number"],
+    );
+    host.textContent = "";
+    toast("Removed Gym", { undo: 1 });
+    toast("Removed Gym", { undo: 2 });
+    T("But each message with an Undo stays, because each undoes something else", host.childElementCount, 2);
+    host.textContent = "";
+    toast("Too low", { ms: 200 });
+    await wait(120);
+    toast("Too low");
+    await wait(130);
+    T("Said again, a message starts its time anew", !!host.querySelector(".toast:not(.out)"), true);
+    host.textContent = "";
+    history.replaceState(null, "", location.pathname + location.search + hash);
+    route();
+  });
 });

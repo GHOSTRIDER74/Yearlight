@@ -1,9 +1,14 @@
-# The live demo. Runs only when you press "Run workflow". First choose Settings > Pages > Source: GitHub Actions.
+# The live demo. First choose Settings > Pages > Source: GitHub Actions. From then on it follows every push to main.
+# Until then a push skips it, so nothing goes public by itself. "Run workflow" starts it by hand.
 name: Live demo
-on: workflow_dispatch
+on:
+  push: { branches: [main], paths: [planner.html, docs/index.html, docs/social.jpg, .github/workflows/pages.yml] }
+  workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
 jobs:
   demo:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:

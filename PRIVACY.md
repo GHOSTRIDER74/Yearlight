@@ -24,6 +24,7 @@ You can check this yourself: `node tools/check-offline.mjs` fails if network cod
 
 - Your planner is **not encrypted**. Anyone who can use your computer account can read it, and so can other programs you run.
 - An exported file or a shared picture leaves Yearlight's hands. Look at what is on it before you send it.
+- A planner you start on the live demo's address is kept in your browser for that address, `ghostrider74.github.io`. Other pages there could read it. To keep a planner, use the app or your own copy of `planner.html`.
 - Clearing a browser's site data deletes the planner kept in that browser. Export a copy first.
 
 ## How to delete everything

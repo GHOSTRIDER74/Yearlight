@@ -20,12 +20,13 @@ jobs:
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./desktop/package.json').version")"
       - run: node build.mjs --check
+      - run: node tools/check-offline.mjs
       - run: node tools/check.mjs
       - run: npm ci
         working-directory: desktop
       - run: npm test
         working-directory: desktop
-      - run: npm run ${{ matrix.script }}
+      - run: npm run ${{ matrix.script }} -- --publish never
         working-directory: desktop
       - uses: actions/upload-artifact@v4
         with:
