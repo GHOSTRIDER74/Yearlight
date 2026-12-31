@@ -597,7 +597,8 @@ function makeStore(key, ls, vault = null) {
     }
     if (frozen || checked) return;
     checked = true;
-    const good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || (Array.isArray(e.steps) && e.steps.every(x => Array.isArray(x) && Array.isArray(x[0]))));
+    const steps1 = l => Array.isArray(l) && l.every(x => Array.isArray(x) && Array.isArray(x[0])),
+      good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || steps1(e.steps));
     const found = rows.filter(r => good(r) && !inside(r[1].by, r[1].rev)),
       again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
       lost = found
