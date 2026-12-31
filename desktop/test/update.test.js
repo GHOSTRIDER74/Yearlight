@@ -1,21 +1,24 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), os = require("node:os"), path = require("node:path");
-const { Releases, Updater, compare, isNewer, sumFor, wayFor, setupName, HOME, TEXT } = require("../lib/update.js");
-const { Backups } = require("../lib/files.js");
+const { Releases, Updater, compare, isNewer, sumFor, wayFor, setupName, hold, launch, HOME, TEXT } = require("../lib/update.js");
+const { Backups, PlannerFile } = require("../lib/files.js");
 const { fake, BASE } = require("./fake-releases.js");
 
-const NAME = setupName("2.1.0"), BODY = crypto.randomBytes(300000), DAY = 864e5;
-const room = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-update-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
+const NAME = setupName("2.1.0"), BODY = crypto.randomBytes(300000), DAY = 864e5, WINDOWS = process.platform === "win32", only = { skip: !WINDOWS && "only Windows can refuse to share a file" };
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const room = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-update-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 })); return dir; };
 const left = dir => fs.existsSync(dir) ? fs.readdirSync(dir) : [];
-/* An updater against a fake GitHub. s.ran holds what would have been started. */
+/* The installers that lie somewhere below a folder */
+const setups = dir => fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map(String).filter(n => n.endsWith(".exe")) : [];
+/* An updater against a fake GitHub. s.ran holds what would have been started. Holding the file is a stand-in too: held counts it. */
 async function setup(t, server = {}, more = {}) {
   const s = await fake({ files: { [NAME]: BODY }, ...server }); t.after(s.close);
-  const kept = { updateAuto: null, updateLast: 0, updateFound: "", ...more.kept }, dir = path.join(room(t), "Updates"), ran = [], seen = [], steps = []; let now = 1e12;
+  const kept = { updateAuto: null, updateLast: 0, updateFound: "", ...more.kept }, dir = path.join(room(t), "Updates"), ran = [], seen = [], steps = [], held = []; let now = 1e12;
   const u = new Updater({
     current: "2.0.0", how: "install", dir, keep: { get: k => kept[k], set: (k, v) => { kept[k] = v; } }, releases: new Releases({ home: s.home, patience: 2000, quiet: 2000, ...more.releases }), now: () => now,
-    before: async v => { steps.push(`backup ${v}`); }, run: async file => { steps.push("run"); ran.push(fs.readFileSync(file)); }, changed: v => seen.push(v), ...more.updater,
+    before: async v => { steps.push(`backup ${v}`); }, run: async file => { steps.push("run"); ran.push(fs.readFileSync(file)); }, changed: v => seen.push(v), hold: async f => { held.push(f); return async () => { held.pop(); }; }, ...more.updater,
   });
-  return { u, s, kept, dir, ran, seen, steps, pass: ms => { now += ms; } };
+  return { u, s, kept, dir, ran, seen, steps, held, pass: ms => { now += ms; } };
 }
 
 test("versions are compared as numbers, not as text", () => {
@@ -60,7 +63,7 @@ test("the same or an older version is no news, and an old find is forgotten", as
 
 test("one click: download, checksum, backup, then the installer, in that order", async t => {
   const { u, s, dir, ran, steps, seen } = await setup(t); await u.check(); await u.install();
-  assert.deepEqual(steps, ["backup 2.1.0", "run"]); assert.ok(ran[0].equals(BODY)); assert.deepEqual(left(dir), [NAME]);
+  assert.deepEqual(steps, ["backup 2.1.0", "run"]); assert.ok(ran[0].equals(BODY)); assert.equal(setups(dir).length, 1);
   assert.deepEqual([...new Set(seen.map(v => v.state))], ["checking", "idle", "downloading", "installing"]);
   assert.deepEqual(s.asked.slice(1).map(x => x.url.replace(BASE, "")), ["/releases/download/v2.1.0/SHA256SUMS.txt", "/releases/store/v2.1.0/SHA256SUMS.txt", `/releases/download/v2.1.0/${NAME}`, `/releases/store/v2.1.0/${NAME}`]);
   u.tidy(); assert.equal(fs.existsSync(dir), false);
@@ -76,13 +79,17 @@ test("offline: a check that was asked for says so, an automatic one stays quiet,
 const FAILS = {
   "a damaged download": [{ answer: (q, r) => q.url.includes("/store/") && q.url.endsWith(".exe") && r.writeHead(200, { "content-length": BODY.length }).end(Buffer.concat([BODY.subarray(1), Buffer.from("x")])) && true }, TEXT.wrong],
   "a wrong checksum": [{ sums: `${"0".repeat(64)} *${NAME}\n` }, TEXT.wrong],
-  "a missing list of checksums": [{ sums: null }, TEXT.sums],
+  "a list of checksums that is not there yet": [{ sums: null }, TEXT.files],
   "a list without this file": [{ sums: `${"0".repeat(64)} *something else.exe\n` }, TEXT.sums],
   "a list that is far too long": [{ sums: "x".repeat(70000) }, TEXT.sums],
-  "a missing installer": [{ files: {}, sums: `${"0".repeat(64)} *${NAME}\n` }, TEXT.answer],
+  "an installer that is not there yet": [{ files: {}, sums: `${"0".repeat(64)} *${NAME}\n` }, TEXT.files],
   "a download that breaks off": [{ answer: (q, r) => { if (!q.url.includes("/store/") || !q.url.endsWith(".exe")) return false; r.writeHead(200, { "content-length": BODY.length }); r.write(BODY.subarray(0, 1000)); setTimeout(() => r.destroy(), 50); return true; } }, TEXT.cut],
   "a file that says it is too large": [{}, TEXT.large, { limit: 1000 }],
   "a file that turns out too large": [{ answer: (q, r) => { if (!q.url.includes("/store/") || !q.url.endsWith(".exe")) return false; r.writeHead(200); r.end(BODY); return true; } }, TEXT.large, { limit: 100000 }],
+  "a file that never ends": [{ answer: (q, r) => {
+    if (!q.url.includes("/store/") || !q.url.endsWith(".exe")) return false;
+    r.writeHead(200); const more = () => { while (!r.destroyed && r.write(BODY)); }; r.on("drain", more); more(); return true;
+  } }, TEXT.large, { limit: 5e6 }],
   "a server that stops talking": [{ answer: (q, r) => { if (!q.url.includes("/store/") || !q.url.endsWith(".exe")) return false; r.writeHead(200, { "content-length": BODY.length }); r.write("x"); return true; } }, TEXT.slow, { quiet: 150 }],
   "an endless circle of redirects": [{ answer: (q, r) => { if (!q.url.endsWith(".exe")) return false; r.writeHead(302, { location: q.url }).end(); return true; } }, TEXT.where],
 };
@@ -114,7 +121,7 @@ test("without a backup nothing is installed", async t => {
   await u.check(); await u.install(); assert.equal(u.view().error, TEXT.backup); assert.deepEqual([ran, left(dir)], [[], []]);
 });
 test("a file that is changed after the check does not run", async t => {
-  const ran = [], box = {}; Object.assign(box, await setup(t, {}, { updater: { before: async () => fs.appendFileSync(path.join(box.dir, NAME), "x"), run: async f => ran.push(f) } }));
+  const ran = [], box = {}; Object.assign(box, await setup(t, {}, { updater: { before: async () => fs.appendFileSync(path.join(box.dir, setups(box.dir)[0]), "x"), run: async f => ran.push(f) } }));
   await box.u.check(); await box.u.install(); assert.equal(box.u.view().error, TEXT.wrong); assert.deepEqual([ran, left(box.dir)], [[], []]);
 });
 test("an installer that does not start leaves the app running", async t => { const { u } = await setup(t, {}, { updater: { run: async () => { throw new Error("blocked"); } } }); await u.check(); await u.install(); assert.equal(u.view().error, TEXT.run); assert.equal(u.view().state, "idle"); });
@@ -133,6 +140,103 @@ test("automatic checks: never before they are turned on, then at most once a day
   await s.close(); pass(DAY); await u.auto(); assert.equal(u.due(), false); assert.equal(u.view().error, "");
 });
 test("two clicks at once are one check", async t => { const { u, s } = await setup(t); await Promise.all([u.check(), u.check()]); assert.equal(s.asked.length, 1); });
+
+/* ---- a press while the app is looking by itself ---- */
+/* The check by itself is held up until let() is called */
+async function busy(t, more) {
+  let let1; const gate = new Promise(done => { let1 = done; }); let first = true;
+  const box = await setup(t, { answer: (q, r) => {
+    if (!q.url.endsWith("/latest") || !first) return false;
+    first = false; gate.then(() => { if (!r.destroyed) r.writeHead(302, { location: `${BASE}/releases/tag/v2.1.0` }).end(); }); return true;
+  } }, { kept: { updateAuto: true, updateFound: "2.1.0" }, ...more });
+  const quiet = box.u.auto(); while (!box.s.asked.length) await wait(5);
+  return { ...box, quiet, open: let1 };
+}
+test("Update now works while the app is looking by itself, and one press is enough", async t => {
+  const { u, steps, seen, quiet, open } = await busy(t), a = u.install(), b = u.install(); setTimeout(open, 100); await Promise.all([a, b, quiet]);
+  assert.deepEqual(steps, ["backup 2.1.0", "run"]); assert.equal(u.view().state, "installing"); assert.ok(seen.every(v => v.error === ""));
+});
+test("Check for updates answers while the app is looking by itself, without asking twice", async t => {
+  const { u, s, seen, open } = await busy(t), p = u.check(); assert.equal(u.view().state, "checking"); open(); await p;
+  assert.deepEqual([u.view().state, u.view().found, s.asked.length], ["idle", "2.1.0", 1]); assert.equal(seen[0].state, "checking");
+  const off = await busy(t), q = off.u.check(); await off.s.close(); await q; assert.equal(off.u.view().error, TEXT.offline);
+});
+test("quitting right after the press starts no download", async t => {
+  const { u, s, steps, open } = await busy(t), p = u.install(); u.end(); open(); await p; assert.deepEqual([steps, s.asked.length], [[], 1]);
+});
+
+/* ---- what starts is what was checked ---- */
+test("the installer has a new folder of its own, and is held while it is read and started", async t => {
+  const during = [], box = {}; Object.assign(box, await setup(t, {}, { updater: { run: async f => { during.push(box.held.length, left(path.dirname(f)), path.dirname(f) !== box.dir); } } }));
+  await box.u.check(); await box.u.install(); assert.deepEqual(during, [1, [NAME], true]); assert.equal(box.held.length, 1);
+});
+test("a file that is swapped before it is held does not run, and is let go again", async t => {
+  const box = await setup(t, {}, { updater: { hold: async f => { fs.writeFileSync(f, "MZ something else"); box.held.push(f); return async () => { box.held.pop(); }; } } });
+  await box.u.check(); await box.u.install(); assert.deepEqual([box.u.view().error, box.steps, box.held, setups(box.dir)], [TEXT.wrong, ["backup 2.1.0"], [], []]);
+});
+test("a computer that does not let the file be held gets the download page, and may try again after a new check", async t => {
+  const box = await setup(t, {}, { updater: { hold: async () => null } }); await box.u.check(); await box.u.install();
+  assert.deepEqual([box.u.view().error, box.u.view().how, box.steps, left(box.dir)], [TEXT.blocked, "blocked", ["backup 2.1.0"], []]);
+  await box.u.check(); assert.equal(box.u.view().how, "install");
+});
+test("held for real: nobody can change, move or remove the installer, and it still starts", only, async t => {
+  const program = fs.readFileSync(path.join(process.env.SystemRoot, "System32", "hostname.exe")), said = {}, box = {};
+  const attempt = f => { try { f(); return "done"; } catch (e) { return ["EBUSY", "EPERM", "EACCES"].includes(e.code) ? "refused" : e.code; } };
+  Object.assign(box, await setup(t, { files: { [NAME]: program } }, { updater: { hold, run: async f => {
+    const at = path.dirname(f), other = path.join(box.dir, "other.exe"); fs.writeFileSync(other, "MZ something else");
+    Object.assign(said, { write: attempt(() => fs.writeFileSync(f, "MZ")), change: attempt(() => fs.closeSync(fs.openSync(f, "r+"))), move: attempt(() => fs.renameSync(f, `${f}.old`)),
+      replace: attempt(() => fs.renameSync(other, f)), remove: attempt(() => fs.unlinkSync(f)), folder: attempt(() => fs.renameSync(at, `${at}x`)) });
+    await launch(f); box.steps.push("started");
+  } } }));
+  await box.u.check(); await box.u.install(); await box.u.free();
+  assert.deepEqual(said, { write: "refused", change: "refused", move: "refused", replace: "refused", remove: "refused", folder: "refused" });
+  assert.deepEqual([box.u.view().error, box.u.view().state, box.steps], ["", "installing", ["backup 2.1.0", "started"]]);
+});
+test("a file that somebody still writes to is not held, and one that is held is let go", only, async t => {
+  const f = path.join(room(t), "a file & 100%.exe"); fs.writeFileSync(f, "x"); const fd = fs.openSync(f, "r+");
+  await assert.rejects(hold(f, 2), e => e.code === "busy"); fs.closeSync(fd);
+  const free = await hold(f); assert.throws(() => fs.openSync(f, "r+")); await free(); fs.closeSync(fs.openSync(f, "r+"));
+});
+test("without PowerShell a file cannot be held, and that is said instead of waiting", async t => {
+  const f = path.join(room(t), "x.exe"), root = process.env.SystemRoot; fs.writeFileSync(f, "x"); process.env.SystemRoot = path.dirname(f);
+  try { assert.equal(await hold(f), null); } finally { if (root === undefined) delete process.env.SystemRoot; else process.env.SystemRoot = root; }
+});
+test("a program that Windows cannot start is reported", only, async t => { const f = path.join(room(t), "x.exe"); fs.writeFileSync(f, "MZ nothing"); await assert.rejects(launch(f)); });
+
+test("a download can be stopped in its very last moment", async t => {
+  const box = await setup(t); await box.u.check(); const real = fs.promises.open;
+  t.mock.method(fs.promises, "open", async (...a) => { const f = await real(...a), sync = f.sync.bind(f); f.sync = async () => { await sync(); setImmediate(() => box.u.stop()); await wait(20); }; return f; });
+  await box.u.install(); assert.deepEqual([box.u.view().state, box.u.view().error, box.steps, left(box.dir)], ["idle", "", [], []]);
+});
+test("a disk without room for the new version is not filled up", async t => {
+  const box = await setup(t); await box.u.check(); t.mock.method(fs.promises, "statfs", async () => ({ bavail: 100, bsize: 4096 }));
+  await box.u.install(); assert.deepEqual([box.u.view().error, box.steps, left(box.dir)], [TEXT.full, [], []]);
+});
+test("a setting of the computer that turns certificates off does not count here", async () => {
+  const was = process.env.NODE_TLS_REJECT_UNAUTHORIZED; let then = "not asked"; process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  try { await new Releases({ fetch: async () => { then = process.env.NODE_TLS_REJECT_UNAUTHORIZED; throw new Error("offline"); } }).latest().catch(() => {}); assert.equal(then, undefined); }
+  finally { if (was === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED; else process.env.NODE_TLS_REJECT_UNAUTHORIZED = was; }
+});
+test("the time of a check is on the disk before the question is sent", async t => {
+  let sent = -1, wrote = 0; const { u } = await setup(t, { answer: () => { sent = wrote; return false; } }, { updater: { keep: { get: k => k === "updateFound" ? "" : 0, set() {}, flush() { wrote++; } } } });
+  await u.check(); assert.equal(sent, 1);
+});
+
+/* ---- the copy before an update ---- */
+test("an unchanged planner is copied before an update too: after midnight, and when today's backup was removed", t => {
+  const dir = room(t), f = new PlannerFile(path.join(dir, "data")), b = new Backups(path.join(dir, "docs"), path.join(dir, "spare"));
+  f.save(JSON.stringify({ v: 3, rev: 4, savedAt: 1, profile: { name: "Asha" }, settings: {}, days: {}, blocks: {} })); f.flush();
+  assert.equal(b.write(f.text, "2027-01-02"), true); assert.ok(fs.existsSync(b.before("2.1.0", f.text)));
+  fs.rmSync(b.main, { recursive: true }); const got = b.before("2.1.0", f.text); assert.equal(JSON.parse(fs.readFileSync(got, "utf8")).state.rev, 4);
+});
+test("a planner without a name that only holds a training plan is copied before an update", t => {
+  const dir = room(t), b = new Backups(path.join(dir, "docs"), path.join(dir, "spare"));
+  const bare = { v: 3, rev: 2, savedAt: 1, profile: { name: "", created: "2027-01-01" }, settings: {}, days: {}, blocks: {} };
+  assert.ok(fs.existsSync(b.before("2.1.0", JSON.stringify({ ...bare, weekPlans: [{ from: "2027-01-04", map: {} }] }))));
+  assert.ok(fs.existsSync(b.before("2.2.0", JSON.stringify({ ...bare, settings: { water: 3000 } }))), "one with nothing but its settings too");
+  assert.equal(b.write(JSON.stringify({ ...bare, weekPlans: [{ from: "2027-01-04", map: {} }] }), "2027-01-05"), true);
+  assert.equal(b.write(JSON.stringify({ ...bare, rev: 3, customDays: { a: {} } }), "2027-01-06"), true);
+});
 
 test("the copy made before an update can be imported, and three are kept", t => {
   const dir = room(t), b = new Backups(path.join(dir, "docs"), path.join(dir, "spare")), text = JSON.stringify({ v: 3, rev: 4, savedAt: 1, profile: { name: "Asha" }, settings: {}, days: {}, blocks: {} });
