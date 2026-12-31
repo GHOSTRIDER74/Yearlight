@@ -4,7 +4,9 @@
      node tools/upgrade-windows.mjs <work folder> --old <2027-Planner-Setup-1.0.0.exe> [--new <setup>] [--portable <exe>] [--only a,b]
 
    --new and --portable are by default the ones in release/, made with "npm run build:windows" in desktop/.
-   Parts for --only: upgrade, running, open, stopped, blocked, fresh, portable. Without it, all of them run.
+   Parts for --only: upgrade, running, open, stopped, blocked, fresh, portable, update. Without it, all of them run.
+   "update" lets the installed app replace itself, with a stand-in for GitHub on this computer. It needs --next <setup of a newer version>;
+   TEST-ON-WINDOWS.md, part C, says how to build one.
 
    - Every planner it opens lives in a folder of its own inside the work folder (PLANNER_DATA_DIR). A real planner is never opened.
    - The page is used through its debugging port, with real clicks and keys. The screen is never photographed.
@@ -12,6 +14,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,9 +38,10 @@ const SETUPS = {
   old: option("old", ""),
   new: option("new", release("Yearlight-Setup-2.0.0.exe")),
   portable: option("portable", release("Yearlight-Portable-2.0.0.exe")),
+  ...(option("next") ? { next: option("next") } : {}),
 };
 for (const [k, f] of Object.entries(SETUPS)) if (!f || !existsSync(f)) stop(`There is no file for --${k}: ${f || "nothing given"}`);
-const PARTS = ["upgrade", "running", "open", "stopped", "blocked", "fresh", "portable"],
+const PARTS = ["upgrade", "running", "open", "stopped", "blocked", "fresh", "portable", ...(SETUPS.next ? ["update"] : [])],
   only = option("only", PARTS.join(",")).split(",");
 for (const p of only) if (!PARTS.includes(p)) stop(`There is no part "${p}". The parts are ${PARTS.join(", ")}.`);
 
@@ -162,17 +166,17 @@ const running = pid => {
 const started = new Set();
 let latest = null; /* the app that was opened last, for a look at it when something goes wrong */
 /* Always with a data folder of its own */
-function launch(exe, room, more = []) {
+function launch(exe, room, more = [], env = {}) {
   if (!room.startsWith(WORK)) throw new Error("No planner is opened outside the work folder");
   mkdirSync(room, { recursive: true });
   mkdirSync(TEMP, { recursive: true });
-  const child = spawn(exe, more, { env: { ...process.env, PLANNER_DATA_DIR: room, TEMP, TMP: TEMP }, stdio: "ignore" });
+  const child = spawn(exe, more, { env: { ...process.env, PLANNER_DATA_DIR: room, TEMP, TMP: TEMP, ...env }, stdio: "ignore" });
   started.add(child.pid);
   return child;
 }
-async function openApp(exe, room, { hidden = true, waitFor = 60000 } = {}) {
+async function openApp(exe, room, { hidden = true, waitFor = 60000, env = {} } = {}) {
   const port = await freePort(),
-    child = launch(exe, room, [`--remote-debugging-port=${port}`, ...(hidden ? ["--hidden"] : [])]);
+    child = launch(exe, room, [`--remote-debugging-port=${port}`, ...(hidden ? ["--hidden"] : [])], env);
   return attach(child, port, { exe, room, hidden, waitFor });
 }
 async function attach(child, port, { exe, room, hidden = true, waitFor = 60000 }) {
@@ -791,6 +795,109 @@ const TODO = {
     check("nor what opens old notifications", !toastProgram().includes(NEW), toastProgram());
     dropAutostart(`${NEW} test`);
   },
+
+  /* The installed app looks for a new version, and replaces itself. GitHub is played by desktop/test/fake-releases.js. */
+  async update() {
+    /* An installer does not pass the test's settings on, so the new version opens with the real folders of whoever is signed in */
+    const real = [join(ROAMING, NEW), join(ROAMING, OLD), join(DOCUMENTS, NEW), join(DOCUMENTS, OLD)].filter(existsSync);
+    if (real.length) throw new Error(`This part would open a real planner: ${real.join(", ")}`);
+    const { fake } = createRequire(import.meta.url)("../desktop/test/fake-releases.js"),
+      name = basename(FILES.next),
+      version = /(\d+\.\d+\.\d+)\.exe$/.exec(name)[1],
+      bytes = readFileSync(FILES.next),
+      port = await freePort(),
+      good = { latest: version, files: { [name]: bytes }, port };
+    let github = await fake(good);
+    const between = async options => {
+      await github.close();
+      github = options && (await fake({ ...good, ...options }));
+    };
+    const room = await oldRoom("update"),
+      p = place(room);
+    setup(FILES.new);
+    const exe = program(`${NEW}.exe`),
+      app = await openApp(exe, room, { env: { PLANNER_UPDATE_HOME: github.home } });
+    await allThere(app, room);
+    await app.click("Settings");
+    const card = `(document.querySelector('[aria-label="Version and updates"]') || document.createElement("i")).innerText`,
+      says = (what, words) =>
+        app
+          .see(words, `${card}.includes(${JSON.stringify(words)})`, 90000)
+          .then(() => check(what, true))
+          .catch(async () => check(what, false, await app.run(card))),
+      untouched = () => {
+        const dir = join(p.new, "Updates");
+        same("nothing is left of the download, and nothing was installed", [list(dir), installed()[0].DisplayVersion, running(app.pid)], [[], "2.0.0", true]);
+      };
+    same("nothing goes out before somebody asks for it", github.asked, []);
+    await app.click("Check for updates");
+    await says("a new version is found", `Version ${version} is out.`);
+    same("one small request was enough", github.asked.length, 1);
+    await between(null);
+    await app.click("Check for updates");
+    await says("offline", "GitHub could not be reached");
+    await app.click("Today");
+    await app.click("+250 ml");
+    await wait(700);
+    same("the planner goes on", entered(state(join(p.new, "planner.json"))).water[0].slice(11), "250,250");
+    await app.click("Settings");
+    github = await fake({ ...good, latest: "1.0.0" });
+    await app.click("Check for updates");
+    await says("an older version is no news", "You have the newest version.");
+    await between({ sums: `${"0".repeat(64)} *${name}\n` });
+    await app.click("Check for updates");
+    await says("found again", `Version ${version} is out.`);
+    await app.click("Update now");
+    await says("a damaged download is refused", "does not match its published checksum");
+    untouched();
+    await between({
+      answer: (req, res) => {
+        if (!req.url.includes("/store/") || !req.url.endsWith(".exe")) return false;
+        res.writeHead(200, { "content-length": bytes.length });
+        res.write(bytes.subarray(0, bytes.length >> 1), () => setTimeout(() => res.destroy(), 300));
+        return true;
+      },
+    });
+    await app.click("Update now");
+    await says("a download that breaks off is refused", "The download stopped before it was finished");
+    untouched();
+
+    /* noted, so that they go away even when this program is stopped here */
+    const made = [join(ROAMING, NEW), join(DOCUMENTS, NEW)];
+    writeFileSync(NOTE, JSON.stringify({ ...state(NOTE), made }));
+    await between({});
+    const want = entered(state(join(p.new, "planner.json")));
+    await app.click("Update now");
+    await until("the app to close", () => !running(app.pid), 180000);
+    started.delete(app.pid);
+    await until("the new version to be installed", () => installed()[0]?.DisplayVersion === version, 180000);
+    const now = program(`${NEW}.exe`),
+      opened = () =>
+        Number(
+          powershell(
+            `(Get-CimInstance Win32_Process -Filter "Name='${NEW}.exe'" | ? { $_.ExecutablePath -eq '${now.replace(/'/g, "''")}' -and $_.CommandLine -notmatch '--type=' } | select -First 1).ProcessId`,
+          ),
+        );
+    const pid = await until("the new version to open by itself", opened, 120000);
+    check("the new version opens by itself", true);
+    await until("its window", () => hasWindow(pid), 60000);
+    await wait(3000);
+    spawnSync("taskkill.exe", ["/PID", String(pid)], { windowsHide: true });
+    await until("it to close again", () => !running(pid), 60000);
+    clear(made);
+
+    same("one entry in Installed apps", installed().map(x => `${x.DisplayName} ${x.DisplayVersion}`), [`${NEW} ${version}`]);
+    same("the planner was backed up first", entered(state(join(p.newBackups, `planner-2027-before-${version}.json`)).state), want);
+    const next = await openApp(now, room, { env: { PLANNER_UPDATE_HOME: github.home } });
+    same("everything is still there", entered(JSON.parse(await next.run("JSON.stringify(S())"))), want);
+    await next.click("Settings");
+    await next.see("the new number", `${card}.includes("Version ${version}")`);
+    await until("the installer to be thrown away", () => !list(join(p.new, "Updates")).length, 120000);
+    check("the downloaded installer is thrown away", true);
+    same("no errors in the page", next.problems, []);
+    await next.quit();
+    await github.close();
+  },
 };
 
 /* ==================================================================
@@ -800,10 +907,15 @@ const TODO = {
 const NOTE = join(WORK, "put-away.json"),
   LEFT = join(LOCAL, "planner-2027-updater"),
   KEPT = `${LEFT}.kept-by-test`;
+/* Folders that were not there before and that a part of this test has made */
+const clear = dirs => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+};
 function putBack() {
   for (const pid of [...started]) kill(pid);
-  const { links: away, toast, aside } = JSON.parse(readFileSync(NOTE, "utf8"));
+  const { links: away, toast, aside, made = [] } = JSON.parse(readFileSync(NOTE, "utf8"));
   uninstall();
+  clear(made);
   for (const n of [OLD, NEW]) for (const more of ["", " test"]) dropAutostart(n + more);
   /* A copy that ran from the work folder registers itself for notifications, as every Electron app does */
   for (const n of [OLD, NEW]) {

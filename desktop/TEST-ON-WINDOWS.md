@@ -29,10 +29,10 @@ Commands are for PowerShell, in the `desktop` folder of the project. You need No
 Expect: all tests pass, and `..\release` holds `Yearlight-Setup-2.0.0.exe` and `Yearlight-Portable-2.0.0.exe`.
 If makensis stops with a warning, the cause is most likely `build\installer.nsh`.
 
-Most of parts A and B can also run by themselves. This really installs and uninstalls both versions, so it stops when one of
-them is installed already, and it belongs in the test account too:
+Most of parts A, B and C can also run by themselves. This really installs and uninstalls both versions, so it stops when one of
+them is installed already, and it belongs in the test account too. `--next` adds part C; its step 1 says how to build that file:
 
-    node ..\tools\upgrade-windows.mjs C:\planner-test --old C:\path\to\2027-Planner-Setup-1.0.0.exe
+    node ..\tools\upgrade-windows.mjs C:\planner-test --old C:\path\to\2027-Planner-Setup-1.0.0.exe --next ..\release\update\Yearlight-Setup-2.0.1.exe
 
 ## A. Old data, in a separate folder
 
