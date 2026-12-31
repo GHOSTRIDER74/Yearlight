@@ -148,6 +148,7 @@ Tests.add(({ T, group, at, reset, mem }) => {
         el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       };
+    toast("Added Gym");
     toast("Brought in 1 block");
     $("toasts").className = "sky"; /* where Today shows it: in the middle, on the open sky */
     let picked = 0;
@@ -162,7 +163,11 @@ Tests.add(({ T, group, at, reset, mem }) => {
         v => (picked = v),
       ),
     );
-    T("A message from before does not lie over the words of a dialog", $("toasts").className, "");
+    T(
+      "Of the messages from before only the newest comes along, and it does not lie over the words of the dialog",
+      [$("toasts").className, [...$("toasts").children].map(x => x.textContent)],
+      ["", ["Brought in 1 block"]],
+    );
     await wait(450); /* a dialog ignores presses in its first moment */
     const open = () => !!s.el.querySelector(".pop");
     s.el.querySelector(".choice").click();

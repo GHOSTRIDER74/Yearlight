@@ -68,8 +68,11 @@ function sheet(title, view, o = {}) {
   s.draw();
   Sheets.push(s);
   el.showModal();
-  $("toasts").className = ""; /* at the bottom, not over the words of the dialog */
-  el.appendChild($("toasts"));
+  /* Messages from before: only the newest comes along, at the bottom, so they do not cover the dialog */
+  const old = $("toasts");
+  old.className = "";
+  while (old.childElementCount > 1) old.firstElementChild.remove();
+  el.appendChild(old);
   const f = el.querySelector("[data-focus]");
   if (f) {
     f.focus();
