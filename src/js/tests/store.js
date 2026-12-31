@@ -87,8 +87,8 @@ Tests.add(({ T, group, at, mem }) => {
     note(B, "b2");
     B.save();
     const fromB = ls.getItem("k");
-    A.clash(fromB);
-    B.clash(fromA);
+    A.clash();
+    B.clash();
     A.syncIn();
     B.syncIn();
     A.syncIn();

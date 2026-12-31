@@ -56,7 +56,9 @@ function joinLists(cur, from, to, mine) {
       if (j >= 0) out.splice(j, 1);
     }
   }
-  for (const v of came) if (typeof v === "object" || !out.includes(v)) put(out, v, to.indexOf(v));
+  /* What carries a time happened once, however often it is told */
+  const once = v => (v && typeof v === "object" ? v.at > 0 && at(out, v) >= 0 : out.includes(v));
+  for (const v of came) if (!once(v)) put(out, v, to.indexOf(v));
   return out;
 }
 
@@ -154,13 +156,16 @@ function makeStore(key, ls, vault = null) {
     base = 0,
     dirty = false,
     timer = 0,
+    saved1 = 0,
     gen = 0,
     seq = 0,
     frozen = false,
     lastSnap = 0;
-  /* Changes not saved yet, and those of the last save. They are replayed if another tab saved at the same moment. */
+  /* Changes not saved yet, and the last saves of this tab, [{ rev, name, steps }]. They are replayed if another tab saved at
+     the same moment. last: the text under key as this tab wrote or read it, so it notices when somebody else has been there. */
   let pending = [],
-    recent = [],
+    sent = [],
+    last = null,
     whole = false,
     carried = false,
     after = null;
@@ -178,13 +183,15 @@ function makeStore(key, ls, vault = null) {
   const held = new Map(),
     ours = new Set();
   const TAB = uid();
-  /* The last save of each tab that is in here, { tab: rev }. news: what this tab changed since its last save, as it came out.
-     early: what it changed before the log of the last hours was read. over: the saves of others that news holds once more. known: the rev this planner was loaded with. */
+  /* seen: the last save of each tab that is in here, { tab: rev }. "*" stands for all of them, up to that rev.
+     news: what this tab changed since its last save, as it came out. early: what it changed before the log was read.
+     over: earlier saves that news holds once more. anew: what is there now was chosen on purpose, so the log adds nothing.
+     jots, jotted: rows of the log that wait for the vault, and [name, time] of those in it. */
   let seen = {},
     news = [],
     early = [],
     over = [],
-    known = 0,
+    anew = false,
     checked = false,
     jots = [],
     jotting = null,
@@ -236,11 +243,11 @@ function makeStore(key, ls, vault = null) {
   }
   const seenBy = rev => {
     const all = Object.entries({ ...seen, [TAB]: rev }).sort((a, b) => b[1] - a[1]);
-    return Object.fromEntries(all.slice(0, 40));
+    return Object.fromEntries(all.filter(([tab], i) => i < 60 || tab === "*"));
   };
   const learn = x => {
     seen = {};
-    for (const [tab, rev] of Object.entries(isObj(x.seen) ? x.seen : {})) if (typeof rev === "number") seen[tab] = rev;
+    for (const [tab, rev] of Object.entries(isObj(x.seen) ? x.seen : { "*": x.rev })) if (rev > 0) seen[tab] = +rev;
     if (typeof x.by === "string" && x.by) seen[x.by] = Math.max(seen[x.by] || 0, +x.rev || 0);
   };
   /* The text for key, the names of its months, and the months that have to be written first */
@@ -276,6 +283,7 @@ function makeStore(key, ls, vault = null) {
     const { text, index, made } = cut(x, known),
       ok = lay(made) && (put(key, text) || (unmake(made), false));
     making = [];
+    if (ok) last = text;
     return ok ? index : null;
   }
   /* Removes months nothing points at. Another tab may be between writing its months and writing key, so young ones stay. */
@@ -366,6 +374,7 @@ function makeStore(key, ls, vault = null) {
       });
     if (live && v < VERSION) next = carry(next, v);
     learn(x);
+    last = raw;
     before = parts;
     parts = index;
     stale.clear();
@@ -445,9 +454,11 @@ function makeStore(key, ls, vault = null) {
     clearTimeout(timer);
     timer = 0;
     if (!dirty || frozen) return true;
-    if (!whole && revOf() > base)
+    saved1 = Date.now();
+    const there = get(key);
+    if (!whole && there !== null && (revOf() > base || there !== last))
       try {
-        rebase(get(key), pending);
+        rebase(there, pending);
       } catch (e) {
         if (e.newer) return outgrown();
         whole = true; /* theirs is unreadable, so ours stands */
@@ -466,9 +477,11 @@ function makeStore(key, ls, vault = null) {
       if (moved) sweep();
     }
     if (ok) {
+      const all = whole;
       dirty = whole = false;
       base = S.rev;
-      recent = pending;
+      sent.push({ rev: S.rev, name: logName(), steps: all ? null : pending });
+      if (sent.length > 200) sent.shift();
       pending = [];
       news = [];
       over = [];
@@ -485,6 +498,7 @@ function makeStore(key, ls, vault = null) {
   /* ---- the log of the last hours ---- */
   const LOG = key + ".log.",
     HOURS = 3 * 36e5; /* the longest a browser may take, with room to spare */
+  const logName = () => `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}`;
   /* Several changes to one thing, such as typing, become one */
   const brief = steps => {
     const out = [];
@@ -498,7 +512,7 @@ function makeStore(key, ls, vault = null) {
   function jot() {
     if (!vault) return;
     jots.push([
-      `${LOG}${String(S.rev).padStart(16, "0")}.${TAB}`,
+      logName(),
       { rev: S.rev, by: TAB, at: Date.now(), over, ...(whole ? { text: JSON.stringify(S) } : { steps: brief(news) }) },
     ]);
     jotting = jotting || write1();
@@ -525,15 +539,22 @@ function makeStore(key, ls, vault = null) {
     syncIn(); /* another tab may have done it already */
     if (frozen || checked) return;
     checked = true;
-    const inside = e => e.by === TAB || (seen[e.by] || 0) >= e.rev,
+    const inside = e => e.by === TAB || Math.max(seen[e.by] || 0, seen["*"] || 0) >= e.rev,
       good = ([, e]) => isObj(e) && typeof e.by === "string" && e.rev > 0 && (typeof e.text === "string" || Array.isArray(e.steps));
-    const found = rows.filter(r => good(r) && r[1].rev > known && !inside(r[1])),
+    const found = rows.filter(r => good(r) && !inside(r[1])),
       again = new Set(found.flatMap(([, e]) => e.over || [])), /* put back once before, by a start that was lost as well */
       lost = found.filter(([k]) => !again.has(k)).map(r => r[1]);
     jotted = rows.map(([k, e]) => [k, (e && e.at) || 0]).concat(jotted);
     const mine = early;
     early = [];
     if (!lost.length) return;
+    if (anew) {
+      for (const [, e] of found) seen["*"] = Math.max(seen["*"] || 0, e.rev);
+      S.rev = Math.max(S.rev, seen["*"]);
+      dirty = whole = true;
+      save();
+      return;
+    }
     lost.sort((a, b) => a.rev - b.rev || a.at - b.at);
     const full = lost.findLastIndex(e => e.text),
       top = lost[lost.length - 1].rev,
@@ -575,7 +596,8 @@ function makeStore(key, ls, vault = null) {
   }
   const touch = () => {
     dirty = true;
-    if (!timer) timer = setTimeout(save, 200);
+    /* A single change is saved right after it is drawn, a stream of them, like typing, five times a second */
+    if (!timer) timer = setTimeout(save, Date.now() - saved1 > 1000 ? 30 : 200);
     emit("change");
   };
   function addNotice(n) {
@@ -694,7 +716,7 @@ function makeStore(key, ls, vault = null) {
   }
   async function move() {
     shelf = new Map(await vault.list());
-    if (absent && used(S)) checked = true; /* they have begun anew */
+    if (absent && used(S)) anew = true; /* they have begun again */
     if (absent) await comeBack();
     if (Object.keys(gaps).length) await fill();
     if (!checked) await catchUp();
@@ -743,10 +765,10 @@ function makeStore(key, ls, vault = null) {
       if (!absent || used(S)) break; /* they have begun again: the copies wait in Settings */
       const rev = Math.max(S.rev, revOf(), x.rev);
       S = x;
-      known = x.rev;
       learn(all);
       S.rev = rev;
       parts = {};
+      sent = [];
       pending = [];
       dirty = whole = true;
       save();
@@ -810,7 +832,7 @@ function makeStore(key, ls, vault = null) {
     S = next;
     S.rev = rev;
     news = [];
-    checked = true; /* what they chose now is what counts */
+    anew = !checked;
     before = parts;
     parts = {};
     gaps = {};
@@ -844,9 +866,9 @@ function makeStore(key, ls, vault = null) {
   }
   function load() {
     const raw = get(key);
-    checked = false;
+    checked = anew = false;
     early = [];
-    known = 0;
+    seen = {};
     if (raw === null) {
       S = blankState();
       absent = "new";
@@ -855,7 +877,6 @@ function makeStore(key, ls, vault = null) {
     }
     try {
       S = mend(take(raw), raw);
-      known = S.rev;
       base = S.rev = Math.max(S.rev, revOf());
       if (!used(S)) absent = "new"; /* begun, but nothing in it: perhaps closed before a copy could come back */
       const bad = Object.keys(gaps);
@@ -887,7 +908,6 @@ function makeStore(key, ls, vault = null) {
         try {
           const [x, , , all] = readBundle(get(s.key) ?? held.get(s.key));
           S = x;
-          known = x.rev;
           learn(all);
           got = s;
           break;
@@ -929,7 +949,21 @@ function makeStore(key, ls, vault = null) {
   }
   /* Another tab saved: take its version. Work this tab has not saved yet is put on top of it. */
   function rebase(raw, changes) {
+    const { rev } = S,
+      gone = missing(JSON.parse(raw));
+    if (gone.some(e => !e.steps)) {
+      /* what they did not know of was an import or a restored copy: that stands as it is */
+      whole = true;
+      return;
+    }
     S = take(raw, true);
+    S.rev = Math.max(S.rev, rev);
+    if (gone.length) {
+      sent = sent.filter(e => !gone.includes(e));
+      over = over.concat(gone.map(e => e.name));
+      pending = changes = gone.flatMap(e => e.steps).concat(changes);
+      dirty = true;
+    }
     news = changes.map(([p, was, now]) => {
       const cur = clone(read(p)),
         v = clone(join(cur, was, now, true));
@@ -943,9 +977,12 @@ function makeStore(key, ls, vault = null) {
     if (dirty) return save();
     try {
       carried = false;
-      S = take(get(key), true);
+      rebase(get(key), []);
       base = S.rev;
-      emit("sync");
+      if (dirty || whole) {
+        dirty = true;
+        return save();
+      }
       if (carried) {
         dirty = whole = true;
         save();
@@ -955,25 +992,22 @@ function makeStore(key, ls, vault = null) {
       return e.newer ? outgrown() : false;
     }
   }
-  /* Two tabs saved in the same instant, neither knowing of the other. One of them, always the same one, joins both. */
-  function clash(raw) {
+  /* Another tab wrote key. If it did not know of a save of this tab, because both saved in the same instant, that save is gone
+     from there. Every tab looks after its own: it puts back what is missing, on top of what the other one wrote. */
+  function clash() {
+    const raw = get(key);
+    if (frozen || whole || raw === null || raw === last) return false;
     let x;
     try {
       x = JSON.parse(raw);
     } catch (e) {
       return false;
     }
-    if (frozen || whole || !isObj(x) || !x.by || x.by === TAB || x.rev !== base || TAB < x.by) return false;
-    const mine = recent.concat(pending);
-    try {
-      rebase(raw, mine);
-    } catch (e) {
-      return false;
-    }
-    pending = mine;
+    if (!isObj(x) || x.by === TAB || !missing(x).length) return false;
     dirty = true;
     return save();
   }
+  const missing = x => (isObj(x.seen) ? sent.filter(e => e.rev > (+x.seen[TAB] || 0)) : []);
 
   /* ---- changes: every write goes through set(path, value), which records how to undo it ---- */
   const read = p => {
@@ -1201,7 +1235,8 @@ function makeStore(key, ls, vault = null) {
       held.clear();
       dirty = whole = false;
       pending = [];
-      recent = [];
+      sent = [];
+      last = null;
       undoStack.length = redoStack.length = 0;
       emit("load");
     },

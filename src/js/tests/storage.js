@@ -227,8 +227,8 @@ Tests.add(({ T, group, at, mem }) => {
     write(B, "2027-02-13", "same instant B");
     B.save();
     const fromB = ls.getItem("k");
-    A.clash(fromB);
-    B.clash(fromA);
+    A.clash();
+    B.clash();
     A.syncIn();
     B.syncIn();
     A.syncIn();
@@ -521,6 +521,21 @@ Tests.add(({ T, group, at, mem }) => {
     await J.tidy();
     T("An import that never reached the disk comes back whole, with the work after it", [J.s.profile.name, later(J), Object.keys(J.s.days).length], ["Imported", "after", 0]);
 
+    killed(ls, disk);
+    const [, E] = fresh(ls, vault);
+    E.replace(sanitize({ ...blankState(), profile: { name: "Early", created: "2027-01-01" } }), "Import");
+    await E.tidy();
+    const [, E2] = fresh(ls, vault);
+    await E2.tidy();
+    T("An import made before the log was read is not touched by it, now or at the next start", [E.s.profile.name, later(E), E2.s.profile.name, later(E2)], ["Early", "", "Early", ""]);
+    killed(ls, disk);
+    const [, I2] = fresh(ls, vault);
+    await I2.tidy();
+    I2.replace(sanitize({ ...blankState(), profile: { name: "Imported", created: "2027-01-01" } }), "Import");
+    task(I2, "after");
+    I2.snapshot();
+    await I2.tidy();
+
     ls.m.clear();
     const [, N] = fresh(ls, vault);
     await N.tidy();
@@ -566,6 +581,83 @@ Tests.add(({ T, group, at, mem }) => {
     const [, R] = fresh(pl, long);
     await R.tidy();
     T("A damaged log changes nothing", [later(R), Object.keys(R.s.days).length > 100], ["q", true]);
+  });
+
+  group("Two tabs doing anything at all", async () => {
+    at("2027-06-10", "21:00");
+    const got = [];
+    for (let round = 1; round <= 6; round++) {
+      let seed = 20270101 * round,
+        cut = null;
+      const rnd = n => (seed = (seed * 48271) % 2147483647) % n,
+        vault = shelfOf(),
+        disk = mem(),
+        /* Every tab has its own view of localStorage. What it writes is heard of later by the others, in one order for all. */
+        way = [],
+        views = [0, 1].map(me => {
+          const v = mem(),
+            set = v.setItem,
+            del = v.removeItem;
+          v.mine = new Map(); /* its own writes still on the way: older news about them is not heard */
+          const go = (k, x) => (way.push([me, k, x]), v.mine.set(k, (v.mine.get(k) || 0) + 1));
+          v.setItem = (k, x) => (set.call(v, k, x), go(k, x));
+          v.removeItem = k => (del(k), go(k));
+          v.hear = (k, x) => (x === undefined ? del(k) : set.call(v, k, x));
+          return v;
+        }),
+        tabs = views.map(v => fresh(v, vault)[1]),
+        deliver = n => {
+          for (; n-- > 0 && way.length; ) {
+            const [me, k, x] = way.shift(),
+              other = 1 - me;
+            views[me].mine.set(k, views[me].mine.get(k) - 1);
+            if (x === undefined) disk.removeItem(k);
+            else disk.setItem(k, x);
+            if (views[other].mine.get(k)) continue;
+            views[other].hear(k, x);
+            if (k === "k" && x) tabs[other].clash();
+            tabs[other].syncIn();
+          }
+        },
+        day = "2027-06-10",
+        want = { water: new Set(), later: new Set() },
+        /* what is there, each thing once, in no order */
+        plain = s =>
+          JSON.stringify([
+            (s.s.days[day].water || []).map(w => w.ml).sort((x, y) => x - y),
+            Object.keys(s.s.later).sort(),
+            s.s.days["2027-02-03"].journal,
+          ]);
+      for (let i = 1; i <= 150; i++) {
+        const n = rnd(2),
+          s = tabs[n],
+          what = rnd(6),
+          id = "x" + i;
+        if (what < 2) s.act("w", t => t.set("days", day, "water", ((s.s.days[day] || {}).water || []).concat({ ml: i, at: i }))), want.water.add(i);
+        else if (what < 4) s.act("l", t => t.set("later", id, { id, title: id, len: 30, order: i })), want.later.add(id);
+        else if (what === 4) {
+          const k = [...want.later].find(k => s.s.later[k]);
+          if (k) s.act("d", t => t.del("later", k)), want.later.delete(k);
+        } else if (n === 0) s.act("j", t => t.set("days", "2027-02-03", "journal", { text: "w" + i, at: i }), { merge: "j" });
+        if (rnd(3) === 0) s.save();
+        if (rnd(3) === 0) deliver(rnd(9));
+        if (rnd(9) === 0) await new Promise(done => setTimeout(done));
+        if (i === 20 * round) cut = [...disk.m];
+      }
+      for (let i = 0; i < 8; i++) {
+        for (const s of tabs) s.save();
+        deliver(1e9);
+      }
+      await new Promise(done => setTimeout(done, 5));
+      const all = JSON.stringify([[...want.water], [...want.later].sort()]),
+        two = tabs.map(plain),
+        ls = mem();
+      for (const [k, v] of cut) ls.m.set(k, v);
+      const [, C] = fresh(ls, vault);
+      await C.tidy();
+      got.push([two[0].startsWith(all.slice(0, -1)), two[0] === two[1], plain(C) === two[0]]);
+    }
+    T("Nothing is lost or doubled, both show the same, and so does a start after a power cut", got, Array(6).fill([true, true, true]));
   });
 
   group("The vault itself", async () => {
