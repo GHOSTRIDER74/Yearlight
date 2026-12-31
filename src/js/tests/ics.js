@@ -930,6 +930,73 @@ Tests.add(({ T, group, at, reset }) => {
     );
   });
 
+  group("Calendar files: a newer version of the same file", () => {
+    const run = (...l) => event("UID:run", "SUMMARY:X", ...l),
+      weekly = (...l) => run("DTSTART:20270301T070000", "DURATION:PT1H", ...l),
+      day = (k, to = k + "T070000") => run(`RECURRENCE-ID:${k}T070000`, `DTSTART:${to}`, "DURATION:PT1H"),
+      is = (...days) => days.map(k => seen(k, k));
+    start("2027-03-01");
+    bring(file(run("DTSTART:20270302T070000", "DURATION:PT1H")));
+    act("d", t => putBlock(t, blocksOn("2027-03-02")[0].id, { done: true }));
+    at("2027-03-04", "08:00");
+    const later = file(run("DTSTART:20270309T070000", "DURATION:PT1H"));
+    bring(later);
+    T("Ticked, then moved to a later day in the calendar: there once, on the new day", everything("2027-03-01", "2027-03-31").length, 1);
+    bring(file(run("DTSTART;VALUE=DATE:20270309")));
+    T("An event that now lasts all day gives its hour back", is("2027-03-09")[0].map(x => x.slice(0, 17)), ["03-09 07:00-07:15"]);
+
+    start("2027-03-01");
+    const two = file([...weekly("RRULE:FREQ=WEEKLY;COUNT=2"), ...day("20270311"), ...day("20270318")]);
+    bring(two);
+    const extra = is("2027-03-08", "2027-03-11", "2027-03-18");
+    bring(file([...weekly("RRULE:FREQ=WEEKLY;COUNT=2"), ...day("20270318")]));
+    T(
+      "An extra day beside a repeat goes when the calendar no longer has it",
+      [extra.map(x => x.length), is("2027-03-08", "2027-03-11", "2027-03-18").map(x => x.length)],
+      [
+        [1, 1, 1],
+        [1, 0, 1],
+      ],
+    );
+    start("2027-03-01");
+    bring(two);
+    bring(file(weekly("RRULE:FREQ=DAILY")));
+    T("And when the repeat itself now covers that day, it is there once", is("2027-03-11"), [["03-11 07:00-08:00"]]);
+
+    start("2027-03-01");
+    bring(file(run("DTSTART:20270301T230000", "DURATION:PT2H", "RRULE:FREQ=DAILY")));
+    at("2027-03-04", "08:00");
+    bring(file(run("DTSTART:20270301T230000", "DURATION:PT1H", "RRULE:FREQ=DAILY")));
+    T("A repeat that no longer runs past midnight", is("2027-03-05", "2027-03-06"), [
+      ["03-05 23:00-24:00"],
+      ["03-06 23:00-24:00"],
+    ]);
+
+    start("2027-03-01");
+    bring(file([...weekly("RRULE:FREQ=WEEKLY"), ...day("20270301", "20270305T100000")]));
+    at("2027-03-03", "08:00");
+    const kept = is("2027-03-05");
+    bring(file(run("DTSTART:20270301T090000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY")));
+    T("A day moved ahead goes with the old times when the whole repeat changes", [kept, is("2027-03-05", "2027-03-08")], [
+      [["03-05 10:00-11:00"]],
+      [[], ["03-08 09:00-10:00"]],
+    ]);
+
+    /* The same, with the moved day still in the file: it stays, and nothing changes the second time */
+    start("2027-03-01");
+    const ahead = file([...weekly("RRULE:FREQ=WEEKLY"), ...day("20270301", "20270305T100000")]);
+    bring(ahead);
+    at("2027-03-03", "08:00");
+    T("While the calendar still has it, it stays", [states(ahead), is("2027-03-05")], [
+      ["same"],
+      [["03-05 10:00-11:00"]],
+    ]);
+
+    start("2027-03-08");
+    bring(file(weekly("RRULE:FREQ=WEEKLY;COUNT=2", "EXDATE:20270308T070000")));
+    T("A repeat with no day left shows nothing", everything("2027-03-01", "2027-04-30"), []);
+  });
+
   group("Calendar files: writing", () => {
     const now = Date.UTC(2027, 0, 4, 8);
     const out = (o = {}) => Ics.write(S(), { from: null, to: null, zone: IN, now, ...o }).text;

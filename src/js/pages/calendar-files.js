@@ -254,6 +254,10 @@ const CalendarFiles = (() => {
         if (!keys.has(key) && !live(b) && !b.done && !b.gone && b.day >= ev.from && (!ev.to || b.day <= ev.to)) {
           was = was || blockText(b);
           set("blocks", b.id);
+        } else if (live(b) && !keys.has(key) && !b.done && !b.gone && b.orig < ev.from && b.day >= ev.from) {
+          /* A day that is over by the rule, but was moved ahead, and the file has dropped it. It must not come back as it was. */
+          was = was || blockText(b);
+          set("blocks", b.id, { ...b, gone: true });
         }
     }
     const state = ops.length ? (!found ? "new" : ev.cancel ? "remove" : "change") : found ? "same" : "none";
