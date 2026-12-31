@@ -590,7 +590,7 @@ function exCard(k, i, it, open) {
       "div",
       { class: "ex-h" },
       h("h3", { tabindex: -1 }, x.name),
-      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day)}` : "First time"),
+      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day).replace(/ /g, "\u00a0")}` : "First time"),
       more,
     ),
     up &&

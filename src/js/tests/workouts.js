@@ -176,6 +176,14 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
         [[], false, false],
       );
     T(
+      "The records' switch fits its card on the smallest phone, and a best keeps its date in one piece",
+      asPhone(320, d => {
+        const e = d.querySelector(".recs");
+        return [e.scrollWidth <= e.clientWidth, d.querySelector(".ex .best").textContent.endsWith("Dec\u00a023")];
+      }),
+      [true, true],
+    );
+    T(
       "Last time stands above the sets there",
       () => asPhone(390, d => {
         const e = d.querySelector(".last-line");

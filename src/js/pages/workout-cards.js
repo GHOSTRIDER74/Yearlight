@@ -130,7 +130,7 @@ function recordsCard(k) {
     { class: "card glass", "aria-label": "Records" },
     h(
       "div",
-      { style: "margin-bottom:12px" },
+      { class: "recs", style: "margin-bottom:12px" },
       seg(
         "Records",
         tab,

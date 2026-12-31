@@ -841,6 +841,9 @@ mark {
   }
 }
 @media (max-width: 374px) {
+  .recs .seg button {
+    padding-inline: 8px;
+  }
   .set.on {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "w" "r" "t";
