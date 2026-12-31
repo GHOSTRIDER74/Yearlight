@@ -822,9 +822,8 @@ const Wave = (() => {
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, W, H);
     if (lvl <= 0.004) return;
-    /* A first sip already shows. Up to the goal the water stays below the title, and with the goal it rises over it:
-       a surface that stops in between would run through the word. */
-    const y0 = H - 6 - (H - 52) * clamp(lvl, 0, 1) - 34 * clamp((lvl - 0.97) / 0.03, 0, 1),
+    /* A first sip already shows. With the goal reached the water rises above the title, or its surface would run through the word. */
+    const y0 = H - 6 - (H - 30) * clamp(lvl, 0, 1) - 13 * clamp((lvl - 0.97) / 0.03, 0, 1),
       surf = (x, ph, k) =>
         y0 +
         (tilt * (x - W / 2)) / (W / 2) +
