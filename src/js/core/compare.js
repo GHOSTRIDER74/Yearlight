@@ -60,7 +60,8 @@ const Compare = (() => {
       label: "Habits kept",
       kind: "share",
       of: k => {
-        const due = habitsAt(k);
+        /* Today is not over, so what is still open is not missed. The Habits page counts it the same way. */
+        const due = habitsAt(k).filter(hb => k !== D.today() || habitDone(hb, k));
         return due.length ? [due.filter(hb => habitDone(hb, k)).length, due.length] : null;
       },
       conv: x => x * 100,
@@ -173,7 +174,8 @@ const Compare = (() => {
     return g.doneAt ? D.at(g.doneAt).day : null;
   });
   const goalsOf = year => goalList().filter(g => goalYear(g) === year);
-  /* Up to the same date only goals with a known finish date can be told apart, so the others are left out of both years */
+  /* Up to the same date only goals with a known finish date can be told apart, so the others are left out of both years.
+     A whole year holds them all. loose: those in no month, as their day is unknown or in another year. */
   function goalTally(year, to, today) {
     const all = goalsOf(year),
       done = all.map(g => goalDay(g.id)).filter(k => k !== undefined),
@@ -184,11 +186,12 @@ const Compare = (() => {
       v: part ? done.filter(k => k && k <= end).length : done.length,
       n: all.length,
       undated: done.filter(k => !k).length,
-      by: D.MON.map((_, i) =>
-        i + 1 > +to.slice(0, 2) || `${year}-${String(i + 1).padStart(2, "0")}-01` > today
-          ? null
-          : in1.filter(k => +k.slice(5, 7) === i + 1).length,
-      ),
+      loose: part ? 0 : done.length - in1.length,
+      by: D.MON.map((_, i) => {
+        if (i + 1 > +to.slice(0, 2) || `${year}-${String(i + 1).padStart(2, "0")}-01` > today) return null;
+        const n = in1.filter(k => +k.slice(5, 7) === i + 1).length;
+        return n || part || done.every(Boolean) ? n : null; /* it may hold one that nobody dated */
+      }),
     };
   }
 
@@ -237,6 +240,7 @@ const Compare = (() => {
         na: x.n,
         nb: y.n,
         undated: m.kind === "goals" && w.to !== "12-31" ? [x.undated, y.undated] : null,
+        loose: m.kind === "goals" && x.loose + y.loose ? [x.loose, y.loose] : null,
         change: ok ? change(m, x.v, y.v) : null,
         by: D.MON.map((_, i) =>
           [x.by[i], y.by[i]].map(v => ({ v: v === null ? null : m.conv ? m.conv(v) : v, text: words(m, v) })),
@@ -261,8 +265,16 @@ const Compare = (() => {
       (m.kind !== "sum" && was.n < DAYS)
     )
       return null;
-    const is = tally(id, now, w.from, w.to, today);
-    return { ...w, is: is.v, was: was.v, now: words(m, is.v), then: words(m, was.v), undated: was.undated || 0 };
+    const is = tally(id, now, w.from, w.to, today),
+      v = is.v + (w.to === "12-31" ? 0 : is.undated || 0); /* a goal of this year that is finished is finished by now */
+    return {
+      ...w,
+      is: is.v === null ? null : v,
+      was: was.v,
+      now: words(m, is.v === null ? null : v),
+      then: words(m, was.v),
+      undated: w.to === "12-31" ? 0 : was.undated || 0,
+    };
   });
 
   /* ---- bests ---- */
@@ -274,7 +286,8 @@ const Compare = (() => {
         if (!o[key] || wins(x, o[key])) o[key] = { key, ...x };
       },
       more = (x, y) => x.v > y.v + 1e-9;
-    for (const ex of Object.keys(exDays()))
+    /* An exercise that is gone has no name any more, and several of them would look like one listed twice */
+    for (const ex of Object.keys(exDays()).filter(id => S().exercises[id] || EX[id]))
       for (const d of exDays()[ex])
         if (d.day.startsWith(pre) && d.day <= today)
           for (const s of d.sets) put(`lift ${ex}`, { kind: "lift", ex, w: s.w, r: s.r, day: d.day }, better);

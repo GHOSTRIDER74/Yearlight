@@ -61,14 +61,15 @@ function reviewRows(a, b) {
   row("Mood", r1(a.mood), r1(b.mood), x => x.toFixed(1), null, 0.05);
   return rows;
 }
-const dayWords = k => {
+/* done: only what was done, without "0 of 3 blocks" */
+const dayWords = (k, done) => {
   const [d, n] = doneOf(k),
     p = dayParts(k),
     sp = splitOn(k);
   return [
-    n && `${d} of ${plural(n, "block")}`,
+    n && (d || !done) && `${d} of ${plural(n, "block")}`,
     trained(k) && (!isRest(sp) ? dayType(sp).low : workName(k) !== dayType(sp).name ? workName(k) : "a workout"),
-    p.h[1] && `${p.h[0]} of ${plural(p.h[1], "habit")}`,
+    p.h[1] && (p.h[0] || !done) && `${p.h[0]} of ${plural(p.h[1], "habit")}`,
     waterMet(k) && "the water goal",
     focusOn(k) >= 1 && `${D.len(focusOn(k))} of focus`,
   ].filter(Boolean);

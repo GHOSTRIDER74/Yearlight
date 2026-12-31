@@ -21,14 +21,19 @@ function sameTimeLine(id) {
     t.late
       ? `From ${dateOf(t.from)} to ${dateOf(t.to)} last year: ${was}. Same dates this year: ${is}.`
       : `Same time last year: ${was}. This year so far: ${is}.`,
-    t.undated ? ` ${plural(t.undated, "more was", "more were")} finished last year without a date.` : "",
+    t.undated
+      ? ` ${t.was ? plural(t.undated, "more was", "more were") : plural(t.undated, "was", "were")} finished last year without a date.`
+      : "",
   );
 }
 
 /* ---- on this day ---- */
 /* What was done and written on this date in earlier years. Null when there is nothing. */
 function OnThisDay(k) {
-  const all = Compare.onThisDay(k, D.today());
+  const all = Compare.onThisDay(k, D.today()).filter(d => {
+    const j = entry(d) || {};
+    return j.highlight || j.text || j.mood || j.energy || dayWords(d, true).length;
+  });
   if (!all.length) return null;
   return h(
     "section",
@@ -39,7 +44,7 @@ function OnThisDay(k) {
       { class: "stack", style: "gap:10px" },
       all.map(d => {
         const j = entry(d) || {},
-          w = dayWords(d),
+          w = dayWords(d, true),
           did = blocksOn(d)
             .filter(b => b.done)
             .map(b => b.title),
@@ -171,7 +176,8 @@ function compareCard(year) {
       c[me] = v;
       render();
     };
-  const missing = p.rows.find(r => r.undated && r.undated[0] + r.undated[1] > 0);
+  const missing = p.rows.find(r => r.undated && r.undated[0] + r.undated[1] > 0),
+    loose = p.rows.find(r => r.loose);
   return h(
     "section",
     { class: "card glass", key: "cmp", "aria-label": "Year on year" },
@@ -192,7 +198,7 @@ function compareCard(year) {
       h(
         "p",
         { class: "small num" },
-        `Days logged: ${p.days[0]} in ${p.a}, ${p.days[1]} in ${p.b}.`,
+        `Days logged${p.cut || p.late ? " in that time" : ""}: ${p.days[0]} in ${p.a}, ${p.days[1]} in ${p.b}.`,
         !p.enough && ` That is too little to speak of a change. It takes ${p.least} days in each year.`,
       ),
     p.rows.length > 0 && [
@@ -238,6 +244,12 @@ function compareCard(year) {
         "p",
         { class: "muted small", key: "nodate" },
         `Goals finished without a date are left out here: ${missing.undated[0]} in ${p.a}, ${missing.undated[1]} in ${p.b}.`,
+      ),
+    loose &&
+      h(
+        "p",
+        { class: "muted small", key: "loose", style: "text-wrap:pretty" },
+        `Goals finished on an unknown day, or in another year, count in the total and in no month: ${loose.loose[0]} in ${p.a}, ${loose.loose[1]} in ${p.b}.`,
       ),
     p.rows.length > 0 &&
       h(
@@ -441,7 +453,11 @@ const YourYear = (() => {
         font();
       }
       let t = text;
-      while (t.length > 1 && g.measureText(t).width > wide) t = t.replace(/…$/, "").slice(0, -1).trimEnd() + "…";
+      const all = Array.from(text); /* whole signs, so none is cut in two */
+      while (all.length > 1 && g.measureText(t).width > wide) {
+        all.pop();
+        t = all.join("").trimEnd() + "…";
+      }
       g.fillStyle = color;
       g.fillText(t, x, y);
     };

@@ -661,6 +661,12 @@ const yearsKept = memo(() =>
     ),
   ].sort(),
 );
+/* Something is planned in that year on purpose. A repeat without an end would plan every year there is, so it does not count. */
+const yearPlanned = memo(
+  y =>
+    [...blockIndex().keys()].some(k => k.startsWith(`${y}-`)) ||
+    Object.values(S().repeats).some(r => r.from <= `${y}-12-31` && (r.from >= `${y}-01-01` || r.until >= `${y}-01-01`)),
+);
 Pages.year = {
   enter() {
     ui.star = null;
@@ -673,7 +679,7 @@ Pages.year = {
       [now, month] = D.parts(D.today()),
       kept = yearsKept(),
       lo = Math.min(y, now, ...kept),
-      hi = Math.max(y, now + (month === 12 ? 1 : 0)),
+      hi = Math.max(y, now + (month === 12 || yearPlanned(now + 1) ? 1 : 0)),
       to = v => {
         ui.year = v;
         ui.star = null;

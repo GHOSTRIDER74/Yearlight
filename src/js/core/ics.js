@@ -12,14 +12,25 @@
 const Ics = (() => {
   const DAY = 864e5,
     MIN = 6e4,
-    LIMIT = { bytes: 20e6, events: 20000, line: 1e5, dates: 5000, add: 5000, work: 2e6, ops: 4e6 };
+    LIMIT = { bytes: 20e6, events: 20000, line: 1e5, dates: 5000, add: 5000, clocks: 5e4, work: 8e5, ops: 1e6 };
+  /* ops: the steps one rule or one time zone may take, far more than a real one needs. It keeps each turn short.
+     work: the same for a whole file, where one is a start worked out or OPS steps. It is a few seconds, and then it stops.
+     clocks: the clock changes that all time zones of a file may list one by one. One zone may list as many as `dates`. */
+  const OPS = 50;
   const SHORT = 15; /* minutes given to an event that has no length, or none that fits a day */
   const PRODID = "-//Yearlight//Yearlight 2//EN",
     OWN = "@yearlight";
   const dayNo = w => Math.floor(w / DAY),
+    /* The date of a day number, counted in years that begin on March 1. Ten times faster than a Date for each day of a rule. */
     ymd = n => {
-      const d = new Date(n * DAY);
-      return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+      const z = n + 719468,
+        era = Math.floor(z / 146097),
+        e = z - era * 146097,
+        y = Math.floor((e - Math.floor(e / 1460) + Math.floor(e / 36524) - Math.floor(e / 146096)) / 365),
+        d = e - (365 * y + Math.floor(y / 4) - Math.floor(y / 100)),
+        p = Math.floor((5 * d + 2) / 153),
+        m = p < 10 ? p + 3 : p - 9;
+      return [y + era * 400 + (m < 3 ? 1 : 0), m, d - Math.floor((153 * p + 2) / 5) + 1];
     },
     numOf = (y, m, d) => Date.UTC(y, m - 1, d) / DAY,
     dow = n => ((((n + 3) % 7) + 7) % 7) + 1 /* 1 Monday ... 7 Sunday, as in D */,
@@ -151,7 +162,7 @@ const Ics = (() => {
   /* A zone the file describes itself. subs: { w, from, to, rule, more }, one for each kind of clock change.
      Its rules are worked out once for each stretch of a year. A made-up zone could still keep the page busy for minutes, so
      there is a limit: past it `over` is set, and what is said about the clock no longer counts. */
-  function fileZone(name, subs) {
+  function fileZone(name, subs, spend) {
     if (!subs.length) return null;
     const fixed = [],
       rules = subs.filter(s => s.rule),
@@ -161,7 +172,9 @@ const Ics = (() => {
     const starts = (s, lo, hi) => {
       if (z.over) return { list: [], last: null };
       const x = expand(s.rule, s.w, lo, hi);
-      if ((ops += 100 + x.ops + x.list.length * 10) > LIMIT.ops) z.over = true;
+      const n = 100 + x.ops + x.list.length * 10;
+      spend(n);
+      if ((ops += n) > LIMIT.ops) z.over = true;
       return x;
     };
     const last = (list, ms) => {
@@ -458,13 +471,14 @@ const Ics = (() => {
   );
   /* The calendar as lists of raw properties. It yields now and then, so whoever runs it can let the page breathe. */
   function* scan(text) {
-    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0 };
+    const cal = { found: false, name: "", prodid: "", method: "", zones: new Map(), events: [], todos: 0, lost: 0, clocks: 0 };
     if (!text.includes("\n")) text = text.replace(/\r/g, "\n");
     const stack = [];
     let ev = null,
       zone = null,
       sub = null,
-      lines = 0;
+      lines = 0,
+      mark = 0;
     const take = line => {
       const head = /^([A-Za-z0-9-]+)[;:]/.exec(line);
       if (!head) return;
@@ -479,7 +493,7 @@ const Ics = (() => {
             while (stack.length && stack.pop() !== "VEVENT");
           }
           ev = { rdate: [], exdate: [], rules: 0 };
-        } else if (c === "VTIMEZONE") zone = { id: "", loc: "", subs: [] };
+        } else if (c === "VTIMEZONE") zone = { id: "", loc: "", subs: [], n: 0, big: false };
         else if (zone && top === "VTIMEZONE") sub = { rdate: [] };
         else if (c === "VTODO") cal.todos++;
         if (stack.length < 60) stack.push(c);
@@ -520,8 +534,15 @@ const Ics = (() => {
         }
       } else if (sub && stack.length && top !== "VTIMEZONE") {
         const p = property(line);
-        if (p && name === "RDATE") sub.rdate.push(...p.v.split(",").slice(0, 400));
-        else if (p) sub[name] = p.v;
+        if (p && name === "RDATE") {
+          const l = p.v.split(",");
+          if (zone.big || zone.n + l.length > LIMIT.dates || cal.clocks + l.length > LIMIT.clocks) zone.big = true;
+          else {
+            zone.n += l.length;
+            cal.clocks += l.length;
+            for (const v of l) sub.rdate.push(v);
+          }
+        } else if (p) sub[name] = p.v;
       } else if (zone && top === "VTIMEZONE") {
         const p = property(line);
         if (p && name === "TZID") zone.id = p.v.trim();
@@ -544,7 +565,10 @@ const Ics = (() => {
         if (len < LIMIT.line) parts.push(piece);
         len += piece.length + 1;
         i = j + 1;
-        if (++lines % 2000 === 0) yield i / text.length;
+        if (++lines % 2000 === 0 || i - mark > 3e5) {
+          mark = i;
+          yield Math.min(1, i / text.length);
+        }
       } while (text[i] === " " || text[i] === "\t");
       take(parts.join("").slice(0, LIMIT.line));
     }
@@ -584,6 +608,8 @@ const Ics = (() => {
       cache = new Map(),
       asked = new Set(); /* the time zones of the event being read */
     let work = 0,
+      owed = 0 /* work done where the page cannot be given a turn: in the rules of a time zone. The next breath counts it. */,
+      steps = 0,
       total = 0;
     const skip = (title, reason, n = 1) => {
       if (!why.has(reason)) {
@@ -613,7 +639,10 @@ const Ics = (() => {
         null
       );
     };
+    const spend = n => (owed += n / OPS);
     const described = def => {
+      if (def.big) return Object.assign(zoneOf(def.id, () => 0), { over: true });
+      spend(def.n * 10);
       const subs = [];
       for (const s of def.subs) {
         const at = moment(s.DTSTART || ""),
@@ -634,7 +663,7 @@ const Ics = (() => {
         if (more.includes(null)) return null;
         subs.push({ w: at.w, from: a, to: b, rule, more: more.map(x => (x.utc ? x.w + a : x.w)) });
       }
-      return fileZone(def.id, subs);
+      return fileZone(def.id, subs, spend);
     };
     /* { w, date, zone }. zone is null for a floating time: the same reading of the clock everywhere. */
     const when = x => {
@@ -712,15 +741,32 @@ const Ics = (() => {
     };
     const track = (key, t) => (t ? `${key}~${t + 1}` : key);
 
-    function series(uid, list) {
+    /* It yields inside the long loops as well, as one event alone can hold thousands of dates */
+    const TIRED = {};
+    const breathe = function* (n = 1) {
+      n += owed;
+      owed = 0;
+      if ((work += n) > LIMIT.work) throw TIRED;
+      if ((steps += n) > 200) {
+        steps = 0;
+        yield;
+      }
+    };
+    function* series(uid, list) {
       asked.clear();
-      const all = list.map(read),
+      const all = [];
+      for (const raw of list) {
+        all.push(read(raw));
+        yield* breathe(2);
+      }
+      const
         master = all.find(e => !e.raw["RECURRENCE-ID"]),
         moved = all.filter(e => e.raw["RECURRENCE-ID"]),
         lead = master || moved[0],
         title = lead.title || "Event without a name";
       const dead = e => cal.method === "CANCEL" || (e.raw.STATUS && /^cancelled$/i.test(e.raw.STATUS.v.trim()));
       const ev = { uid, title, repeats: [], blocks: [], notes: [], from: null, to: null, start: null, gone: [] };
+      ev.over = []; /* the keys of days the file has, and that are left out because they are over */
       ev.partial = !master; /* only some days of a series are in the file */
       ev.from = o.past ? "1000-01-01" : o.today;
       if (master && dead(master)) return { ...ev, cancel: true };
@@ -751,11 +797,13 @@ const Ics = (() => {
       /* ---- days that differ from the rule ---- */
       const except = new Map();
       for (const x of m.raw.exdate) {
+        yield* breathe();
         const t = master && when(x);
         if (master && !t) return skip(title, "A date in it cannot be read");
         if (t) except.set(spot(t, true), { gone: true });
       }
       for (const e of moved) {
+        yield* breathe(2);
         const t = when({ ...e.raw["RECURRENCE-ID"] });
         if (!t) return skip(title, "A date in it cannot be read");
         if (!master && dead(e))
@@ -771,12 +819,16 @@ const Ics = (() => {
         }
       const name = e => e.title || title;
       const block = (part, key, e = m) => {
-        if (part.day < from) return;
+        if (part.day < from) {
+          ev.over.push(key);
+          return;
+        }
         const b = { key, title: name(e), day: D.fromNum(part.day), start: part.start, end: part.end };
         if (e.state === "done" || (!ours && part.day < today)) b.done = true;
         if (e.state === "sent") b.sent = true;
         ev.blocks.push(b);
       };
+      const nights = []; /* days a change of the clocks sets apart from their repeat, and that are over */
       const used = new Map();
       const keyOf = w => {
         const k = stampDay(dayNo(w));
@@ -797,6 +849,7 @@ const Ics = (() => {
 
       const extra = [];
       for (const x of master ? m.raw.rdate : []) {
+        yield* breathe();
         const [a, b] = x.v.split("/"),
           t = when({ v: a, p: x.p });
         if (!t || (b && x.p.VALUE !== "PERIOD")) return skip(title, "A date in it cannot be read");
@@ -834,7 +887,7 @@ const Ics = (() => {
             else rule.until = u.utc ? (m.zone ? m.zone.wall(u.w) : here.wall(u.w)) : u.w;
           }
           ex = expand(rule, w0, lo, hi);
-          work += ex.list.length + ex.ops / 100;
+          yield* breathe(ex.ops / OPS);
           if (ex.over) return skip(title, "Its repeat is too long to count");
           if (ex.odd) extra.push(w0);
         } else extra.push(w0);
@@ -842,14 +895,22 @@ const Ics = (() => {
           rule && rule.int === 1 && /^(DAILY|WEEKLY)$/.test(rule.freq) && !rule.month && !rule.monthday && !rule.setpos;
         const plain = new Set((ex ? ex.list : []).map(w => norm(m, w)));
         if (!regular) {
-          for (const w of ex ? ex.list : []) single(w);
+          for (const w of ex ? ex.list : []) {
+            single(w);
+            yield* breathe();
+          }
           if (ex && ex.more) notes.add("window");
         } else {
           const list = ex.list,
-            P = list.map(w => parts(m, w)),
+            P = [],
             shift = (i, t) => P[i][t].day - dayNo(list[i]),
             pattern = rule.byday ? rule.byday.map(x => x.d) : rule.freq === "DAILY" ? [1, 2, 3, 4, 5, 6, 7] : [dow(s0)],
             still = sameClock(m) || m.zone.name === here.name;
+          let tail = null;
+          for (const w of list) {
+            P.push(parts(m, w));
+            yield* breathe(sameClock(m) ? 0.4 : 1); /* without a time zone to work out it is soon done */
+          }
           for (let t = 0; t < 2; t++) {
             /* Stretches in which every start looks the same on the clock here */
             const runs = [];
@@ -875,13 +936,14 @@ const Ics = (() => {
             const constant = main.length === 1 && (still || !main[0].off.length);
             if (!constant && main.length) notes.add("shift");
             if (!constant && main.length && ex.more) notes.add("window");
-            main.forEach((r, j) => {
+            for (const r of main) {
+              yield* breathe();
               const p = P[r.a][t],
                 sh = shift(r.a, t),
                 on = ex.more && constant;
               if (r.a === r.b && !on && !ours) {
                 single(list[r.a], t);
-                return;
+                continue;
               }
               const rep = {
                 key: track(constant ? "" : `s${stampDay(P[r.a][t].day)}`, t),
@@ -894,12 +956,16 @@ const Ics = (() => {
                 odd: {} /* days that differ from the rule: { "2027-01-05": { gone } or { title, day, start, end } } */,
               };
               if (on) {
-                const far = rule.until === null ? !rule.count || rule.count > 40000 : rule.until > hi + 36525 * DAY,
-                  tail = far ? { over: true } : expand(rule, w0, hi, Infinity);
+                const far = rule.until === null ? !rule.count || rule.count > 40000 : rule.until > hi + 36525 * DAY;
+                if (!tail) {
+                  tail = far ? { over: true, ops: 0 } : expand(rule, w0, hi, Infinity);
+                  yield* breathe(tail.ops / OPS);
+                }
                 rep.until = tail.over ? null : dayNo(tail.last) + sh; /* more than a century is as good as no end */
               }
+              for (const i of r.off) if (P[i][t] && P[i][t].day < from) nights.push([list[i], t]);
               const has = n => n >= rep.first && (rep.until === null || n <= rep.until) && daysOf(rep).includes(dow(n));
-              if (rep.until !== null && rep.until < from) return;
+              if (rep.until !== null && rep.until < from) continue;
               rep.from = Math.max(rep.first, from);
               while (!has(rep.from)) rep.from++;
               const put = (w, x) => {
@@ -917,6 +983,7 @@ const Ics = (() => {
               });
               for (const i of r.off) put(list[i], P[i][t] ? as(P[i][t], m) : { gone: true });
               for (const [w, x] of except) {
+                yield* breathe(0.2);
                 if (norm(m, dayNo(w) * DAY + tod) !== w) continue;
                 if (x.gone) put(w, { gone: true });
                 else if (x.done) put(w, { ...as({ ...p, day: dayNo(w) + sh }, m), done: true });
@@ -932,14 +999,19 @@ const Ics = (() => {
                 if (!d.gone && !d.done && !d.sent && d.day === k && d.start === p.start && d.end === p.end)
                   if (d.title === title) delete rep.odd[k];
               ev.repeats.push(rep);
-            });
+            }
           }
         }
-        for (const w of [...new Set(extra)]) if (!plain.has(norm(m, w)) && w <= hi) single(w);
+        for (const w of new Set(extra)) {
+          yield* breathe();
+          if (!plain.has(norm(m, w)) && w <= hi) single(w);
+        }
       }
       /* Changed days that belong to nothing above: the rest of the series is not in the file, or lies in the past */
       const last = ev.to ? D.num(ev.to) : Infinity;
-      for (const x of except.values())
+      for (const [w, x] of except) {
+        yield* breathe();
+        if (x.done) ev.over.push(keyOf(w), track(keyOf(w), 1));
         if (x.e)
           parts(x.e, x.e.w).forEach((p, t) => {
             if (x.put.has(t) || p.day > last) return;
@@ -947,6 +1019,9 @@ const Ics = (() => {
             block(p, track(keyOf(x.w), t), x.e);
             if (ev.partial && ev.blocks.length > n) ev.blocks[n].orig = D.fromNum(dayNo(wallHere(m, x.w)) + t);
           });
+      }
+
+      for (const [w, t] of nights) ev.over.push(track(keyOf(w), t));
 
       const seen = new Set();
       ev.blocks = ev.blocks.filter(b => !seen.has(b.key) && seen.add(b.key));
@@ -956,6 +1031,7 @@ const Ics = (() => {
       ev.notes = [...notes];
       ev.lost = m.lost || "";
       ev.allDay = !!m.date;
+      yield* breathe(0);
       if ([...asked].some(z => z.over)) return skip(title, "Its time zone is too long to work out");
       const size = ev.blocks.length + sum(ev.repeats, r => 1 + Object.keys(r.odd).length);
       if (!size && !ev.gone.length)
@@ -967,7 +1043,9 @@ const Ics = (() => {
 
     /* ---- the same event can be in a file more than once ---- */
     const groups = new Map();
+    let seenRaw = 0;
     for (const raw of cal.events) {
+      if (++seenRaw % 1000 === 0) yield 0;
       const id = raw.UID ? words(raw.UID.v, LIMIT.line) : "";
       raw.id = shortId(id || "x-" + hash([raw.SUMMARY, raw.DTSTART, raw.RRULE].map(x => (x ? x.v : "")).join("|")));
       if (!groups.has(raw.id)) groups.set(raw.id, new Map());
@@ -982,7 +1060,7 @@ const Ics = (() => {
       return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0);
     };
     let i = 0;
-    for (const [uid, g] of groups) {
+    events: for (const [uid, g] of groups) {
       const sets = [[]];
       for (const [k, l] of g) {
         l.sort(newer);
@@ -1001,26 +1079,44 @@ const Ics = (() => {
       }
       for (const s of sets) {
         const apart = typeof s[0] === "string";
-        const ev = series(apart ? s[0] : uid, apart ? s.slice(1) : s);
+        const it = series(apart ? s[0] : uid, apart ? s.slice(1) : s);
+        let x;
+        try {
+          for (x = it.next(); !x.done; x = it.next()) yield i / groups.size;
+        } catch (e) {
+          if (e !== TIRED) throw e;
+          skip("", "The file holds more than can be read in one go", groups.size - i);
+          break events;
+        }
+        const ev = x.value;
         if (ev) out.events.push(ev);
-        yield ++i / groups.size;
+        yield i / groups.size;
       }
-      if (work > LIMIT.work) {
-        skip("", "The file holds more than can be read in one go", groups.size - i);
-        break;
-      }
+      i++;
     }
     if (cal.todos) skip("", "A to-do, not an event", cal.todos);
     if (cal.lost) skip("", "The file holds more than can be read in one go", cal.lost);
     return out;
   }
 
+  /* What a file that is no calendar probably is, and what to do about it */
+  const instead = text => {
+    const head = text.replace(/^\ufeff/, "").trimStart().slice(0, 400);
+    if (!head) return "This file is empty.";
+    if (head.startsWith("PK\u0003\u0004"))
+      return "This is a zip file. Google Calendar packs its export like this. Open the zip first, then choose the .ics file inside it.";
+    if (head[0] === "<")
+      return "This is a web page, not a calendar file. The link may have needed you to sign in first.";
+    if (head[0] === "{" && text.includes('"planner-2027"'))
+      return "This is a copy of a planner, not a calendar file. Open it with Import under Your data.";
+    return "This is not a calendar file, so nothing was changed. Those end in .ics.";
+  };
   function* reading(text, o) {
     if (text.length > LIMIT.bytes) return { error: "This file is too big to read safely, so nothing was changed." };
     const it = scan(text);
     let x = it.next();
     for (; !x.done; x = it.next()) yield x.value / 2;
-    if (!x.value.found) return { error: "This is not a calendar file, so nothing was changed." };
+    if (!x.value.found) return { error: instead(text) };
     const b = build(x.value, o);
     let y = b.next();
     for (; !y.done; y = b.next()) yield 0.5 + y.value / 2;
@@ -1257,5 +1353,5 @@ const Ics = (() => {
         .join("\r\n") + "\r\n";
     return { text, ...got };
   }
-  return { read, readSlowly, decode, write, LIMIT, OWN, idOf, splitId, daysOf, fold };
+  return { read, reading, readSlowly, decode, write, LIMIT, OWN, idOf, splitId, daysOf, fold };
 })();
