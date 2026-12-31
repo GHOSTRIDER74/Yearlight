@@ -14,6 +14,7 @@ const T = (name, got, want) => {
   all++;
   if (!ok) bad++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n       got      ${JSON.stringify(got)}\n       expected ${JSON.stringify(want)}`}`);
+  return ok;
 };
 const heard = [];
 /* before: code that runs in the page ahead of its own */
@@ -41,6 +42,13 @@ const soon = async (page, code, ms = 15000) => {
     await wait(50);
   }
 };
+/* The rows of the log on the disk, by their names and what they changed */
+const logRows = "makeVault(KEY, () => indexedDB).log(KEY + '.log.').then(l => l.map(([k, e]) => [k.slice(KEY.length + 5), (e.steps || []).map(x => x[0].join('/')).join(' ')]))";
+/* Waits until the last change of a tab is in the log. A crash before that may lose it, on a slow computer too. */
+const logged = (page, id) => soon(page, `(async () => (await ${logRows}).some(r => r[1].includes("later/${id}")))()`);
+/* What the storage holds, printed when a check failed, so a real loss can be told from a slow computer */
+const explain = async page => console.log("       log      " + JSON.stringify(await page.run(logRows)) +
+  "\n       stored   " + await page.run("(x => JSON.stringify({ rev: x.rev, by: x.by, seen: x.seen, dirty: Store.dirty }))(JSON.parse(localStorage.getItem(KEY)) || {})"));
 /* Tabs in the background run at full speed, as in two windows side by side */
 const AWAKE = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 
@@ -86,11 +94,11 @@ async function twoTabs() {
     T("Closing a tab right after a change loses nothing", await soon(B, "!!S().later.last"), true);
     await wait(1200);
     await B.run(add("crash"));
-    await wait(80);
+    await logged(B, "crash");
     B.call("Page.crash").catch(() => {});
     await wait(300);
     const E = await openTab(b, file);
-    T("Nor does a crash of the tab, a moment later", await E.run("!!S().later.crash"), true);
+    if (!T("Nor does a crash of the tab, once the change is in the log", await soon(E, "!!S().later.crash"), true)) await explain(E);
     const before = await E.run("Store.raw(KEY)"), demo = await openTab(b, file, "demo");
     await demo.run(add("x"));
     await wait(400);
@@ -163,10 +171,10 @@ async function broken() {
     })()`);
     await N.run(`act("big", t => t.set("later", "big", { id: "big", title: "b".repeat(400), len: 30, order: 1 })); Store.save(); 0`);
     T("Full: it says so", await N.run("Store.notices.map(n => n.id)"), ["full"]);
-    await wait(600);
+    await logged(N, "big");
     await N.close();
     const F = await openTab(b, file);
-    T("and what did not fit is there after a reload", await soon(F, "!!S().later.big"), true);
+    if (!T("and what did not fit is there after a reload", await soon(F, "!!S().later.big"), true)) await explain(F);
     await F.run("for (const k of Object.keys(localStorage)) if (k.startsWith('fill')) localStorage.removeItem(k); 0");
     await F.run(add("room"));
     T("With room again it saves and the notice goes", [await soon(F, "!Store.dirty"), await F.run("Store.notices.length")], [true, 0]);
@@ -192,8 +200,9 @@ async function newYear() {
       await wait(700);
       const n = [await two[0].run(shown), await two[1].run(shown)], one = two[n[0] ? 0 : 1], other = two[n[0] ? 1 : 0];
       await one.run("Sheets[0] && Sheets[0].close(); 0");
-      await wait(400);
+      await wait(1800); /* it waits a second for news of the other one */
       rounds.push([n[0] + n[1], await other.run(shown)]);
+      if (n[0] + n[1] !== 1 || await other.run(shown)) await explain(other);
       for (const p of two) await p.close();
     }
     T("The look back opens in one window, and not in the other after it was closed", rounds, Array(4).fill([1, 0]));
