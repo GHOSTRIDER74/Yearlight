@@ -145,14 +145,14 @@ test("automatic checks: never before they are turned on, then at most once a day
 test("two clicks at once are one check", async t => { const { u, s } = await setup(t); await Promise.all([u.check(), u.check()]); assert.equal(s.asked.length, 1); });
 
 /* ---- a press while the app is looking by itself ---- */
-/* The check by itself is held up until let() is called */
+/* The check, by itself or asked for, is held up until open() is called */
 async function busy(t, more) {
   let let1; const gate = new Promise(done => { let1 = done; }); let first = true;
   const box = await setup(t, { answer: (q, r) => {
     if (!q.url.endsWith("/latest") || !first) return false;
     first = false; gate.then(() => { if (!r.destroyed) r.writeHead(302, { location: `${BASE}/releases/tag/v2.1.0` }).end(); }); return true;
   } }, { kept: { updateAuto: true, updateFound: "2.1.0" }, ...more });
-  const quiet = box.u.auto(); while (!box.s.asked.length) await wait(5);
+  const quiet = more?.ask ? box.u.check() : box.u.auto(); while (!box.s.asked.length) await wait(5);
   return { ...box, quiet, open: let1 };
 }
 test("Update now works while the app is looking by itself, and one press is enough", async t => {
@@ -163,6 +163,13 @@ test("Check for updates answers while the app is looking by itself, without aski
   const { u, s, seen, open } = await busy(t), p = u.check(); assert.equal(u.view().state, "checking"); open(); await p;
   assert.deepEqual([u.view().state, u.view().found, s.asked.length], ["idle", "2.1.0", 1]); assert.equal(seen[0].state, "checking");
   const off = await busy(t), q = off.u.check(); await off.s.close(); await q; assert.equal(off.u.view().error, TEXT.offline);
+});
+test("Update now works while a check that was asked for is running, also one that began by itself", async t => {
+  const { u, steps, seen, quiet, open } = await busy(t), c = u.check(), a = u.install(), b = u.install(); setTimeout(open, 100); await Promise.all([a, b, c, quiet]);
+  assert.deepEqual(steps, ["backup 2.1.0", "run"]); assert.equal(u.view().state, "installing");
+  assert.deepEqual([...new Set(seen.map(v => v.state))], ["checking", "downloading", "installing"]); assert.ok(seen.every(v => v.error === ""));
+  const box = await busy(t, { ask: true }), d = box.u.install(); setTimeout(box.open, 100); await Promise.all([d, box.quiet]);
+  assert.deepEqual(box.steps, ["backup 2.1.0", "run"]); assert.deepEqual([...new Set(box.seen.map(v => v.state))], ["checking", "downloading", "installing"]);
 });
 test("quitting right after the press starts no download", async t => {
   const { u, s, steps, open } = await busy(t), p = u.install(); u.end(); open(); await p; assert.deepEqual([steps, s.asked.length], [[], 1]);

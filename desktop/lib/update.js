@@ -217,12 +217,12 @@ class Updater {
     });
   }
   /* The one click: download, compare with the checksum, back up, start the installer.
-     A check that nobody asked for must not swallow the click, so it is ended and the click goes first.
+     A check must not swallow the click, whoever asked for it, so it is ended without a word and the click goes first.
      The download gets a new folder of its own, because an installer looks for parts of Windows beside itself first. The file is held
      before it is read for the last time and until the app has closed, so what starts is what was checked. A computer where it
      cannot be held gets the download page: a file that some other program could still swap is never started. */
   install() {
-    if (this.#check && this.#check.quiet) { const p = this.#busy; this.#check = null; this.stop(); return p.then(() => this.install()); }
+    if (this.#check) { const p = this.#busy; this.#check.quiet = true; this.#check = null; this.stop(); return p.then(() => this.install()); }
     const version = this.keep.get("updateFound"); if (this.#over || this.how !== "install" || !isNewer(version, this.current)) return this.#busy || Promise.resolve();
     return this.#once(async signal => {
       this.#blocked = false; this.#share = 0; this.#set("downloading"); let told = 0, free = null;
