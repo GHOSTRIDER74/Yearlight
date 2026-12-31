@@ -10,6 +10,12 @@ const goalHome = memo(() => {
 /* The goal of a later year that carries this one on */
 const goalNext = id => goalList().find(g => g.from === id);
 const goalsLeft = y => goalsIn(y).filter(g => goalInfo(g.id).frac < 1 - 1e-9 && !goalNext(g.id));
+/* "Read 24 books in 2027" goes on as "Read 24 books in 2028". Not in "Read the books published in 2027": there the year
+   says which books. */
+const goalNameIn = (g, to) =>
+  g.name.replace(/(\S+)( (?:in|during) )(20\d\d)(\.?)$/i, (all, word, by, y, dot) =>
+    +y !== goalYear(g) || /(ed|written|made|taken|bought|born|begun|sold|held|won|built|sent)$/i.test(word) ? all : word + by + to + dot,
+  );
 /* Copies unfinished goals into a later year. Steps and numbers counted by hand go on from where they were; numbers that
    count by themselves start again, because they belong to their year. The old goal stays as it ended. */
 function carryGoals(ids, to) {
@@ -20,7 +26,7 @@ function carryGoals(ids, to) {
       if (!g.id || goalNext(id)) continue; /* gone, or already carried over in another tab */
       const n = uid(),
         gone = to === now[0] && g.month && g.month < now[1];
-      t.set("goals", n, { ...g, id: n, year: to, month: gone ? null : g.month, created: D.today(), from: id });
+      t.set("goals", n, { ...g, id: n, name: goalNameIn(g, to), year: to, month: gone ? null : g.month, created: D.today(), from: id });
     }
   });
 }

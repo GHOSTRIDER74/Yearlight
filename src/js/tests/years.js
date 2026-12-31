@@ -410,6 +410,15 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     act("d", t => t.del("goals", goalNext("steps").id));
     carryGoals(["steps"], 2028);
     T("A month already gone is left open", now("steps").month, null);
+    const names = ["Read 24 books in 2027", "Run a marathon in 2027", "Swim during 2027.", "Read the books published in 2027", "File the taxes for 2027", "Beat my time in 2025", "Flat 2027"];
+    reset({ goals: goals(...names.map(n => goal(n, 2027))) });
+    carryGoals(names, 2028);
+    T(
+      "A name that ends in its year gets the new one, unless the year says which books or taxes",
+      names.map(n => now(n).name),
+      ["Read 24 books in 2028", "Run a marathon in 2028", "Swim during 2028.", ...names.slice(3)],
+    );
+    T("The old goals keep their names", names.map(n => S().goals[n].name), names);
   });
 
   group("The first open of a new year", async () => {
@@ -464,7 +473,7 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
 
     start("2028-01-02", "09:00");
     const line1 = [],
-      locks = { request: (name, f) => (line1.push(name), Promise.resolve().then(f)) };
+      locks = { request: (name, o, f) => (line1.push(name), Promise.resolve({ name }).then(f)) };
     NewYear.check(locks);
     act("s", t => t.set("years", "2027", "asked", true), { undo: false });
     await null;
@@ -475,6 +484,14 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
     await null;
     await null;
     T("The one whose turn it is does", Sheets.length, 1);
+    close();
+    start("2028-01-02", "09:00");
+    /* The other window closed it, but the browser has not passed that on yet */
+    NewYear.check({ request: async (name, ...o) => o.length > 1 ? o[1](null) : new Promise(done => setTimeout(done, 80)).then(o[0]) });
+    await new Promise(done => setTimeout(done, 130));
+    act("s", t => t.set("years", "2027", "asked", true), { undo: false });
+    await new Promise(done => setTimeout(done, 1300));
+    T("A window that waited gives the news a moment to arrive", Sheets.length, 0);
     close();
     start("2028-01-02", "09:00");
     NewYear.check({ request: async () => { throw new Error("SecurityError"); } });

@@ -32,13 +32,28 @@ const NewYear = (() => {
   const free = () => !Sheets.length && !typing(document.activeElement);
   /* Several windows may start together, or be open at midnight. The browser gives this name to one of them, which keeps it
      while the look back is on the screen. The others wait their turn, and by then it has been seen. */
-  const alone = (y, locks) =>
-    locks
-      .request(`${KEY}.newyear`, () => {
+  const alone = async (y, locks) => {
+    const name = `${KEY}.newyear`,
+      look = () => due() === y && free() && new Promise(done => open(y, done));
+    try {
+      const waits = await locks.request(name, { ifAvailable: true }, async lock => {
+        if (!lock) return true;
         Store.syncIn();
-        if (due() === y && free()) return new Promise(done => open(y, done));
-      })
-      .catch(() => free() && open(y)); /* no such names here: better twice than never */
+        await look();
+      });
+      if (!waits) return;
+      await locks.request(name, async () => {
+        /* The other window has just closed it. The browser may take a moment to pass that on. */
+        for (let i = 0; i < 10 && due() === y; i++) {
+          await new Promise(done => setTimeout(done, 100));
+          Store.syncIn();
+        }
+        await look();
+      });
+    } catch (e) {
+      if (free()) open(y); /* no such names here: better twice than never */
+    }
+  };
   function open(y, done = () => {}) {
     if (showing) return done();
     showing = true;
