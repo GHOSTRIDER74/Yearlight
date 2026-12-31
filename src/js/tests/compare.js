@@ -274,6 +274,230 @@ Tests.add(({ T, group, at, reset, lift, habit }) => {
     T("No words of cause", /because|thanks to|due to|led to|caused|made you|helped/i.test(words), false);
   });
 
+  group("Two years worked out by hand", () => {
+    /* The clock stands at March 10, 2028, so both years count from January 1 to March 10.
+       2027: water, focus, mood and the habit on January 1 to 20, the habit alone on February 1 to 3.
+       2028: the same on January 1 to 20, the habit alone on February 1 to 26. */
+    at("2028-03-10");
+    reset();
+    const bench = kg => ({ split: "", items: [lift("bench", 10, [[kg, 10]])], runs: [] }),
+      far = km => ({ split: "", items: [], runs: [{ km, sec: km * 300, at: 1 }] }),
+      month = (y, ml, min, gym) =>
+        fill(`${y}-01-01`, `${y}-01-20`, (k, i) => ({
+          goal: 2500,
+          water: water(ml),
+          focus: [{ min, at: 1, id: k }],
+          journal: { mood: (y === 2027 ? 3 : 4) - (i < 10 ? 0 : 1), at: 1 },
+          ...(gym[i + 1] ? { workout: gym[i + 1] } : {}),
+        }));
+    month(2027, 2000, 30, { 2: bench(60), 4: bench(60), 6: bench(60), 8: far(8) });
+    month(2028, 2500, 45, { 2: bench(75), 4: bench(75), 6: bench(75), 8: bench(75), 9: far(10), 10: far(2) });
+    const log = {};
+    for (const [a, b] of [
+      ["2027-01-01", "2027-01-20"],
+      ["2027-02-01", "2027-02-03"],
+      ["2028-01-01", "2028-01-20"],
+      ["2028-02-01", "2028-02-26"],
+    ])
+      for (const k of D.range(a, b)) log[k] = 1;
+    habit("read", {}, "2027-01-01", log);
+    /* After March 10 last year. None of it may count. */
+    fill("2027-03-11", "2027-06-30", k => ({
+      water: water(9000),
+      focus: [{ min: 600, at: 1, id: k }],
+      journal: { mood: 5, at: 1 },
+      workout: far(100),
+    }));
+    goal("a", { year: 2027, doneAt: D.ms("2027-02-01", 600) });
+    goal("b", { year: 2027, doneAt: D.ms("2027-05-01", 600) });
+    goal("c", { year: 2027 });
+    goal("d", { year: 2028, doneAt: D.ms("2028-01-15", 600) });
+    goal("e", { year: 2028, doneAt: D.ms("2028-03-10", 500) });
+    ui.cmp = null;
+    const page = VDOM.make(h("div", compareCard(2028))),
+      rows = [...page.querySelectorAll(".yy > li")].map(li => [
+        li.querySelector("h3").textContent,
+        ...[...li.querySelectorAll("p")].map(p => p.textContent),
+      ]);
+    /* Score of a day: habit 25, water 15, workout 20, over the parts there are. 2027: 4 days of (25 + 20 + 12) / 60 = 95,
+       16 of (25 + 12) / 40 = 93, 3 of 25 / 40 = 63, together 2,057 / 23 = 89. 2028: 20 of 100 and 26 of 63, 3,638 / 46 = 79. */
+    T("Every number on the page", rows, [
+      ["Day score", "79 in 2028", "89 in 2027", "Down 10 (12%)"],
+      ["Workouts", "6 in 2028", "4 in 2027", "Up 2 (50%)"],
+      ["Weight lifted", "3,000 kg in 2028", "1,800 kg in 2027", "Up 1,200 kg (67%)"],
+      ["Distance run", "12 km in 2028", "8 km in 2027", "Up 4 km (50%)"],
+      ["Focus", "15 hours in 2028", "10 hours in 2027", "Up 5 hours (50%)"],
+      ["Habits kept", "67% in 2028", "33% in 2027", "Up 34 points"],
+      ["Water a day", "2,500 ml in 2028", "2,000 ml in 2027", "Up 500 ml (25%)"],
+      ["Mood", "3.5 in 2028", "2.5 in 2027", "Up 1.0"],
+      ["Goals finished", "2 in 2028", "1 in 2027", "Up 1 (100%)"],
+    ]);
+    T(
+      "The days behind them, with the dates they stand for",
+      /Days logged in that time: 46 in 2028, 23 in 2027\./.test(page.textContent),
+      true,
+    );
+    /* January 20 of 31, February 3 of 28 and 26 of 29. Today is not over, so its habit is not missed yet: 0 of 9, then 0 of 10. */
+    const by = id => row(pair(2028, 2027), id).by.map(m => [m[0].text, m[1].text]);
+    T(
+      "Month by month",
+      [by("habits").slice(0, 4), by("workouts").slice(0, 4), by("goals").slice(0, 4)],
+      [
+        [
+          ["65%", "65%"],
+          ["90%", "11%"],
+          ["0%", "0%"],
+          ["–", "–"],
+        ],
+        [
+          ["6", "4"],
+          ["0", "0"],
+          ["0", "0"],
+          ["–", "–"],
+        ],
+        [
+          ["1", "0"],
+          ["0", "1"],
+          ["1", "0"],
+          ["–", "–"],
+        ],
+      ],
+    );
+    const small = Compare.tally("habits", 2028, "03-10", "03-10", D.today());
+    T("A habit that is still open today is not missed", [small.v, small.n], [null, 0]);
+  });
+
+  group("What the other version got wrong", () => {
+    const card = y => {
+        ui.cmp = null;
+        return VDOM.make(h("div", compareCard(y))).textContent;
+      },
+      done = (id, year) => goal(id, { year, steps: [{ id: "s", text: "s", done: true }] });
+    /* A finished year with data, and nothing yet in the new one */
+    at("2027-01-02");
+    reset();
+    fill("2026-01-01", "2026-10-27", () => ({ water: water(500) }));
+    T("One year with entries is called by its own name", /is from 2026\./.test(card(2026)), true);
+    fill("2026-10-28", "2026-12-31", () => ({ water: water(500) }));
+    fill("2027-01-01", "2027-01-05", () => ({ water: water(500) }));
+    at("2027-01-05");
+    T(
+      "In early January the days counted are not given as those of the whole year",
+      /Days logged in that time: 5 in 2027, 5 in 2026\. That is too little/.test(card(2027)),
+      true,
+    );
+
+    at("2027-06-16");
+    reset();
+    fill("2025-01-01", "2025-02-09", () => ({ water: water(500) }));
+    fill("2026-01-01", "2026-02-09", () => ({ water: water(500) }));
+    ["a", "b", "c"].forEach(id => done(id, 2026));
+    goal("open", { year: 2025 });
+    const g = row(pair(2026, 2025), "goals");
+    T(
+      "Goals finished on an unknown day are in the total, in no month, and that is said",
+      [
+        g.a,
+        g.by.map(m => m[0].v),
+        /count in the total and in no month: 3 in 2026, 0 in 2025\./.test(card(2026)),
+      ],
+      ["3", Array(12).fill(null), true],
+    );
+    goal("now", { year: 2027, steps: [{ id: "s", text: "s", done: true }] });
+    const line = sameTimeLine("goals").c.join("");
+    T(
+      "Same time last year: undated goals of last year are named, and those of this year are surely done by now",
+      line,
+      "Same time last year: 0 goals finished. This year so far: 1. 3 were finished last year without a date.",
+    );
+
+    /* Two years with a gap between them */
+    reset();
+    fill("2024-01-01", "2024-02-29", () => ({ water: water(500) }));
+    fill("2027-01-01", "2027-03-01", () => ({ water: water(500) }));
+    const page = VDOM.make(h("div", ((ui.cmp = null), compareCard(2025))));
+    T("On a year without entries the two years that have them are chosen", [ui.cmp.a, ui.cmp.b], [2027, 2024]);
+    T("And no picker is left without a year", /Choose/.test(page.textContent), false);
+
+    /* On this day says what was done, never what was not */
+    reset();
+    act("x", t => {
+      for (const n of [1, 2, 3])
+        t.set("blocks", "b" + n, { id: "b" + n, title: "Plan " + n, day: "2026-06-16", start: n * 60, end: n * 60 + 30 });
+      t.set("days", "2026-06-16", "water", water(200));
+      t.set("days", "2025-06-16", "journal", { mood: 4, at: 1 });
+    });
+    habit("walk", {}, "2026-01-01", {});
+    habit("cook", {}, "2026-01-01", {});
+    const text = () => VDOM.make(h("div", OnThisDay("2027-06-16"))).textContent;
+    T(
+      "A day on which nothing planned was done is left out, and a mood alone is shown as a mood",
+      [/2026/.test(text()), /0 of/.test(text()), /2025/.test(text()), /Good/.test(text())],
+      [false, false, true, true],
+    );
+    act("x", t => t.set("days", "2026-06-16", "habits", "walk", { n: 1 }));
+    T(
+      "With one habit kept only that is said",
+      [/1 of 2 habits/.test(text()), /0 of 3/.test(text())],
+      [true, false],
+    );
+    act("x", t => t.del("days", "2025-06-16"));
+    act("x", t => t.del("days", "2026-06-16", "habits"));
+    T("And with nothing left there is no card", OnThisDay("2027-06-16"), null);
+
+    /* Which years the Year page can reach */
+    at("2027-11-16");
+    reset();
+    const next = () => {
+      ui.year = 2027;
+      ui.month = 0;
+      const b = VDOM.make(h("div", Pages.year.view())).querySelector('[aria-label="Your 2028"]');
+      return !!b && !b.disabled;
+    };
+    act("r", t => addBlock(t, { title: "x", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily" } }));
+    const endless = next();
+    act("r", t =>
+      addBlock(t, { title: "y", day: "2027-11-01", start: 60, end: 90, repeat: { type: "daily", until: "2028-03-01" } }),
+    );
+    T("Next year is there when a plan reaches into it, not for a repeat without an end", [endless, next()], [false, true]);
+
+    /* Exercises that are gone, and names of emoji */
+    reset();
+    act("w", t => {
+      t.set("days", "2027-01-02", "workout", { split: "", runs: [], items: [lift("gone1", 5, [[50, 5]])] });
+      t.set("days", "2027-01-03", "workout", { split: "", runs: [], items: [lift("gone2", 5, [[50, 5]])] });
+      t.set("days", "2027-01-04", "workout", { split: "", runs: [], items: [lift("bench", 5, [[60, 5]])] });
+    });
+    const names = [...VDOM.make(h("div", bestsCard(2027))).querySelectorAll("th[scope=row]")].map(x => x.textContent);
+    T(
+      "Exercises that no longer exist are not listed as bests",
+      [names.filter(x => x === "Removed exercise").length, names.includes("Bench press")],
+      [0, true],
+    );
+    const drawn = [],
+      pen = new Proxy(
+        {},
+        {
+          get: (o, k) =>
+            k === "fillText"
+              ? t => drawn.push(t)
+              : k === "measureText"
+                ? t => ({ width: t.length * 10 })
+                : k in o
+                  ? o[k]
+                  : () => ({ addColorStop() {} }),
+        },
+      );
+    YourYear.paint(pen, 2027, { name: "\u{1F389}".repeat(60) }, "sans-serif");
+    T(
+      "A long name of emoji is cut between two of them",
+      [drawn.some(t => /…$/.test(t)), drawn.some(t => /[\ud800-\udbff](?![\udc00-\udfff])/.test(t))],
+      [true, false],
+    );
+    ui.year = null;
+    ui.cmp = null;
+  });
+
   group("Same time last year", () => {
     at("2028-04-10");
     reset();
