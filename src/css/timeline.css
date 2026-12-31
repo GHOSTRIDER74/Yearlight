@@ -239,6 +239,16 @@ body.dragging * {
   .page > .plan {
     height: auto;
   }
+  .plan .head .shut {
+    margin-left: auto;
+    min-height: 44px;
+  }
+  .b-when > :first-child {
+    grid-column: 1 / -1;
+  }
+  .b-when {
+    grid-template-columns: 1fr 1fr;
+  }
   .plan-grid {
     display: flex;
     flex-direction: column;

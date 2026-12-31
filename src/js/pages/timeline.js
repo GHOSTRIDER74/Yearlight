@@ -152,7 +152,7 @@ const scheduleLater = (id, k, start) => {
   toast(`${l.title}, ${D.span(start, end)}`, { undo: x });
 };
 function runLate(k, by) {
-  const b = blocksOn(k).filter(x => !x.done);
+  const b = blocksOn(k).filter(x => !x.done && !x.sent);
   if (!b.length) {
     toast("Nothing left to push");
     return;
@@ -189,7 +189,8 @@ const lateButton = k =>
     "Running late",
   );
 
-let scroller = null;
+let scroller = null,
+  laterText = ""; /* typed under Later and not added yet, kept while the timeline is closed */
 const laneMin = y => {
   const r = scroller.querySelector(".tl-lane").getBoundingClientRect();
   return (y - r.top) / PX;
@@ -277,7 +278,8 @@ function planPage(k) {
     all = ghost ? list.concat(ghost) : list,
     pos = lanes(all),
     [d, n] = doneOf(k),
-    later = Object.values(S().later).sort(byOrder);
+    later = Object.values(S().later).sort(byOrder),
+    shut = h("button", { class: "btn sm primary shut", key: "shut", onclick: closePlan }, "Close");
   const first = list.length ? list[0].start : S().settings.wake,
     at = (Math.min(today ? now : first, Math.max(first, today ? now - 120 : 0)) - 60) * PX;
   return h(
@@ -305,6 +307,7 @@ function planPage(k) {
         ),
       ),
       h("span", { class: "aside num" }, n ? `${d} of ${n} done` : ""),
+      phone() && shut,
       h(
         "div",
         { class: "right" },
@@ -328,7 +331,7 @@ function planPage(k) {
         ),
         lateButton(k),
         h("button", { class: "btn sm", onclick: () => newBlock(k) }, icon("plus"), "New block"),
-        h("button", { class: "btn sm primary", onclick: closePlan }, "Close"),
+        !phone() && shut,
       ),
     ),
     h(
@@ -463,6 +466,7 @@ function planPage(k) {
                 const i = e.currentTarget.elements.what,
                   v = i.value.trim();
                 if (!v) return;
+                laterText = "";
                 const id = uid();
                 act(`Added ${v}`, t =>
                   t.set("later", id, { id, title: cap(v), len: Parser.lengthOf(v), order: Date.now() }),
@@ -477,6 +481,10 @@ function planPage(k) {
               placeholder: "Something for later",
               autocomplete: "off",
               maxlength: 200,
+              value: laterText,
+              oninput: e => {
+                laterText = e.currentTarget.value;
+              },
             }),
             ib("plus", "Add to Later", null, "solid", { type: "submit" }),
           ),
@@ -581,7 +589,7 @@ function blockSheet(b, id) {
         ),
       h(
         "div",
-        { class: "grid3" },
+        { class: "grid3 b-when" },
         h(
           "label",
           { class: "lab" },
@@ -773,7 +781,7 @@ Pages.today = {
     ];
   },
   enter(was) {
-    if (was !== "today") draft = "";
+    if (was !== "today") draft = laterText = "";
     ui.plan = false;
   },
 };

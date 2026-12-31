@@ -435,6 +435,7 @@ function workoutCard(k) {
               : w.done
                 ? `${w.done} of ${w.total} sets done`
                 : `${w.total} sets planned`;
+  const name = split || trained(k) ? workName(k) : "Not set";
   const act1 = !split
     ? "Plan my week"
     : off || w.finished
@@ -459,7 +460,7 @@ function workoutCard(k) {
         "div",
         { class: "txt" },
         h("div", { class: "card-h" }, h("h2", "Workout")),
-        h("div", { class: "big clip2" }, split || trained(k) ? workName(k) : "Not set"),
+        h("div", { class: "big clip2", style: { "--long": Math.max(...name.split(/[\s-]+/).map(w => w.length)) } }, name),
         h("p", { class: "muted num", style: "margin-top:4px" }, line),
         h("div", { class: "sp" }),
         h(
@@ -682,7 +683,7 @@ function focusCard() {
           )
         : h(
             "button",
-            { class: "go", "aria-label": `Start ${len} minutes of focus`, onclick: () => Focus.start(len) },
+            { class: "go", "aria-label": `Start ${len} minutes of focus`, onclick: once(() => startFocus(len)) },
             h("span", { class: "n" }, icon("play"), String(len)),
             h("span", { class: "s" }, "Focus"),
           ),
