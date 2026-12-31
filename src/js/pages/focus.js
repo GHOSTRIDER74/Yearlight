@@ -110,9 +110,14 @@ const Focus = (() => {
         : "Yearlight";
     if (g && g.running)
       for (const el of document.querySelectorAll("[data-focus-left]")) el.textContent = D.mmss(Math.ceil(left(g)));
-    if (g && g.running)
-      for (const el of document.querySelectorAll("[data-focus-arc]"))
-        el.style.strokeDashoffset = String(+el.dataset.focusArc * ((left(g) * 1000) / g.dur));
+    if (g && g.running) {
+      const x = 1 - (left(g) * 1000) / g.dur;
+      for (const el of document.querySelectorAll("[data-focus-arc]")) {
+        el.setAttribute("stroke-dashoffset", SunPath.gone(x));
+        el.style.opacity = "1";
+      }
+      for (const el of document.querySelectorAll("[data-focus-sun]")) el.setAttribute("transform", SunPath.turn(x));
+    }
   }
   return { cur, spent, left, start, pause, resume, end, beat: beatFocus };
 })();
@@ -140,11 +145,56 @@ const ring = (x, inner, o = {}) => {
         cy: 50,
         r,
         "stroke-dasharray": C,
-        "data-focus-arc": o.live ? C : null,
         style: { "stroke-dashoffset": String(C * (1 - clamp(x, 0, 1))), opacity: x > 0.002 ? "1" : "0" },
       }),
     ),
     inner,
+  );
+};
+
+/* A focus session as the sun's way over the horizon: it rises at the start, stands
+   highest half way and sets at the end. x is the part that is over, 0..1 */
+const SunPath = {
+  FROM: 150,
+  SWEEP: 240,
+  R: 44,
+  len: (240 / 180) * Math.PI * 44,
+  turn: x => `rotate(${(SunPath.FROM + SunPath.SWEEP * clamp(x, 0, 1)).toFixed(2)} 50 50)`,
+  gone: x => (SunPath.len * (1 - clamp(x, 0, 1))).toFixed(2),
+};
+const sunPath = (x, inner, o = {}) => {
+  const at = deg => [
+      50 + SunPath.R * Math.cos((deg * Math.PI) / 180),
+      50 + SunPath.R * Math.sin((deg * Math.PI) / 180),
+    ],
+    [ax, ay] = at(SunPath.FROM),
+    [bx, by] = at(SunPath.FROM + SunPath.SWEEP),
+    d = `M${ax.toFixed(2)} ${ay.toFixed(2)}A${SunPath.R} ${SunPath.R} 0 1 1 ${bx.toFixed(2)} ${by.toFixed(2)}`;
+  return h(
+    "div",
+    { class: "ring sun" + (o.live ? " live" : "") + (o.big ? " big" : "") },
+    h(
+      "svg",
+      { viewBox: "0 0 100 100", fill: "none", "stroke-linecap": "round", "aria-hidden": "true" },
+      h("path", { class: "way", d }),
+      h("path", {
+        class: "past",
+        d,
+        "stroke-dasharray": SunPath.len.toFixed(2),
+        "data-focus-arc": o.live ? "1" : null,
+        "stroke-dashoffset": SunPath.gone(x),
+        style: { opacity: x > 0.002 ? "1" : "0" },
+      }),
+      h("path", { class: "ground", d: `M${(ax - 9).toFixed(1)} ${ay.toFixed(2)}H${(bx + 9).toFixed(1)}` }),
+      h(
+        "g",
+        { "data-focus-sun": o.live ? "1" : null, transform: SunPath.turn(x) },
+        h("circle", { class: "halo", cx: 50 + SunPath.R, cy: 50, r: o.big ? 6 : 9 }),
+        h("circle", { class: "disc", cx: 50 + SunPath.R, cy: 50, r: o.big ? 2.7 : 4.4 }),
+      ),
+    ),
+    inner,
+    o.below && h("span", { class: "below muted num" }, o.below),
   );
 };
 
@@ -417,16 +467,19 @@ function focusDial() {
   return h(
     "section",
     { class: "card glass dial" + (f && f.running ? " live" : ""), "aria-label": "Focus timer" },
-    ring(
-      f ? (left * 1000) / f.dur : 1,
+    sunPath(
+      f ? 1 - (left * 1000) / f.dur : 0,
       h(
         "div",
         { class: "in" },
         h("span", { class: "what clip" }, rest ? "Break" : f ? f.label || "Focus" : b ? b.title : "Focus"),
         h("span", { class: "time num", role: "timer", "data-focus-left": f ? true : null }, D.mmss(Math.ceil(left))),
-        h("span", { class: "muted num" }, ends ? `until ${D.time(ends.min)}` : f ? "Paused" : "Ready when you are"),
       ),
-      { live: !!f, w: 2 },
+      {
+        live: !!f,
+        big: true,
+        below: ends ? `until ${D.time(ends.min)}` : f ? "Paused" : "Ready when you are",
+      },
     ),
     h(
       "div",

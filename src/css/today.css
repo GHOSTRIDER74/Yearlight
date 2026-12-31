@@ -33,6 +33,7 @@
   box-shadow: none;
   font-size: 15.5px;
   min-height: 44px;
+  text-overflow: ellipsis;
 }
 .say .field:focus {
   background: transparent;
@@ -123,12 +124,12 @@
   height: 100%;
   min-height: 0;
 }
-/* The figure and the glass stand in their cards and rise out of the top */
+/* The figure stands in its card and rises out of the top */
 .t-work .fig {
   position: relative;
   height: 100%;
   min-height: 0;
-  filter: drop-shadow(0 0 9px rgba(70, 235, 180, 0.28));
+  filter: drop-shadow(0 0 10px rgba(255, 150, 80, 0.2));
   pointer-events: none;
 }
 .t-work .fig svg {
@@ -163,24 +164,21 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.t-water {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding-left: 102px;
-  height: 100%;
-  min-height: 0;
-}
+/* The water of the day lies in the card like a lake; the words stand in front of it */
 .t-water canvas {
   position: absolute;
-  left: 0;
-  bottom: -2px;
-  width: 88px;
-  height: 214px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   display: block;
   pointer-events: none;
 }
+.t-water::before {
+  z-index: 1; /* the lit edge of the card stays above the water */
+}
 .t-water .txt {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -189,12 +187,17 @@
 .t-water .big {
   font-variant-numeric: tabular-nums;
 }
-.btn.water {
-  background: rgba(88, 178, 255, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(120, 192, 255, 0.42);
+.t-water .muted {
+  color: var(--ink);
 }
-.btn.water:hover {
-  background: rgba(88, 178, 255, 0.3);
+.btn.water,
+.t-water .ib.solid {
+  background: rgb(var(--deep) / 0.42);
+  box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.3);
+}
+.btn.water:hover,
+.t-water .ib.solid:hover {
+  background: rgb(var(--deep) / 0.62);
 }
 .ring {
   position: relative;
@@ -256,6 +259,54 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.ring.sun > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.sun .way {
+  stroke: rgb(var(--w) / 0.34);
+  stroke-width: 1.3;
+  stroke-dasharray: 0.1 4.6;
+}
+.sun .past {
+  stroke: var(--dawn);
+  stroke-width: 3.4;
+  transition: stroke-dashoffset var(--slow) linear;
+}
+.sun .ground {
+  stroke: rgb(var(--w) / 0.42);
+  stroke-width: 1.2;
+}
+.sun .disc {
+  fill: var(--dawn);
+}
+.sun .halo {
+  fill: var(--dawn);
+  opacity: 0.26;
+}
+.sun.live .halo {
+  opacity: 0.4;
+}
+.sun.big .way {
+  stroke-width: 0.7;
+  stroke-dasharray: 0.1 2.3;
+}
+.sun.big .past {
+  stroke-width: 1.4;
+}
+.sun.big .ground {
+  stroke-width: 0.4;
+}
+/* the time stands in the sky, its name below the horizon */
+.t-ring .sun button.go {
+  justify-content: flex-end;
+  padding-bottom: 5px;
+  gap: 17px;
 }
 .t-ring .ring .go svg {
   width: 15px;
@@ -327,8 +378,11 @@
   line-height: 1.2;
 }
 .strip .d[aria-current] {
-  background: linear-gradient(180deg, rgba(70, 220, 165, 0.36), rgba(40, 150, 112, 0.2)), rgb(var(--deep) / 0.34);
-  box-shadow: inset 0 0 0 1px rgb(var(--rim) / 0.42);
+  background: linear-gradient(180deg, rgb(var(--w) / 0.16), rgb(var(--w) / 0.05));
+}
+.strip .d[aria-current] small {
+  color: var(--late);
+  font-weight: 600;
 }
 .strip .d.sel:not([aria-current]) {
   box-shadow: inset 0 0 0 1.5px rgb(var(--w) / 0.6);
@@ -372,13 +426,6 @@
   .t-work .fig svg {
     height: 226px;
   }
-  .t-water {
-    padding-left: 88px;
-  }
-  .t-water canvas {
-    width: 80px;
-    height: 194px;
-  }
   .t-work .big {
     font-size: 22px;
   }
@@ -412,11 +459,6 @@
     height: 190px;
   }
   .t-work .fig svg {
-    height: 190px;
-    bottom: 0;
-  }
-  .t-water canvas {
-    width: 78px;
     height: 190px;
     bottom: 0;
   }

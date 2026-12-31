@@ -170,15 +170,6 @@ body:not([data-page="today"]) #sky::after {
   height: 296px;
   bottom: -8px;
 }
-.t-deck .t-water {
-  padding-left: 102px;
-}
-.t-deck .t-water canvas {
-  height: 252px;
-  width: 104px;
-  left: -10px;
-  bottom: -4px;
-}
 .t-deck .btn.water {
   min-height: 40px;
 }
@@ -393,13 +384,6 @@ body[data-page="year"] #sky canvas.scene {
   .t-deck .t-work .fig svg {
     height: 272px;
   }
-  .t-deck .t-water {
-    padding-left: 86px;
-  }
-  .t-deck .t-water canvas {
-    width: 88px;
-    height: 214px;
-  }
   .l-t {
     font-size: 32px;
   }
@@ -463,7 +447,7 @@ body[data-page="year"] #sky canvas.scene {
     display: block;
     padding: 0;
   }
-  /* half a screen each: the figure and the glass stand beside their words */
+  /* half a screen each: the figure stands beside its words */
   .t-deck .t-work,
   .t-deck .t-water {
     height: 224px;
@@ -479,20 +463,8 @@ body[data-page="year"] #sky canvas.scene {
   .t-deck .t-work .big {
     font-size: 21px;
   }
-  .t-deck .t-water {
-    padding-left: 64px;
-  }
-  .t-deck .t-water canvas {
-    width: 66px;
-    height: 161px;
-    left: -8px;
-    bottom: 48px;
-  }
   .t-deck .t-water .big {
     font-size: 24px;
-  }
-  .t-deck .t-water .row {
-    margin-left: -64px;
   }
   .t-deck .t-work .btn,
   .t-deck .btn.water {

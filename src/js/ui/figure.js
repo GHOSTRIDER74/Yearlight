@@ -4,7 +4,9 @@
    mirrored layer, so both halves are lit from the upper left.
    Figure.MUSCLES            id -> {label, views}
    Figure.svg(view, opts)    'front' | 'back'; opts: interactive, idPrefix, detail
-   Figure.paint(svg, levels) levels: {chest: 0..1, ...}; missing ids go grey
+   Figure.paint(svg, levels) levels: {chest: 0..1, ...}; missing ids stay stone
+   A body of stone before sunrise: worked muscles catch the light like peaks,
+   copper at first, gold in full sun.
    ========================================================================= */
 const Figure = (() => {
   "use strict";
@@ -615,9 +617,11 @@ const Figure = (() => {
     rimw: 3.8,
   };
   const hue = (v, r, b) => `rgb(${Math.round(v * r)},${Math.round(v)},${Math.round(v * b)})`;
-  const GREY = hue(TUNE.grey, 1.04, 0.97),
-    DARK = hue(TUNE.dark, 1.14, 0.94),
-    MINT = "#63f2ad";
+  const GREY = hue(TUNE.grey, 0.86, 1.2),
+    DARK = hue(TUNE.dark, 0.8, 1.3),
+    COPPER = "#d0683f",
+    GOLD = "#ffc375",
+    GLOW = "#ff9d5c";
   function lightFilter(id) {
     const T = TUNE;
     const f = el("filter", {
@@ -662,7 +666,7 @@ const Figure = (() => {
       type: "matrix",
       values: `0 0 0 0 ${c[0]}  0 0 0 0 ${c[1]}  0 0 0 0 ${c[2]}  ${k} ${k} ${k} 0 ${o}`,
     });
-    add("feColorMatrix", { ...veil([0.155, 0.131, 0.122], -T.sh, T.sh * T.mid), result: "sh" });
+    add("feColorMatrix", { ...veil([0.1, 0.125, 0.165], -T.sh, T.sh * T.mid), result: "sh" });
     add("feColorMatrix", { ...veil([1, 0.975, 0.95], T.hi, -T.hi * T.mid), result: "hi" });
     const m = el("feMerge", { result: "m" });
     for (const n of ["sh", "hi"]) m.appendChild(el("feMergeNode", { in: n }));
@@ -684,13 +688,15 @@ const Figure = (() => {
       el("feGaussianBlur", { stdDeviation: s }),
     );
 
-  /* grey -> mint; already clearly tinted at a low level, never flat */
+  /* stone -> copper -> gold; already clearly tinted at a low level, never flat */
   const rgbOf = h => (h[0] === "#" ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : h.match(/\d+/g).map(Number));
   const tone = l => {
     const t = l > 0 ? 0.26 + 0.74 * Math.pow(l, 0.8) : 0,
-      a = rgbOf(GREY),
-      b = rgbOf(MINT);
-    return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
+      half = t < 0.55,
+      a = rgbOf(half ? GREY : COPPER),
+      b = rgbOf(half ? COPPER : GOLD),
+      k = half ? t / 0.55 : (t - 0.55) / 0.45;
+    return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(",")})`;
   };
   const FADE = ".25s ease-out";
 
@@ -743,7 +749,7 @@ const Figure = (() => {
     const glow = (cls, filter, width) =>
       ["a", "b"].forEach(n => {
         const e = layer(`${cls} ${cls}-${n}`, false, "opacity"),
-          f = el("g", { filter: url(filter), fill: MINT, stroke: MINT, "stroke-width": width });
+          f = el("g", { filter: url(filter), fill: GLOW, stroke: GLOW, "stroke-width": width });
         e.style.opacity = 0;
         e.style.transition = "opacity " + FADE;
         for (const id in g.mus) f.appendChild(el("path", { d: g.mus[id], "data-h": id, display: "none" }));
@@ -761,7 +767,7 @@ const Figure = (() => {
         el("path", { d: g.head + all, "stroke-width": TUNE.rimw }),
       ),
     );
-    body.appendChild(el("path", { d: g.hollow, fill: "#090706", "fill-opacity": 0.62, filter: url("deep") }));
+    body.appendChild(el("path", { d: g.hollow, fill: "#05080d", "fill-opacity": 0.62, filter: url("deep") }));
     body.appendChild(el("path", { class: "bone", d: g.head + g.bone, fill: GREY, stroke: GREY, ...plate }));
 
     const flesh = layer("mfig-muscles", true);
@@ -787,11 +793,11 @@ const Figure = (() => {
     );
     const soft = el("g", { filter: url("soft") });
     for (const [t, d] of g.forms)
-      soft.appendChild(el("path", { d, fill: t < 0 ? "#15100e" : "#fffaf4", "fill-opacity": Math.abs(t) }));
+      soft.appendChild(el("path", { d, fill: t < 0 ? "#0c1218" : "#f4faff", "fill-opacity": Math.abs(t) }));
     const fine = el("g", { filter: url("fine"), fill: "none" });
     const line = (d, w, o) =>
       fine.appendChild(
-        el("path", { d, stroke: o > 0 ? "#16110f" : "#fff6ee", "stroke-opacity": Math.abs(o), "stroke-width": w }),
+        el("path", { d, stroke: o > 0 ? "#0c1218" : "#f0f7ff", "stroke-opacity": Math.abs(o), "stroke-width": w }),
       );
     if (opts.detail !== false) {
       line(g.fib[0], 0.8, 0.07);
@@ -811,7 +817,7 @@ const Figure = (() => {
       const ring = el("path", {
         class: "mfig-ring",
         fill: "none",
-        stroke: "#e2fff4",
+        stroke: "#fff1dc",
         "stroke-width": 1.5,
         "stroke-opacity": 0.8,
         "stroke-linejoin": "round",
