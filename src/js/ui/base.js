@@ -49,6 +49,7 @@ function route(focus) {
   const [page, day] = location.hash.slice(1).split("/"),
     was = ui.page;
   ui.page = Pages[page] ? page : Pages.test ? "test" : "today";
+  document.body.dataset.page = ui.page; /* the sky is veiled on every page but Today */
   ui.day = D.valid(day) ? day : D.today();
   Tip.hide();
   if (openMenu) openMenu.close();

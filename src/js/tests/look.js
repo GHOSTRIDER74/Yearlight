@@ -55,6 +55,17 @@ Tests.add(({ T, group, at, reset }) => {
     Focus.end(false);
     go("today");
   });
+  group("The veil over the sky", () => {
+    const veil = page => (go(page), draw(), getComputedStyle($("sky"), "::after").backgroundImage),
+      open = veil("today"),
+      others = ["week", "workout", "habits", "goals", "focus", "journal", "year", "settings"].map(veil);
+    T(
+      "Every page but Today has the same darker sky, and Today has it bright",
+      [new Set(others).size, others[0] === open],
+      [1, false],
+    );
+    go("today");
+  });
   group("The water comes to rest", () => {
     /* The lake may ask for new frames only while something moves in it, or an idle planner would keep the computer busy */
     at("2027-01-05", "10:00");
