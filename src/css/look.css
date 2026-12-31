@@ -582,6 +582,89 @@ body[data-page="year"] #sky canvas.scene {
   .t-deck .t-work .fig {
     display: none;
   }
+  /* what stood side by side now stands one below the other */
+  .quick,
+  .addbar,
+  .coach,
+  .hb-n,
+  .hb-r,
+  .ex-h,
+  .pref-c,
+  .t-ring .minis {
+    flex-wrap: wrap;
+  }
+  .quick .field,
+  .addbar .field,
+  .pref > div:first-child,
+  .pref-c,
+  .ex-h h3 {
+    flex: 1 0 100%;
+    width: auto;
+    max-width: 100%;
+  }
+  .hb-r,
+  .hb-n {
+    display: flex;
+    gap: 10px 16px;
+  }
+  .ex-h .best,
+  .ex .last {
+    white-space: normal;
+  }
+  .pick5 > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tabs button:not([aria-current]) span {
+    font-size: 0;
+  }
+  .dial .time {
+    font-size: 40px;
+  }
+  .card .seg {
+    flex-wrap: wrap;
+  }
+  .pref-c .row {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .pref.wide .pref-c > .field,
+  .pref-c .row > .field {
+    flex: 1 0 100%;
+  }
+  .ex {
+    padding-inline: 8px;
+  }
+  .ex-row .last,
+  .set.cap {
+    display: none;
+  }
+  .set.on .step {
+    flex-wrap: wrap;
+  }
+  .set.on .step input {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .set:not(.on, .cap) {
+    display: flex;
+    gap: 4px;
+    padding: 0;
+  }
+  .set:not(.on) .val {
+    flex: none;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .set:not(.on) .val + .val::before {
+    content: "× ";
+  }
+  .set:not(.on) .tick {
+    margin-left: auto;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   #sky canvas.scene {
