@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld("desk", Object.freeze({
   open: what => ipcRenderer.invoke("open", oneOf(what, ["backups", "download"])),
   pick: () => ipcRenderer.invoke("pick"),
   backup: () => ipcRenderer.invoke("backup"),
+  /* The planner of the old app, when both have been used */
+  other: () => ipcRenderer.invoke("other"),
   /* New versions. The page may only say which of these it wants: it never names a version, a file or an address. */
   update: what => ipcRenderer.invoke("update", oneOf(what, ["check", "install", "stop", "page", "seen"])),
   leave: () => ipcRenderer.send("leave"),

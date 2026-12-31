@@ -39,7 +39,7 @@ if (process.argv[2] === "run") {
       for (const step of JSON.parse(process.env.STEPS || "[]")) { await (handlers[step[0]] || listeners[step[0]])(real, ...step.slice(1));
         await new Promise(done => setTimeout(done, step[0] === "save" ? 251 : 400)); }
       out.saved = [`planner.json`, `sky.png`, `yearlight-calendar-2027-01-05.ics`, `run.exe`].filter(name => { let to = ""; listeners["will-download"]({ preventDefault() {} }, Object.assign(new EventEmitter(), { getURL: () => "blob:app://planner/1", getFilename: () => name, setSavePath(x) { to = x; }, cancel() {} })); return to === path.join(paths.downloads, name); });
-      out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
+      out.other = handlers.other ? await handlers.other(real) : "no such thing"; out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
       if (process.env.LAST) {
         listeners.save(real, process.env.LAST); BrowserWindow.last.close(); for (let i = 0; i < 100 && !calls.quit; i++) await new Promise(done => setTimeout(done, 5));
         out.disk = fs.readdirSync(paths.userData).filter(n => /^planner\.json/.test(n)).map(n => [n, fs.readFileSync(path.join(paths.userData, n), "utf8")]); }
@@ -96,7 +96,8 @@ if (process.argv[2] === "run") {
 
   test("when both apps have been used, the page hears that the newer old planner was left where it is", async t => {
     const dir = room(t); write(path.join(dir, "data", "planner.json"), planner(9, "Asha")); write(path.join(dir, "yearlight", "planner.json"), planner(5, "Maya"));
-    const a = await run(dir); assert.equal(a.start.apart, true); assert.equal(JSON.parse(a.start.text).profile.name, "Maya"); assert.equal((await run(dir)).start.apart, false);
+    const a = await run(dir); assert.equal(a.start.apart, true); assert.equal(JSON.parse(a.start.text).profile.name, "Maya"); assert.equal(a.start.other, path.join(dir, "data", "planner.json")); assert.equal(JSON.parse(a.other.text).profile.name, "Asha");
+    const b = await run(dir); assert.deepEqual([b.start.apart, b.start.other, b.other], [false, "", null]);
   });
 
   test("a window closed in the middle of a save: the last words are in the file, and it is whole", async t => {

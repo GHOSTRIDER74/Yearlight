@@ -51,6 +51,7 @@ them is installed already, and it belongs in the test account too:
 5. `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Expect: "Yearlight test" and no "2027 Planner test".
 6. Add five blocks in Yearlight and quit it. Start 1.0.0 with the same folder again, add a block, quit it and start Yearlight.
    Expect: your planner as it was in Yearlight, and a line saying that 2027 Planner holds newer entries.
+   Press "Look at the other one". Expect: a sheet that counts what is in it. Cancel changes nothing.
 7. Quit and start again. Expect: no welcome, nothing copied twice.
 8. Turn "Start with my computer" off, quit, and delete `C:\planner-test`.
 

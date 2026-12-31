@@ -21,7 +21,7 @@ const { Alarms } = require("./lib/alarms.js");
 const { Prefs, goodKeys, FIRST_KEYS } = require("./lib/prefs.js");
 const { autostart, single } = require("./lib/autostart.js");
 const { toast } = require("./lib/toast.js");
-const { moveData, moveBackups, moveLogin, STILL_OPEN } = require("./lib/move.js");
+const { moveData, moveBackups, moveLogin, oldPlanner, STILL_OPEN } = require("./lib/move.js");
 const { Releases, Updater, isNewer, wayFor, launch } = require("./lib/update.js");
 
 /* The app id stays what it was in version 1: Windows and the installer know the app by it */
@@ -48,6 +48,8 @@ if (first) bring();
 
 const prefs = new Prefs(path.join(DATA, "app-settings.json"));
 const backups = new Backups(path.join(app.getPath("documents"), NAME), path.join(DATA, "Backups"));
+/* Both have been used: the page may show the old one, but only while that is what this start found */
+const other = () => { try { return moved && moved.did === "apart" ? oldPlanner(OLD) : null; } catch { return null; } };
 const pairs = [[path.join(app.getPath("documents"), WAS), backups.main], [path.join(OLD, "Backups"), backups.spare]];
 const file = new PlannerFile(DATA, e => tell({ type: "trouble", text: e ? troubleText(e) : "" }));
 const loginDir = ROOM ? path.join(ROOM, "autostart") : path.join(app.getPath("appData"), "autostart"), named = name => ROOM ? `${name} test` : name;
@@ -125,7 +127,7 @@ ipcMain.on("start", e => {
     const got = started; started = null;                       /* only the first page load hears that a copy had to be used */
     const last = file.text === null ? backups.list()[0] : null;
     e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null),
-      replaced: !!moved && moved.did === "replaced", apart: !!moved && moved.did === "apart",
+      replaced: !!moved && moved.did === "replaced", apart: !!moved && moved.did === "apart", other: other()?.file || "",
       trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
   } else e.returnValue = who === "quick" ? { ...about, text: file.text } : who === "other" ? about : null;
 });
@@ -174,6 +176,7 @@ handle("pick", "real", async () => {
   const from = got.filePaths[0], name = path.basename(from);
   try { if (fs.statSync(from).size > LIMIT) return { name, error: "That file is too large to be a planner export." }; return { name, text: fs.readFileSync(from, "utf8") }; } catch { return { name, error: "That file could not be read." }; }
 });
+handle("other", "real", () => { const x = other(); return x && { name: WAS, text: x.text }; });
 handle("backup", "real", () => { const last = backups.list()[0], text = last && backups.read(last.name); return text ? { name: last.name, text } : null; });
 
 /* ==================================================================
