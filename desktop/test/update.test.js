@@ -16,7 +16,8 @@ async function setup(t, server = {}, more = {}) {
   const kept = { updateAuto: null, updateLast: 0, updateFound: "", ...more.kept }, dir = path.join(room(t), "Updates"), ran = [], seen = [], steps = [], held = []; let now = 1e12;
   const u = new Updater({
     current: "2.0.0", how: "install", dir, keep: { get: k => kept[k], set: (k, v) => { kept[k] = v; } }, releases: new Releases({ home: s.home, patience: 2000, quiet: 2000, ...more.releases }), now: () => now,
-    before: async v => { steps.push(`backup ${v}`); }, run: async file => { steps.push("run"); ran.push(fs.readFileSync(file)); }, changed: v => seen.push(v), hold: async f => { held.push(f); return async () => { held.pop(); }; }, ...more.updater,
+    before: async v => { steps.push(`backup ${v}`); }, run: async file => { steps.push("run"); ran.push(fs.readFileSync(file)); }, changed: v => seen.push(v),
+      hold: async f => { held.push(f); return async () => { held.pop(); }; }, ...more.updater,
   });
   return { u, s, kept, dir, ran, seen, steps, held, pass: ms => { now += ms; } };
 }
@@ -205,7 +206,8 @@ test("a program that Windows cannot start is reported", only, async t => { const
 
 test("a download can be stopped in its very last moment", async t => {
   const box = await setup(t); await box.u.check(); const real = fs.promises.open;
-  t.mock.method(fs.promises, "open", async (...a) => { const f = await real(...a), sync = f.sync.bind(f); f.sync = async () => { await sync(); setImmediate(() => box.u.stop()); await wait(20); }; return f; });
+  t.mock.method(fs.promises, "open", async (...a) => {
+    const f = await real(...a), sync = f.sync.bind(f); f.sync = async () => { await sync(); setImmediate(() => box.u.stop()); await wait(20); }; return f; });
   await box.u.install(); assert.deepEqual([box.u.view().state, box.u.view().error, box.steps, left(box.dir)], ["idle", "", [], []]);
 });
 test("a disk without room for the new version is not filled up", async t => {
@@ -218,7 +220,9 @@ test("a setting of the computer that turns certificates off does not count here"
   finally { if (was === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED; else process.env.NODE_TLS_REJECT_UNAUTHORIZED = was; }
 });
 test("the time of a check is on the disk before the question is sent", async t => {
-  let sent = -1, wrote = 0; const { u } = await setup(t, { answer: () => { sent = wrote; return false; } }, { updater: { keep: { get: k => k === "updateFound" ? "" : 0, set() {}, flush() { wrote++; } } } });
+  let sent = -1, wrote = 0;
+    const { u } = await setup(t, { answer: () => { sent = wrote; return false; } },
+    { updater: { keep: { get: k => k === "updateFound" ? "" : 0, set() {}, flush() { wrote++; } } } });
   await u.check(); assert.equal(sent, 1);
 });
 

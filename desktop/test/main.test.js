@@ -12,11 +12,17 @@ if (process.argv[2] === "run") {
   });
   const loose = () => new Proxy(function () {}, { get: (_t, k) => k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : loose(), apply: () => loose(), construct: () => loose() });
   class BrowserWindow extends EventEmitter {
-    constructor(o) { super(); calls.title = o.title; const wc = this.webContents = Object.assign(new EventEmitter(), { getURL: () => "app://planner/", send: (_n, m) => { events.push(m); if (m.type === "flush") { if (process.env.LATE) listeners.save({ sender: wc, senderFrame: { parent: null, url: "app://planner/" } }, process.env.LATE); listeners.answer({ sender: wc }, m.id, true); } }, setZoomLevel() {} }); BrowserWindow.last = this; }
+    constructor(o) { super(); calls.title = o.title; const wc = this.webContents = Object.assign(new EventEmitter(), { getURL: () => "app://planner/",
+      send: (_n, m) => { events.push(m); if (m.type === "flush") {
+      if (process.env.LATE) listeners.save({ sender: wc, senderFrame: { parent: null, url: "app://planner/" } }, process.env.LATE);
+      listeners.answer({ sender: wc }, m.id, true); } }, setZoomLevel() {} });
+      BrowserWindow.last = this; }
     loadURL() {} isMinimized() { return false; } isVisible() { return true; } isFocused() { return true; } show() {} focus() {} hide() {} close() { this.emit("close", { preventDefault() {} }); } getNormalBounds() { return {}; }
   }
   const electron = {
-    app, BrowserWindow, Menu: loose(), Notification: { isSupported: () => false }, Tray: class { constructor() { throw new Error("none"); } }, nativeImage: loose(), session: { defaultSession: new Proxy({}, { get: (_t, k) => k === "on" ? (n, f) => { listeners[n] = f; } : loose() }) }, protocol: { registerSchemesAsPrivileged() {}, handle() { calls.raised = true; } },
+    app, BrowserWindow, Menu: loose(), Notification: { isSupported: () => false }, Tray: class { constructor() { throw new Error("none"); } },
+      nativeImage: loose(), session: { defaultSession: new Proxy({}, { get: (_t, k) => k === "on" ? (n, f) => { listeners[n] = f; } : loose() }) },
+      protocol: { registerSchemesAsPrivileged() {}, handle() { calls.raised = true; } },
     dialog: { showMessageBoxSync: o => { calls.dialog = o.message; return 1; } }, globalShortcut: { register: () => true, unregisterAll() {}, isRegistered: () => true }, powerMonitor: new EventEmitter(), screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1400, height: 900 } }) },
     shell: { openExternal: async u => { calls.external.push(u); } }, ipcMain: { on: (n, f) => { listeners[n] = f; }, handle: (n, f) => { handlers[n] = f; } },
   };
@@ -30,10 +36,13 @@ if (process.argv[2] === "run") {
       listeners.start(e); out.start = e.returnValue; listeners.ready(real);
       out.demo = await handlers.update(from("app://planner/?demo"), "check"); out.stranger = await handlers.update(from("https://evil.example/"), "page");
       out.odd = await handlers.update(real, "https://evil.example/");
-      for (const step of JSON.parse(process.env.STEPS || "[]")) { await (handlers[step[0]] || listeners[step[0]])(real, ...step.slice(1)); await new Promise(done => setTimeout(done, step[0] === "save" ? 251 : 400)); }
+      for (const step of JSON.parse(process.env.STEPS || "[]")) { await (handlers[step[0]] || listeners[step[0]])(real, ...step.slice(1));
+        await new Promise(done => setTimeout(done, step[0] === "save" ? 251 : 400)); }
       out.saved = [`planner.json`, `sky.png`, `yearlight-calendar-2027-01-05.ics`, `run.exe`].filter(name => { let to = ""; listeners["will-download"]({ preventDefault() {} }, Object.assign(new EventEmitter(), { getURL: () => "blob:app://planner/1", getFilename: () => name, setSavePath(x) { to = x; }, cancel() {} })); return to === path.join(paths.downloads, name); });
       out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
-      if (process.env.LAST) { listeners.save(real, process.env.LAST); BrowserWindow.last.close(); for (let i = 0; i < 100 && !calls.quit; i++) await new Promise(done => setTimeout(done, 5)); out.disk = fs.readdirSync(paths.userData).filter(n => /^planner\.json/.test(n)).map(n => [n, fs.readFileSync(path.join(paths.userData, n), "utf8")]); }
+      if (process.env.LAST) {
+        listeners.save(real, process.env.LAST); BrowserWindow.last.close(); for (let i = 0; i < 100 && !calls.quit; i++) await new Promise(done => setTimeout(done, 5));
+        out.disk = fs.readdirSync(paths.userData).filter(n => /^planner\.json/.test(n)).map(n => [n, fs.readFileSync(path.join(paths.userData, n), "utf8")]); }
       else listeners.leave(real); await new Promise(done => setTimeout(done, 400));
     }
     out.events = events.filter(m => m.type === "update").map(m => m.view); console.log(`OUT${JSON.stringify(out)}`); process.exit(0);
@@ -73,14 +82,16 @@ if (process.argv[2] === "run") {
 
   test("when the old planner cannot be read the app says so and closes, instead of starting empty", async t => {
     const dir = room(t); fs.mkdirSync(path.join(dir, "data", "planner.json"), { recursive: true }); const a = await run(dir);
-    assert.match(a.calls.dialog, /could not be brought across/); assert.equal(a.start, undefined); assert.equal(a.calls.raised, undefined);   /* or the browser part would begin a storage of its own before Try again */
+    assert.match(a.calls.dialog, /could not be brought across/); assert.equal(a.start, undefined);
+      assert.equal(a.calls.raised, undefined);   /* or the browser part would begin a storage of its own before Try again */
     assert.equal(fs.existsSync(path.join(dir, "yearlight", "planner.json")), false);
   });
 
   test("while the old app is open the new one waits and says why", { skip: process.platform !== "win32" && "move.test.js tries it for Linux" }, async t => {
     const dir = room(t), lock = path.join(dir, "data", "lockfile"); write(path.join(dir, "data", "planner.json"), planner(9, "Asha")); write(lock, "");
     const fd = fs.openSync(lock, fs.constants.O_RDWR | 0x10000000); let a; try { a = await run(dir); } finally { fs.closeSync(fd); }
-    assert.match(a.calls.dialog, /2027 Planner is still open/); assert.equal(fs.existsSync(path.join(dir, "yearlight", "planner.json")), false); assert.equal(JSON.parse((await run(dir)).start.text).profile.name, "Asha");
+    assert.match(a.calls.dialog, /2027 Planner is still open/); assert.equal(fs.existsSync(path.join(dir, "yearlight", "planner.json")), false);
+      assert.equal(JSON.parse((await run(dir)).start.text).profile.name, "Asha");
   });
 
   test("when both apps have been used, the page hears that the newer old planner was left where it is", async t => {

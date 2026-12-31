@@ -107,12 +107,14 @@ test("a damaged planner here is left to its own copies, and the old one does not
 test("an empty planner here makes room, and the old app's copies to go back to come along", t => {
   const r = room(t); old(r); write(r.planner, planner(1, "", 9e9)); write(path.join(r.to, "Browser", "Local Storage", "leveldb", "1.log"), "the empty one");
   assert.equal(r.data().did, "replaced"); assert.equal(nameIn(path.join(r.to, "planner.before-move-111.json")), "");
-  assert.deepEqual(files(path.join(r.to, "Browser")).map(f => path.relative(path.join(r.to, "Browser"), f)), [path.join("Local Storage before-move-111", "leveldb", "1.log"), path.join("Local Storage", "leveldb", "000003.log")]);
+  assert.deepEqual(files(path.join(r.to, "Browser")).map(f => path.relative(path.join(r.to, "Browser"), f)),
+    [path.join("Local Storage before-move-111", "leveldb", "1.log"), path.join("Local Storage", "leveldb", "000003.log")]);
 });
 
 test("a planner that only the browser part of the old app holds comes across, or is reported", t => {
   const r = room(t), at = path.join("Browser", "Local Storage", "leveldb", "000003.log"); write(path.join(r.from, at), "all there is"); write(path.join(r.from, "app-settings.json"), "{}");
-  assert.throws(() => r.data({ io: { write: () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } } }), { code: "ENOSPC" }); assert.equal(fs.existsSync(path.join(r.to, "Browser", "Local Storage")), false);
+  assert.throws(() => r.data({ io: { write: () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } } }), { code: "ENOSPC" });
+    assert.equal(fs.existsSync(path.join(r.to, "Browser", "Local Storage")), false);
   assert.equal(r.data().did, "copied"); assert.equal(text(path.join(r.to, at)), "all there is"); assert.equal(r.data().did, "nothing");
   write(path.join(r.to, at), "later work"); assert.equal(r.data().did, "nothing"); assert.equal(text(path.join(r.to, at)), "later work");
 });
@@ -139,7 +141,8 @@ test("an old folder that cannot be read is trouble, not a missing planner", t =>
 });
 
 /* Every single step is made to fail once, as a full disk or a pulled plug would. The next start must end with the whole planner. */
-for (const [call, code] of [["writeFileSync", "ENOSPC"], ["renameSync", "EIO"], ["readFileSync", "EIO"], ["openSync", "EIO"], ["mkdirSync", "ENOSPC"]]) test(`a ${call} that fails at any point is made good by the next start`, async t => {
+for (const [call, code] of [["writeFileSync", "ENOSPC"], ["renameSync", "EIO"], ["readFileSync", "EIO"], ["openSync", "EIO"], ["mkdirSync", "ENOSPC"]])
+  test(`a ${call} that fails at any point is made good by the next start`, async t => {
   t.mock.method(fs, "fsyncSync", () => {});                    /* a hundred rounds would wait for the disk otherwise */
   for (let n = 0, failed = 0; n < 200; n++) {
     const r = room(t); old(r); if (n % 2) write(r.planner, planner(1, "")); const before = print(r.from).concat(print(r.docsFrom)), real = fs[call]; let left = n, hit = false;
@@ -216,13 +219,15 @@ test("Windows: no old entry means nothing to do, and a new one that fails keeps 
   const run = { "2027 Planner": "x" }; assert.equal(await login(t, registry(run, {}), () => false), false); assert.ok(run["2027 Planner"]);
 });
 test("Windows: a new entry that was switched off is not switched on again by an old one", async t => {
-  const run = { "2027 Planner": "x", Yearlight: "y" }; assert.equal(await login(t, registry(run, { Yearlight: "0300000012345678" }), () => assert.fail("it was switched off")), true); assert.deepEqual(Object.keys(run), ["Yearlight"]);
+  const run = { "2027 Planner": "x", Yearlight: "y" };
+    assert.equal(await login(t, registry(run, { Yearlight: "0300000012345678" }), () => assert.fail("it was switched off")), true); assert.deepEqual(Object.keys(run), ["Yearlight"]);
 });
 test("Linux: the old autostart file is replaced, unless it was off or belongs to something else", async t => {
   const r = room(t), file = path.join(r.dir, "planner-2027.desktop"), go = turnOn => moveLogin({ windows: false, dir: r.dir, turnOn }); let on = 0; const yes = () => { on++; return true; };
   assert.equal(await go(yes), true); assert.equal(on, 0);
   write(file, "[Desktop Entry]\nName=2027 Planner\nX-GNOME-Autostart-enabled=true\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false);
   write(file, "[Desktop Entry]\nName=2027 Planner\nHidden=true\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false);
-  const mine = path.join(r.dir, "yearlight.desktop"); write(mine, "Hidden=true\n"); write(file, "[Desktop Entry]\nName=2027 Planner\n"); assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false); fs.rmSync(mine);
+  const mine = path.join(r.dir, "yearlight.desktop"); write(mine, "Hidden=true\n"); write(file, "[Desktop Entry]\nName=2027 Planner\n");
+    assert.equal(await go(yes), true); assert.equal(on, 1); assert.equal(fs.existsSync(file), false); fs.rmSync(mine);
   write(file, "[Desktop Entry]\nName=Something else\n"); assert.equal(await go(yes), true); assert.equal(fs.existsSync(file), true);
 });

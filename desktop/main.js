@@ -124,7 +124,9 @@ ipcMain.on("start", e => {
   if (who === "real") {
     const got = started; started = null;                       /* only the first page load hears that a copy had to be used */
     const last = file.text === null ? backups.list()[0] : null;
-    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null), replaced: !!moved && moved.did === "replaced", apart: !!moved && moved.did === "apart", trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
+    e.returnValue = { ...about, text: file.text, from: got ? got.from : "file", news: news(file.text !== null),
+      replaced: !!moved && moved.did === "replaced", apart: !!moved && moved.did === "apart",
+      trouble: file.trouble ? troubleText(file.trouble) : "", backup: last ? last.day : "", settings: settings() };
   } else e.returnValue = who === "quick" ? { ...about, text: file.text } : who === "other" ? about : null;
 });
 on("ready", "real", () => { ready = true; for (const m of queue.splice(0)) tell(m); });
@@ -371,9 +373,13 @@ else {
     /* Before anything touches the session, because from then on the browser part keeps a storage of its own open */
     while (moveTrouble) {
       const open = moveTrouble.code === STILL_OPEN;
-      const again = dialog.showMessageBoxSync({ type: open ? "info" : "error", title: NAME, message: open ? `${WAS} is still open` : `Your planner could not be brought across from ${WAS}`, detail: open
-        ? `${NAME} is the new name of ${WAS}. It is about to copy your planner, and for that the old version has to be closed.\n\nRight-click its icon beside the clock and choose Quit. If there is no icon, close its window. Then choose Try again here.`
-        : `${NAME} is the new name of ${WAS}. It copies your planner from ${OLD} the first time it starts, and that did not work:\n\n${moveTrouble.message}\n\nNothing is lost, and the old folder is as it was. Another program may be using the file, or the disk may be full.`, buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
+      const again = dialog.showMessageBoxSync({ type: open ? "info" : "error", title: NAME, message: open ? `${WAS} is still open` : `Your planner could not be brought across from ${WAS}`,
+        detail: open
+        ? `${NAME} is the new name of ${WAS}. It is about to copy your planner, and for that the old version has to be closed.\n\n`
+          + `Right-click its icon beside the clock and choose Quit. If there is no icon, close its window. Then choose Try again here.`
+        : `${NAME} is the new name of ${WAS}. It copies your planner from ${OLD} the first time it starts, and that did not work:\n\n${moveTrouble.message}\n\n`
+          + `Nothing is lost, and the old folder is as it was. Another program may be using the file, or the disk may be full.`,
+        buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1, noLink: true });
       if (again === 1) { settled = true; app.quit(); return; }
       bring(); prefs.load();
     }

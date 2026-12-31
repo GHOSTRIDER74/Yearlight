@@ -71,7 +71,8 @@ const HOLD = tries => `$n = 0; while ($true) { try { $f = [IO.File]::Open($env:Y
 const hold = (file, tries = 40) => new Promise((done, no) => {
   if (process.platform !== "win32") { done(null); return; }
   const program = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const p = spawn(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", HOLD(tries)], { env: { ...process.env, YEARLIGHT_FILE: file }, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  const p = spawn(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", HOLD(tries)], {
+    env: { ...process.env, YEARLIGHT_FILE: file }, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const gone = new Promise(end => { p.once("exit", end); p.once("error", end); }), free = () => { p.kill(); return gone; };
   const late = setTimeout(() => { free(); done(null); }, 3e4); let heard = "";
   p.stdin.on("error", () => {}); p.stdout.on("data", x => { heard += x; if (heard.includes("held")) { clearTimeout(late); done(free); } });
@@ -195,7 +196,8 @@ class Updater {
     if (keep.get("updateFound") && !isNewer(keep.get("updateFound"), current)) keep.set("updateFound", "");   /* it has been installed since */
   }
   /* how: "install", "page", or "blocked" when this computer has just refused */
-  view() { return { auto: this.keep.get("updateAuto"), how: this.#blocked ? "blocked" : this.how, state: this.#state, found: this.keep.get("updateFound"), last: this.keep.get("updateLast"), share: this.#share, error: this.#error }; }
+  view() { return { auto: this.keep.get("updateAuto"), how: this.#blocked ? "blocked" : this.how, state: this.#state,
+    found: this.keep.get("updateFound"), last: this.keep.get("updateLast"), share: this.#share, error: this.#error }; }
   #set(state, error = "") { this.#state = state; this.#error = error; this.changed(this.view()); }
 
   /* At most once a day, and only when it was turned on. The attempt is noted before it is made, so a failure is not repeated all day. */
@@ -226,7 +228,8 @@ class Updater {
       this.#blocked = false; this.#share = 0; this.#set("downloading"); let told = 0, free = null;
       try {
         const box = path.join(this.dir, `run-${crypto.randomBytes(12).toString("hex")}`);
-        const got = await this.releases.download(version, setupName(version), box, signal, (n, all) => { const s = all ? n / all : 0; if (s - told >= .01) { this.#share = told = s; this.#set("downloading"); } });
+        const got = await this.releases.download(version, setupName(version), box, signal,
+          (n, all) => { const s = all ? n / all : 0; if (s - told >= .01) { this.#share = told = s; this.#set("downloading"); } });
         if (signal.aborted) throw new Trouble("stopped");      /* pressed after the last byte had come */
         this.#stop = null; this.#set("installing");             /* from here on there is no stopping halfway */
         try { await this.before(version); } catch (e) { throw new Trouble("backup", e); }

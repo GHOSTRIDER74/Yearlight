@@ -146,7 +146,9 @@ const Desk =
             if (got.apart)
               Store.addNotice({
                 id: "apart",
-                text: "“2027 Planner” holds newer entries than the ones copied here. This planner has been used too, so it stays as it is. For the other one, open 2027 Planner, press Export in its Settings, and import that file here.",
+                text:
+                  "“2027 Planner” holds newer entries than the ones copied here. This planner has been used too, so it stays as it is. " +
+                  "For the other one, open 2027 Planner, press Export in its Settings, and import that file here.",
                 act: null,
               });
             if (got.trouble) Store.addNotice({ id: "file", text: got.trouble, act: "export" });

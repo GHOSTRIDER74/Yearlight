@@ -24,7 +24,9 @@ function look(text) {
   try { x = JSON.parse(text); } catch { return null; }
   if (!isObj(x) || !Number.isFinite(x.v) || !["days", "blocks", "settings"].every(k => isObj(x[k]))) return null;
   const some = k => isObj(x[k]) && Object.keys(x[k]).length > 0;
-  return { v: x.v, rev: Number(x.rev) || 0, savedAt: Number(x.savedAt) || 0, used: !!(isObj(x.profile) && x.profile.name) || ["days", "blocks", "habits", "goals", "later", "repeats", "customDays"].some(some) || (Array.isArray(x.weekPlans) && x.weekPlans.length > 0) };
+  return { v: x.v, rev: Number(x.rev) || 0, savedAt: Number(x.savedAt) || 0,
+    used: !!(isObj(x.profile) && x.profile.name) || ["days", "blocks", "habits", "goals", "later", "repeats", "customDays"].some(some)
+    || (Array.isArray(x.weekPlans) && x.weekPlans.length > 0) };
 }
 
 /* When copies of different histories meet, only the clock says which is the latest: after a fresh start the count begins again */

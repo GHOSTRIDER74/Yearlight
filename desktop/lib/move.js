@@ -61,7 +61,8 @@ function putStorage(from, to, io, must = false) {
       else if (x.isFile() && x.name !== "LOCK") put(path.join(b, x.name), fs.readFileSync(path.join(a, x.name)), io);
     }
   };
-  try { walk(path.join(from, STORAGE), tmp); fs.renameSync(tmp, target); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (must) throw e; }   /* otherwise the planner file holds the same planner */
+  try { walk(path.join(from, STORAGE), tmp); fs.renameSync(tmp, target); }
+    catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (must) throw e; }   /* otherwise the planner file holds the same planner */
 }
 
 /* The planner and the settings. Must run before anything else opens the new folder. Throws when the old planner is there but

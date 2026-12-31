@@ -27,7 +27,12 @@ Commands are for PowerShell, in the `desktop` folder of the project. You need No
     npm run build:windows
 
 Expect: all tests pass, and `..\release` holds `Yearlight-Setup-2.0.0.exe` and `Yearlight-Portable-2.0.0.exe`.
-If makensis stops with a warning, the cause is most likely `build\installer.nsh`: it has not been compiled yet.
+If makensis stops with a warning, the cause is most likely `build\installer.nsh`.
+
+Most of parts A and B can also run by themselves. This really installs and uninstalls both versions, so it stops when one of
+them is installed already, and it belongs in the test account too:
+
+    node ..\tools\upgrade-windows.mjs C:\planner-test --old C:\path\to\2027-Planner-Setup-1.0.0.exe
 
 ## A. Old data, in a separate folder
 
@@ -44,8 +49,11 @@ If makensis stops with a warning, the cause is most likely `build\installer.nsh`
    `C:\planner-test\yearlight\planner.json` and `C:\planner-test\documents\Yearlight` exist. The file from step 3 has not changed.
    Settings > "Copies to go back to" lists the older copies. "Start with my computer" is still on.
 5. `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Expect: "Yearlight test" and no "2027 Planner test".
-6. Quit and start again. Expect: no welcome, nothing copied twice.
-7. Turn "Start with my computer" off, quit, and delete `C:\planner-test`.
+6. Start 1.0.0 with the same folder again, add a block and leave it open. Quit and start Yearlight.
+   Expect: it says that 2027 Planner is still open. Quit that one and choose Try again. Expect, when you have used Yearlight since:
+   your planner as it was, and a line saying that 2027 Planner holds newer entries.
+7. Quit and start again. Expect: no welcome, nothing copied twice.
+8. Turn "Start with my computer" off, quit, and delete `C:\planner-test`.
 
 Before going on: `Remove-Item Env:PLANNER_DATA_DIR`
 
@@ -90,7 +98,9 @@ Before going on: `Remove-Item Env:PLANNER_DATA_DIR`
    Expect: the download counts up, the app closes, a small installer window shows, and version 2.0.1 opens. It opens with the
    test account's own data folder, not `C:\planner-test`, because installers do not pass such settings on.
    `C:\planner-test\documents\Yearlight` holds `planner-2027-before-2.0.1.json`.
-10. Start the portable 2.0.0 with the two settings of step 4 and check for updates. Expect: "Open the download page" and no "Update now".
+10. Block PowerShell, for example with AppLocker, and press Update now once more.
+    Expect: "This computer does not let the app start the installer safely" with "Open the download page". Take the block off again.
+11. Start the portable 2.0.0 with the two settings of step 4 and check for updates. Expect: "Open the download page" and no "Update now".
 
 ## D. With the real GitHub
 
