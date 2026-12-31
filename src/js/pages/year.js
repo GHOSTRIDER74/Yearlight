@@ -248,6 +248,8 @@ const dayLines = k => {
   ].filter(Boolean);
 };
 
+/* How far down the scene its shore lies. A tall window has more water in it. */
+const shoreOf = (w, h) => (w < h ? 0.451 : 0.517);
 const LightYear = (() => {
   let el = null,
     year = 0,
@@ -281,12 +283,26 @@ const LightYear = (() => {
     if (!rows()) backdrop(g, W, H, line);
     days = paintYear(g, W, H, year, { rows: rows(), at, month: ui.month, face: fontFace(), left: 34, line, head: 58 });
   };
+  let dip = null;
+  /* one point of the scene, off to a side by a part of its height */
+  const dot = (c, x, y, off = 0) => {
+    dip = dip || document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    dip.drawImage(c, x * c.width + off * c.height, Math.min(c.height - 1, y * c.height), 1, 1, 0, 0, 1, 1);
+    return dip.getImageData(0, 0, 1, 1).data;
+  };
+  /* the colour of the darkened water on both sides of the mirrored sun */
+  const waterBeside = (c, x, y) => {
+    const a = dot(c, x, y, -0.055),
+      b = dot(c, x, y, 0.055);
+    return [4, 9, 18].map((v, i) => Math.round(v * 0.62 + ((a[i] + b[i]) / 2) * 0.38)).join();
+  };
   function backdrop(g, W, H, line) {
     /* the scene outside, brought down in light, its shore on the line */
     const c = Sky.canvas;
     if (!c || c.width < 2) return;
-    const s = Math.max(W / c.width, (H * line) / (c.height * 0.5), (H * (1 - line)) / (c.height * 0.48)),
-      hy = c.height * 0.517 * s;
+    const shore = shoreOf(c.width, c.height),
+      s = Math.max(W / c.width, (H * line) / (c.height * (shore - 0.017)), (H * (1 - line)) / (c.height * (0.997 - shore))),
+      hy = c.height * shore * s;
     g.save();
     g.globalAlpha = 1;
     g.drawImage(c, (W - c.width * s) / 2, H * line - hy, c.width * s, c.height * s);
@@ -298,16 +314,42 @@ const LightYear = (() => {
         Y = H * line - hy + su.y * c.height * s,
         R = c.height * s * 0.26,
         f = g.createRadialGradient(X, Y, 0, X, Y, R);
-      f.addColorStop(0, "rgba(255,176,96,.62)");
-      f.addColorStop(0.07, "rgba(255,164,88,.5)");
+      if (Math.min(...dot(c, su.x, su.y).slice(0, 2)) > 200) {
+        /* not behind a mountain */
+        f.addColorStop(0, "rgba(255,176,96,.62)");
+        f.addColorStop(0.07, "rgba(255,164,88,.5)");
+      }
       f.addColorStop(0.12, "rgba(255,150,80,.24)");
       f.addColorStop(1, "rgba(255,140,70,0)");
       g.globalCompositeOperation = "lighter";
       g.globalAlpha = su.k;
       g.fillStyle = f;
       g.fillRect(X - R, Y - R, R * 2, Math.min(R * 2, H * line - Y + R));
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = "source-over";
+      /* the same in the water: weaker, wider than tall, and soft where the darkened mirror left a hard edge */
+      const D2 = (H * line - Y) * 0.92,
+        r = c.height * s * 0.05;
+      if (D2 > 0) {
+        const pool = (rad, stops) => {
+          const w = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+          for (const [at, color] of stops) w.addColorStop(at, color);
+          g.fillStyle = w;
+          g.fillRect(-rad, -rad, rad * 2, rad * 2);
+        };
+        g.beginPath();
+        g.rect(0, H * line, W, H * (1 - line));
+        g.clip();
+        g.translate(X, H * line + D2);
+        g.globalCompositeOperation = "source-over";
+        g.globalAlpha = clamp(D2 / (c.height * s * 0.06) - 0.67, 0, 1); /* near the shore it is behind the land */
+        const water = waterBeside(c, su.x, shore + (shore - su.y) * 0.92);
+        pool(r, [[0, `rgba(${water},1)`], [0.5, `rgba(${water},.97)`], [1, `rgba(${water},0)`]]);
+        g.globalAlpha = su.k;
+        g.scale(1.6, 0.8);
+        g.globalCompositeOperation = "lighter";
+        pool(r * 1.3, [[0, "rgba(255,164,88,.3)"], [0.3, "rgba(255,150,80,.17)"], [1, "rgba(255,140,70,0)"]]);
+      }
+      g.restore();
+      g.save();
     }
     const q = g.createLinearGradient(0, 0, 0, H);
     q.addColorStop(0, "rgba(4,9,18,.35)");
@@ -452,7 +494,10 @@ function skyPicture(year) {
   );
   return c;
 }
-function savePicture(year) {
+async function savePicture(year) {
+  /* the sky starts as a rough sketch, which would look coarse on a large picture */
+  if (Sky.state.busy) toast("Making the picture");
+  for (let i = 0; i < 80 && Sky.state.busy; i++) await new Promise(done => setTimeout(done, 100));
   skyPicture(year).toBlob(b => {
     if (!b) {
       toast("The browser could not make the picture. Close some tabs and try again.");
@@ -684,7 +729,7 @@ Pages.year = {
         ui.year = v;
         ui.star = null;
         ui.month = 0;
-        render();
+        handOn(".head .ib:not(:disabled)");
       },
       had = beforeKnown(y).some(m => m.some(v => v !== null)),
       at = ui.star;
@@ -754,7 +799,7 @@ Pages.year = {
                 onclick: () => {
                   ui.month = 0;
                   ui.star = null;
-                  render();
+                  handOn(".horizon canvas");
                 },
               },
               "Whole year",

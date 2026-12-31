@@ -736,6 +736,10 @@ dialog.bare .sheet-in {
   padding: 6px 10px 6px 0;
   font-weight: 400;
 }
+.yy-t b,
+.yy-t small {
+  white-space: nowrap;
+}
 .yy-p {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -749,12 +753,52 @@ dialog.bare .sheet-in {
   .yy li {
     grid-template-columns: 1fr 1fr;
   }
+  .yy li > p {
+    grid-column: 1 / -1;
+  }
+  .yy-h {
+    flex-wrap: wrap;
+  }
+  .yy-h .r {
+    margin-left: 0;
+  }
+  .yy-t small {
+    display: block;
+  }
   .yy-c {
     grid-column: 1 / -1;
   }
   .yy-p {
     grid-template-columns: 1fr;
   }
+}
+/* The steps of a goal have ticks. The numbered steps of the app's help share the class. */
+.steps.todo li {
+  padding-left: 0;
+}
+.steps.todo li::before {
+  content: none;
+}
+.steps.todo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.steps.todo textarea.plain {
+  min-height: 34px;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding-block: max(4px, calc((34px - 1.4em) / 2));
+}
+@media (max-width: 820px) {
+  .steps.todo textarea.plain {
+    min-height: 44px;
+    padding-block: calc((44px - 1.4em) / 2);
+  }
+}
+.goals > .quick .field {
+  text-overflow: ellipsis;
 }
 /* ---- CALENDAR FILES ---- */
 .cal-l {
@@ -775,6 +819,7 @@ dialog.bare .sheet-in {
   flex: none;
   width: 20px;
   height: 20px;
+  accent-color: var(--mint);
 }
 .cal-t {
   display: flex;

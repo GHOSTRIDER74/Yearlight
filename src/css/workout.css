@@ -129,6 +129,12 @@
   white-space: nowrap;
   margin-left: auto;
 }
+.ex-m {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
 .setdots {
   display: flex;
   gap: 6px;
@@ -245,11 +251,22 @@
   margin: 4px 0 2px 8px;
   color: var(--ink);
 }
+.coach > span {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .coach svg {
   width: 15px;
   height: 15px;
   color: var(--mint);
   flex: none;
+}
+/* On a phone there is no room for a column of it */
+.last-line {
+  display: none;
+  margin: 2px 4px 0;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 .ex-f {
   display: flex;
@@ -354,8 +371,12 @@
   outline: none;
 }
 .map [data-m]:focus-visible {
-  outline: 2px solid var(--hi);
-  outline-offset: 3px;
+  outline: none;
+}
+.map .mfig-ring.key {
+  stroke: #fff; /* the figure is dark in both looks */
+  stroke-width: 4;
+  stroke-opacity: 1;
 }
 .map .capt {
   min-height: 42px;
@@ -653,6 +674,9 @@ mark {
   .set .last {
     display: none;
   }
+  .last-line {
+    display: block;
+  }
   .set.on {
     grid-template-columns: minmax(0, 1fr) 96px;
     grid-template-areas: "w t" "r t";
@@ -667,6 +691,11 @@ mark {
   }
   .set.on .step.r {
     grid-area: r;
+  }
+  /* The number gives way, or the plus would slide under the big button */
+  .set.on .step input {
+    flex: 0 1 88px;
+    min-width: 0;
   }
   .set.on {
     row-gap: 7px;
@@ -740,6 +769,12 @@ mark {
     width: 44px;
     height: 44px;
   }
+  .pl-ex .field,
+  .mchips button,
+  .actf .step.wide input,
+  .goal-b .step.wide input {
+    min-height: 44px;
+  }
   .pl-cap {
     display: none;
   }
@@ -749,11 +784,77 @@ mark {
   .ex-row .last {
     font-size: 12.5px;
   }
+  /* The dots and last time go under a long name instead of eating it. The whole card opens it. */
+  .ex-row.shut {
+    position: relative;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 2px 10px;
+    min-height: 50px;
+    padding: 8px 54px 8px 14px;
+  }
+  .ex-row.shut > .nm {
+    flex: 1 0 auto;
+    max-width: 100%;
+    min-height: 0;
+  }
+  .ex-row.shut > .nm::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+  }
+  .ex-row.shut > .ib {
+    position: absolute;
+    right: 6px;
+    top: calc(50% - 22px);
+    z-index: 1;
+  }
+  .ex-m {
+    gap: 10px;
+    margin-left: auto;
+  }
+  .coach {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .coach svg {
+    margin-top: 3px;
+  }
+  .coach .link {
+    flex: none;
+    min-height: 44px;
+    margin: -12px 0;
+  }
   .pl-ex {
     grid-template-columns: minmax(0, 1fr) 50px 10px 50px;
   }
   .pl-ex .row {
     grid-column: 1 / -1;
     justify-content: flex-end;
+  }
+}
+@media (max-width: 430px) {
+  .kinds .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 374px) {
+  .recs .seg button {
+    padding-inline: 8px;
+  }
+  .set.on {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "w" "r" "t";
+    padding: 6px;
+  }
+  .set.on .step {
+    justify-content: center;
+  }
+  .set .btn.set-ok {
+    width: 100%;
+    min-height: 48px;
+    flex-direction: row;
   }
 }

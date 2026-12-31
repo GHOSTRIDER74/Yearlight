@@ -824,14 +824,18 @@ const Figure = (() => {
       });
       const r = layer("mfig-ringbox", false);
       r.appendChild(ring);
-      const draw = m => ring.setAttribute("d", g.mus[m.getAttribute("data-m")]),
+      /* the one reached by keyboard gets a wide line */
+      const draw = m => {
+          ring.setAttribute("d", g.mus[m.getAttribute("data-m")]);
+          ring.classList.toggle("key", m.matches(":focus-visible"));
+        },
         show = e => {
           const m = e.target.closest(".mus");
           if (m) draw(m);
         };
       const hide = () => {
         const f = root.querySelector(".mus:focus-visible");
-        if (f) ring.setAttribute("d", g.mus[f.getAttribute("data-m")]);
+        if (f) draw(f);
         else ring.removeAttribute("d");
       };
       root.addEventListener("pointerover", show);

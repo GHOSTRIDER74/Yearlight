@@ -2,25 +2,31 @@
    WORKOUT: quick log, sets, rest timer, coaching, map, plan, history
    ================================================================== */
 const Tip = (() => {
-  let el = null;
+  let el = null,
+    on = null;
   const hide = () => {
-    if (el) {
-      el.remove();
-      el = null;
-    }
-  };
-  addEventListener("scroll", hide, true);
+      if (el) {
+        el.remove();
+        el = null;
+      }
+    },
+    place = () => {
+      const r = on.getBoundingClientRect(),
+        w = el.offsetWidth,
+        ht = el.offsetHeight;
+      el.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + "px";
+      el.style.top = (r.top - ht - 8 > 8 ? r.top - ht - 8 : r.bottom + 8) + "px";
+    };
+  /* Tab brings what it reaches into view, and that scroll must not take the words away */
+  addEventListener("scroll", () => el && (on === document.activeElement ? place() : hide()), true);
   return {
     hide,
     show(at, text) {
       hide();
       el = VDOM.make(h("div", { id: "tip", role: "tooltip" }, text));
       layer().appendChild(el);
-      const r = at.getBoundingClientRect(),
-        w = el.offsetWidth,
-        ht = el.offsetHeight;
-      el.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + "px";
-      el.style.top = (r.top - ht - 8 > 8 ? r.top - ht - 8 : r.bottom + 8) + "px";
+      on = at;
+      place();
     },
     on: text => ({
       onmouseenter: e => Tip.show(e.currentTarget, text),
@@ -67,6 +73,21 @@ const barChart = (name, rows, none) => {
   );
 };
 
+/* For a button that takes itself away: redraws, and if the focus went with it, gives it to the first of these that is there.
+   Otherwise somebody on the keyboard would start again at the top of the page. */
+function handOn(...to) {
+  draw();
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.disabled) return;
+  for (const q of to) {
+    const el = layer().querySelector(q);
+    if (!el || el.disabled) continue;
+    el.focus({ preventScroll: true });
+    return;
+  }
+}
+const NEXT_SET = [".set.on .set-ok", ".ex.open .set .tick"],
+  ADD_EX = "#main [data-add]";
 const own = (t, k) => {
   if (!dayRec(k).workout) {
     const w = workoutOn(k);
@@ -74,6 +95,12 @@ const own = (t, k) => {
   }
 };
 const liftText = (ex, s) => (exOf(ex).type === "bodyweight" && !s.w ? `${s.r} reps` : U.lift(s.w, s.r));
+/* "80 kg × 5, 5, 4", or each set with its own weight */
+const setsText = (ex, sets) => {
+  const reps = sets.map(s => s.r).join(", ");
+  if (sets.some(s => s.w !== sets[0].w)) return sets.map(s => liftText(ex, s)).join(", ");
+  return sets[0].w > 0 ? `${U.weight(sets[0].w)} × ${reps}` : `${reps} reps`;
+};
 let flash = null;
 const Rest = {
   get on() {
@@ -176,12 +203,18 @@ function tickSet(k, i, j) {
   });
   ui.row = null;
   if (on) {
+    const was = document.activeElement,
+      here = !!was && !!was.closest(".set"),
+      keys = here && was.matches(":focus-visible");
     say(`Set ${j + 1} done, ${liftText(it.ex, s0)}`);
     const n = workoutOn(k),
       next = n.items[i].sets.every(x => x.done) ? n.items.findIndex(x => x.sets.some(y => !y.done)) : i;
     if (next >= 0) ui.ex = next;
     logged(k, it.ex, [s0], before);
-    render();
+    draw();
+    /* The focus goes on to the next set. On the one just ticked, a second Enter would take the tick away again. */
+    const set = here && document.querySelector(".set.on .set-ok");
+    if (set) set.focus({ preventScroll: !keys });
   }
 }
 /* A new weight or rep count also moves the sets below that had the same number */
@@ -317,7 +350,15 @@ function setRow(k, i, it, s, j, on, last) {
     e = exOf(it.ex),
     body = e.type === "bodyweight",
     n = j + 1,
-    tk = tick(s.done, `${e.name}, set ${n}, ${liftText(it.ex, s)}`, () => tickSet(k, i, j)),
+    /* Opens the row. The focus follows, on a phone without calling up the keyboard. */
+    change = to => () => {
+      ui.row = j;
+      handOn(`.set.on .step${to} ${phone() ? ".ib" : "input"}`);
+    },
+    tk = tick(s.done, `${e.name}, set ${n}, ${liftText(it.ex, s)}`, e2 => {
+      /* The second half of a double click lands here, where the button was, and must not take the tick away again */
+      if (!(s.done && e2.detail > 1)) tickSet(k, i, j);
+    }),
     before = l ? liftText(it.ex, l) : "–";
   if (!on)
     return h(
@@ -330,10 +371,7 @@ function setRow(k, i, it, s, j, on, last) {
         {
           class: "val",
           "aria-label": `Change the weight of set ${n}`,
-          onclick: () => {
-            ui.row = j;
-            render();
-          },
+          onclick: change(":not(.r)"),
         },
         s.w ? U.weight(s.w) : body ? "Body" : "–",
       ),
@@ -342,10 +380,7 @@ function setRow(k, i, it, s, j, on, last) {
         {
           class: "val",
           "aria-label": `Change the reps of set ${n}`,
-          onclick: () => {
-            ui.row = j;
-            render();
-          },
+          onclick: change(".r"),
         },
         String(s.r),
       ),
@@ -357,10 +392,13 @@ function setRow(k, i, it, s, j, on, last) {
       render();
     },
     enter = e2 => {
-      if (e2.key === "Enter") {
-        e2.preventDefault();
-        e2.currentTarget.blur();
-      }
+      if (e2.key !== "Enter") return;
+      e2.preventDefault();
+      const row = e2.currentTarget.closest(".set");
+      e2.currentTarget.blur();
+      draw();
+      const ok = row.querySelector(".set-ok, .tick");
+      if (ok) ok.focus({ preventScroll: true });
     };
   return h(
     "li",
@@ -413,6 +451,10 @@ function setRow(k, i, it, s, j, on, last) {
             class: "btn set-ok",
             "aria-label": `${e.name}, set ${n} done, ${liftText(it.ex, s)}`,
             onclick: () => tickSet(k, i, j),
+            /* the focus moves on to the next set, so a key held down would tick them all */
+            onkeydown: e2 => {
+              if (e2.repeat && e2.key === "Enter") e2.preventDefault();
+            },
           },
           icon("check"),
           `Set ${n}`,
@@ -462,7 +504,7 @@ function exMenu(e, k, i, it) {
             });
             ui.ex = did.length ? i + 1 : i;
             ui.row = null;
-            render();
+            handOn(".ex.open h3");
             toast(`${exOf(id).name} instead of ${x.name}`, { undo: y });
           }),
       },
@@ -482,6 +524,7 @@ function exMenu(e, k, i, it) {
               items().filter((_, n) => n !== i),
             );
           });
+          handOn(".ex.open h3", ADD_EX);
         },
       },
     ],
@@ -503,7 +546,7 @@ function exCard(k, i, it, open) {
       { class: "ex" + (flash === it.ex ? " pb" : ""), key: "x" + i + it.ex },
       h(
         "div",
-        { class: "ex-row" },
+        { class: "ex-row shut" },
         h(
           "button",
           {
@@ -512,21 +555,25 @@ function exCard(k, i, it, open) {
             onclick: () => {
               ui.ex = i;
               ui.row = null;
-              render();
+              handOn(".ex.open h3");
             },
           },
           h("span", { class: "clip" }, x.name),
         ),
         h(
           "span",
-          {
-            class: "setdots",
-            role: "img",
-            "aria-label": `${it.sets.filter(s => s.done).length} of ${it.sets.length} sets done`,
-          },
-          it.sets.map(s => h("i", { class: s.done ? "on" : "" })),
+          { class: "ex-m" },
+          h(
+            "span",
+            {
+              class: "setdots",
+              role: "img",
+              "aria-label": `${it.sets.filter(s => s.done).length} of ${it.sets.length} sets done`,
+            },
+            it.sets.map(s => h("i", { class: s.done ? "on" : "" })),
+          ),
+          h("span", { class: "last" }, lt ? `Last ${liftText(it.ex, lt)}` : "First time"),
         ),
-        h("span", { class: "last" }, lt ? `Last ${liftText(it.ex, lt)}` : "First time"),
         more,
       ),
     );
@@ -542,8 +589,8 @@ function exCard(k, i, it, open) {
     h(
       "div",
       { class: "ex-h" },
-      h("h3", x.name),
-      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day)}` : "First time"),
+      h("h3", { tabindex: -1 }, x.name),
+      h("span", { class: "best" }, best ? `Best ${liftText(it.ex, best)}, ${D.dated(best.day).replace(/ /g, "\u00a0")}` : "First time"),
       more,
     ),
     up &&
@@ -552,12 +599,12 @@ function exCard(k, i, it, open) {
             "p",
             { class: "coach num" },
             icon("up"),
-            `You hit every rep last time, so this is ${U.weight(step)} up.`,
+            h("span", `You hit every rep last time, so this is ${U.weight(step)} up.`),
             h(
               "button",
               {
                 class: "link",
-                onclick: () =>
+                onclick: () => {
                   act("Kept last weight", t => {
                     own(t, k);
                     it.sets.forEach((s, n) =>
@@ -573,7 +620,9 @@ function exCard(k, i, it, open) {
                         (last.sets[n] || last.sets[last.sets.length - 1]).w,
                       ),
                     );
-                  }),
+                  });
+                  handOn(...NEXT_SET);
+                },
               },
               `Stay at ${U.weight(last.sets[0].w)}`,
             ),
@@ -583,24 +632,27 @@ function exCard(k, i, it, open) {
               "p",
               { class: "coach num" },
               icon("up"),
-              "You hit every rep last time. Ready for a little more?",
+              h("span", "You hit every rep last time. Ready for a little more?"),
               h(
                 "button",
                 {
                   class: "link",
-                  onclick: () =>
+                  onclick: () => {
                     act("Raised the weight", t => {
                       own(t, k);
                       it.sets.forEach((s, n) =>
                         t.set("days", k, "workout", "items", i, "sets", n, "w", s.w + U.step()),
                       );
-                    }),
+                    });
+                    handOn(...NEXT_SET);
+                  },
                 },
                 `Add ${U.weight(U.step())}`,
               ),
             )
           : it.sets[0].r > last.reps &&
-            h("p", { class: "coach" }, icon("up"), "You hit every rep last time, so this is one more rep.")),
+            h("p", { class: "coach" }, icon("up"), h("span", "You hit every rep last time, so this is one more rep."))),
+    last && h("p", { class: "last-line num" }, `Last time: ${setsText(it.ex, last.sets)}`),
     h(
       "ol",
       { class: "sets" },
@@ -635,11 +687,13 @@ function exCard(k, i, it, open) {
           "button",
           {
             class: "link",
-            onclick: () =>
+            onclick: () => {
               remove("Removed a set", t => {
                 own(t, k);
                 t.set("days", k, "workout", "items", i, "sets", it.sets.slice(0, -1));
-              }),
+              });
+              handOn(".ex-f .link");
+            },
           },
           "Remove a set",
         ),

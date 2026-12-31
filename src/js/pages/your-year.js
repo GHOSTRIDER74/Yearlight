@@ -22,7 +22,7 @@ function sameTimeLine(id) {
       ? `From ${dateOf(t.from)} to ${dateOf(t.to)} last year: ${was}. Same dates this year: ${is}.`
       : `Same time last year: ${was}. This year so far: ${is}.`,
     t.undated
-      ? ` ${t.was ? plural(t.undated, "more was", "more were") : plural(t.undated, "was", "were")} finished last year without a date.`
+      ? ` Last year, ${t.was ? plural(t.undated, "more was", "more were") : plural(t.undated, "was", "were")} finished without a date.`
       : "",
   );
 }
@@ -183,7 +183,7 @@ function compareCard(year) {
     { class: "card glass", key: "cmp", "aria-label": "Year on year" },
     h(
       "div",
-      { class: "card-h" },
+      { class: "card-h yy-h" },
       h("h2", "Year on year"),
       h(
         "div",
@@ -471,7 +471,9 @@ const YourYear = (() => {
     if (has.stars) {
       g.save();
       g.translate(60, 190);
-      paintYear(g, W - 120, 560, year, { unit: 1.7, line: 0.64, head: 6, foot: 6, face, picture: true });
+      /* without a year before there is nothing in the water, so the lights get its room */
+      const water = beforeKnown(year).some(m => m.some(v => v !== null));
+      paintYear(g, W - 120, 560, year, { unit: 1.7, line: water ? 0.64 : 0.88, head: 6, foot: 6, face, picture: true });
       g.restore();
       y = 790;
     }
@@ -482,23 +484,24 @@ const YourYear = (() => {
         ["Best lifts", has.lifts],
       ].filter(x => x[1]),
       floor = H - 60 - (lists.length ? 200 : 0),
-      cols = nums.length > 4 || has.stars ? 3 : 2,
+      cols = nums.length > 9 ? 4 : nums.length > 4 || has.stars ? 3 : 2,
       rows = Math.ceil(nums.length / cols),
       cw = (W - 120) / cols,
       ch = Math.min(170, (floor - y) / Math.max(1, rows)),
-      big = Math.min(56, ch * 0.5);
+      big = Math.min(56, (ch - 38) / 1.22),
+      down = big * 0.22 + 24; /* below the tail of a g, then the small words */
     nums.forEach((x, i) => {
       const at = 60 + (i % cols) * cw,
         top = y + Math.floor(i / cols) * ch;
       put(x.num, at, top + big, cw - 24, big, 600, ink);
-      put(x.under, at, top + big + Math.min(34, ch * 0.32), cw - 24, 24, 400, soft);
+      put(x.under, at, top + big + down, cw - 24, 24, 400, soft);
     });
     const lw = (W - 120) / Math.max(1, lists.length);
     lists.forEach(([head, all], i) => {
       const at = 60 + i * lw,
         some = all.length > 4 ? all.slice(0, 3).concat(`and ${all.length - 3} more`) : all;
-      put(head, at, floor + 34, lw - 30, 24, 400, soft);
-      some.forEach((t, n) => put(t, at, floor + 72 + n * 34, lw - 30, 27, 500, ink));
+      put(head, at, floor + 48, lw - 30, 24, 400, soft);
+      some.forEach((t, n) => put(t, at, floor + 86 + n * 34, lw - 30, 27, 500, ink));
     });
   }
   const spoken = has => {

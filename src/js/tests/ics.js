@@ -1479,6 +1479,30 @@ Tests.add(({ T, group, at, reset }) => {
     );
     Store.undo();
     T("And one undo takes it back", size(), [0, 0]);
+    start();
+    const lots = CalendarFiles.preview(
+      file([
+        ...event("UID:m", "SUMMARY:Review", "DTSTART:20270107T090000", "DURATION:PT1H", "RRULE:FREQ=MONTHLY;COUNT=5"),
+        ...event("UID:n", "SUMMARY:Night", "DTSTART:20270107T230000", "DURATION:PT2H"),
+        ...times(130, i => event(`UID:o${i}`, `SUMMARY:One ${i}`, "DTSTART:20270108T090000", "DURATION:PT1H")).flat(),
+      ]),
+      "many.ics",
+    );
+    await wait(() => lots.el.querySelector(".btn.primary"));
+    T(
+      "Every month is not Once, and one night in two parts is",
+      [...lots.el.querySelectorAll("h3")].map(x => x.textContent),
+      ["Repeating, each day as a block of its own, 1", "Once, 131"],
+    );
+    const more = [...lots.el.querySelectorAll("button")].find(x => x.textContent.startsWith("Show more"));
+    more.focus();
+    more.click();
+    T(
+      "Show more goes on at the first new event",
+      [document.activeElement.getAttribute("aria-label"), lots.el.querySelectorAll("section:last-of-type li").length],
+      ["One 59", 131],
+    );
+    lots.close();
     const e = CalendarFiles.exportSheet();
     T(
       "With nothing to write, the export says so",
