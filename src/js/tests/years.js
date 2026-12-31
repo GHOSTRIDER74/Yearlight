@@ -81,6 +81,51 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       }),
       [],
     );
+    T(
+      "Around New Year both years agree on the week",
+      YEARS.filter(y => {
+        const a = D.week(`${y}-12-31`),
+          b = D.week(`${y + 1}-01-01`);
+        return a.some((k, i) => k !== D.add(a[0], i)) || (D.dow(`${y + 1}-01-01`) === 1 ? D.add(a[0], 7) !== b[0] : a.join() !== b.join());
+      }),
+      [],
+    );
+    T(
+      "7 AM is 7 AM on every one of these days, clock changes included",
+      D.range("2026-01-01", "2032-12-31").filter(k => D.at(D.ms(k, 420)).min !== 420 || D.at(D.ms(k, 420)).day !== k),
+      [],
+    );
+    T("The last minute of February 29 is still February 29", D.at(D.ms("2032-02-29", 1439)).day, "2032-02-29");
+    T(
+      "Midnight on every December 31: the planner moves to January 1",
+      YEARS.filter(y => {
+        at(`${y}-12-31`, "23:59");
+        beat();
+        ui.day = ui.today;
+        at(`${y + 1}-01-01`, "00:00");
+        beat();
+        return ui.today !== `${y + 1}-01-01` || ui.day !== ui.today;
+      }),
+      [],
+    );
+    T(
+      "A goal for February is due on its last day",
+      YEARS.map(y => {
+        at(`${y}-02-10`);
+        reset({ goals: goals(goal("g", y, { month: 2 })) });
+        return goalInfo("g").due.slice(8);
+      }),
+      ["28", "28", "29", "28", "28", "28", "29"],
+    );
+    T(
+      "Half of 52 by July 1 is enough in every year",
+      YEARS.filter(y => {
+        at(`${y}-07-01`);
+        reset({ goals: goals(goal("g", y, { target: 52, manual: 26, unit: "books", month: 12 })) });
+        return !goalInfo("g").pace.endsWith("You are averaging 1, which is enough.");
+      }),
+      [],
+    );
     at("2027-01-10");
     reset();
     T(

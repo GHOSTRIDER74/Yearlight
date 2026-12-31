@@ -364,7 +364,7 @@ function makeStore(key, ls, vault = null) {
         gaps[m] = n;
         return true;
       });
-    if (live && v < CUSTOM) next = carry(next);
+    if (live && v < VERSION) next = carry(next, v);
     learn(x);
     before = parts;
     parts = index;
@@ -372,12 +372,35 @@ function makeStore(key, ls, vault = null) {
     return next;
   }
   /* An older copy of this page, still open in another tab, saves without the parts it has never heard of. They are put back.
-     Only for data from before version 2: a later copy knows these parts, so what it left out was taken out on purpose. */
+     v is the version of that copy: what it did know and left out was taken out on purpose. */
   const CUSTOM = 2;
-  function carry(next) {
-    const mine = JSON.stringify(Object.keys(S.customDays)),
-      uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
-    if (mine === "[]") return next;
+  function carry(next, v) {
+    let some = v < CUSTOM && Object.keys(S.customDays).length > 0;
+    if (some) carryDays(next);
+    /* Version 2 would file every goal of 2028 under 2027 */
+    const back = (to, k, x) => {
+      if (x === undefined || same(to[k], x)) return;
+      to[k] = clone(x);
+      some = true;
+    };
+    for (const [part, names] of [
+      ["goals", ["year", "from"]],
+      ["blocks", ["ics"]],
+      ["repeats", ["ics"]],
+    ])
+      for (const id of Object.keys(next[part])) if (S[part][id]) for (const k of names) back(next[part][id], k, S[part][id][k]);
+    back(next, "years", S.years);
+    back(next.settings, "theme", S.settings.theme);
+    if (!some) return next;
+    addNotice({
+      id: "old",
+      text: "An older copy of this planner is open in another tab. Close or reload that tab, so both can save the same things.",
+    });
+    carried = true;
+    return next;
+  }
+  function carryDays(next) {
+    const uses = w => w.weekPlans.some(p => Object.values(p.map).some(id => S.customDays[id]));
     next.customDays = { ...S.customDays, ...next.customDays };
     if (uses(S) && !uses(next)) next.weekPlans = S.weekPlans;
     for (const k of Object.keys(S.days)) {
@@ -387,12 +410,6 @@ function makeStore(key, ls, vault = null) {
       if (w && (S.customDays[w.split] || w.timed || w.runs.some(r => r.act)))
         next.days[k] = { ...next.days[k], workout: w };
     }
-    addNotice({
-      id: "old",
-      text: "An older copy of this planner is open in another tab. Close or reload that tab, so both can save the same things.",
-    });
-    carried = true;
-    return next;
   }
   /* A newer copy saved while this one was open. Nothing more is written here, or its data would be cut down to what this copy knows. */
   function outgrown() {
@@ -809,13 +826,15 @@ function makeStore(key, ls, vault = null) {
   /* ---- boot ---- */
   /* The older copy in the other tab may also have saved after this one was closed. The latest snapshot still has the parts it dropped. */
   function mend(next, raw) {
-    if (JSON.parse(raw).v >= CUSTOM) return next;
+    const { v } = JSON.parse(raw);
+    if (v >= VERSION) return next;
     for (const s of snapshots())
       try {
-        const x = readSnap(s.key);
-        if (!Object.keys(x.customDays).length) continue;
-        S = x;
-        const all = carry(next);
+        if (v >= CUSTOM && !s.parts) continue; /* made by the older version itself: it has nothing more */
+        S = readSnap(s.key);
+        carried = false;
+        const all = carry(next, v);
+        if (!carried) continue;
         dirty = whole = true;
         return all;
       } catch (e) {

@@ -321,6 +321,40 @@ Tests.add(({ T, group, at, mem }) => {
     T("also while it is still open in another tab", seen(X), [[600, 1800, 900], ["yoga"], []]);
   });
 
+  group("A copy of version 1.0.0 that saved after this one", () => {
+    const day = "2026-12-30";
+    at(day, "20:00");
+    const ls = mem(),
+      goal = { id: "g", name: "Read", why: "", steps: [], target: null, unit: "", count: "none", manual: 0, month: 3, order: 1, created: "2026-12-05", year: 2028, from: "last" },
+      A = fresh(ls)[1];
+    A.act("a", t => {
+      t.set("profile", { name: "Asha", created: day });
+      t.set("goals", "g", goal);
+      t.set("years", "2027", { asked: true });
+      t.set("settings", "theme", "light");
+      t.set("blocks", "b", { id: "b", title: "Call", day, start: 60, end: 90, done: false, ics: "uid-1" });
+      t.set("repeats", "r", { id: "r", title: "Stand-up", type: "weekdays", from: day, start: 570, end: 585, ics: "uid-2" });
+    });
+    A.save();
+    /* What version 2 makes of it: all it does not know is gone */
+    const two = { ...JSON.parse(ls.getItem("k")), v: 2, rev: 40, by: "old" };
+    for (const [o, ks] of [[two, ["years", "seen"]], [two.settings, ["theme"]], [two.goals.g, ["year", "from"]], [two.blocks.b, ["ics"]], [two.repeats.r, ["ics"]]]) for (const k of ks) delete o[k];
+    two.goals.g.name = "Read more";
+    const put = rev => (ls.setItem("k", JSON.stringify({ ...two, rev })), ls.setItem("k.rev", String(rev))),
+      parts = s => [s.goals.g.name, s.goals.g.year, s.goals.g.from, s.years, s.settings.theme, s.blocks.b.ics, s.repeats.r.ics],
+      want = ["Read more", 2028, "last", { 2027: { asked: true } }, "light", "uid-1", "uid-2"];
+    put(40);
+    A.syncIn();
+    T("Its work is taken, and what it has never heard of is put back", parts(A.s), want);
+    T("You are told to close it, and all of it is saved again", [A.notices.map(n => n.id), parts(JSON.parse(ls.getItem("k")))], [["old"], want]);
+    A.snapshot();
+    put(60);
+    T("The same from the latest copy, when it saved after this page was closed", parts(fresh(ls)[1].s), want);
+    const C = makeStore("k", mem());
+    C.adopt(JSON.stringify(two), 40);
+    T("A plain version 2 planner is brought up to date without a word", [C.load(), C.s.goals.g.year, C.notices.length], ["ok", 2027, 0]);
+  });
+
   group("Copies in the vault", async () => {
     at("2027-06-10", "21:00");
     const days = async (A, n) => {
