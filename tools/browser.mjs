@@ -29,7 +29,7 @@ export async function openBrowser({ args = [] } = {}) {
   const child = spawn(program, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
-    "--hide-scrollbars", "--force-color-profile=srgb", ...(process.env.CI ? ["--no-sandbox"] : []), ...args, "about:blank",
+    "--hide-scrollbars", "--mute-audio", "--force-color-profile=srgb", ...(process.env.CI ? ["--no-sandbox"] : []), ...args, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
 
   const address = await new Promise((ok, fail) => {

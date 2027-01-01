@@ -170,7 +170,7 @@ function launch(exe, room, more = [], env = {}) {
   if (!room.startsWith(WORK)) throw new Error("No planner is opened outside the work folder");
   mkdirSync(room, { recursive: true });
   mkdirSync(TEMP, { recursive: true });
-  const child = spawn(exe, more, { env: { ...process.env, PLANNER_DATA_DIR: room, TEMP, TMP: TEMP, ...env }, stdio: "ignore" });
+  const child = spawn(exe, ["--mute-audio", ...more], { env: { ...process.env, PLANNER_DATA_DIR: room, TEMP, TMP: TEMP, ...env }, stdio: "ignore" });
   started.add(child.pid);
   return child;
 }
