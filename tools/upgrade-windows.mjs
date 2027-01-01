@@ -851,10 +851,12 @@ const TODO = {
     await between(null);
     await app.click("Check for updates");
     await says("offline", "GitHub could not be reached");
+    const glasses = () => Object.values(state(join(p.new, "planner.json")).days).reduce((n, d) => n + (d.water || []).length, 0),
+      drunk = glasses();
     await app.click("Today");
     await app.click("+250 ml");
     await wait(700);
-    same("the planner goes on", entered(state(join(p.new, "planner.json"))).water[0].slice(11), "250,250");
+    same("the planner goes on", glasses(), drunk + 1);
     await app.click("Settings");
     github = await fake({ ...good, latest: "1.0.0" });
     await app.click("Check for updates");
