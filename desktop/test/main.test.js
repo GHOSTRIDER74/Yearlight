@@ -5,7 +5,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), { Eve
 
 /* ---- in a process of its own: node main.test.js run ---- */
 if (process.argv[2] === "run") {
-  const root = path.join(__dirname, ".."), paths = {}, calls = { external: [], quit: 0, login: [] }, handlers = {}, listeners = {}, events = [];
+  const root = path.join(__dirname, ".."), paths = {}, calls = { external: [], quit: 0, login: [] }, handlers = {}, listeners = {}, events = []; let shortcut;
   if (process.env.HIDDEN) process.argv.push("--hidden");
   const app = Object.assign(new EventEmitter(), {
     isPackaged: false, commandLine: { hasSwitch: () => false, appendSwitch() {} }, setName() {}, setAppUserModelId(x) { calls.id = x; }, getPath: k => paths[k] || path.join(process.env.PLANNER_DATA_DIR, "real", k), setPath(k, v) { paths[k] = v; },
@@ -18,13 +18,13 @@ if (process.argv[2] === "run") {
       if (process.env.LATE) listeners.save({ sender: wc, senderFrame: { parent: null, url: "app://planner/" } }, process.env.LATE);
       listeners.answer({ sender: wc }, m.id, true); } }, setZoomLevel() {} });
       BrowserWindow.last = this; }
-    loadURL() {} isMinimized() { return false; } isVisible() { return true; } isFocused() { return true; } show() {} focus() {} hide() {} close() { this.emit("close", { preventDefault() {} }); } getNormalBounds() { return {}; }
+    loadURL() {} isMinimized() { return false; } isVisible() { return true; } isFocused() { return true; } show() {} focus() {} hide() {} setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} close() { this.emit("close", { preventDefault() {} }); } getNormalBounds() { return {}; }
   }
   const electron = {
     app, BrowserWindow, Menu: loose(), Notification: { isSupported: () => false }, Tray: class { constructor() { throw new Error("none"); } },
       nativeImage: loose(), session: { defaultSession: new Proxy({}, { get: (_t, k) => k === "on" ? (n, f) => { listeners[n] = f; } : loose() }) },
       protocol: { registerSchemesAsPrivileged() {}, handle() { calls.raised = true; } },
-    dialog: { showMessageBoxSync: o => { calls.dialog = o.message; return 1; } }, globalShortcut: { register: () => true, unregisterAll() {}, isRegistered: () => true }, powerMonitor: new EventEmitter(), screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1400, height: 900 } }) },
+    dialog: { showMessageBoxSync: o => { calls.dialog = o.message; return 1; } }, globalShortcut: { register: (_keys, f) => { shortcut = f; return true; }, unregisterAll() {}, isRegistered: () => true }, powerMonitor: new EventEmitter(), screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1400, height: 900 } }) },
     shell: { openExternal: async u => { calls.external.push(u); } }, ipcMain: { on: (n, f) => { listeners[n] = f; }, handle: (n, f) => { handlers[n] = f; } },
   };
   const load = Module._load; Module._load = (name, ...rest) => name === "electron" ? electron : load(name, ...rest);
@@ -41,6 +41,8 @@ if (process.argv[2] === "run") {
         await new Promise(done => setTimeout(done, step[0] === "save" ? 251 : 400)); }
       out.saved = [`planner.json`, `sky.png`, `yearlight-calendar-2027-01-05.ics`, `run.exe`].filter(name => { let to = ""; listeners["will-download"]({ preventDefault() {} }, Object.assign(new EventEmitter(), { getURL: () => "blob:app://planner/1", getFilename: () => name, setSavePath(x) { to = x; }, cancel() {} })); return to === path.join(paths.downloads, name); });
       out.other = handlers.other ? await handlers.other(real) : "no such thing"; out.settings = await handlers.settings(real); const again = { ...real }; listeners.start(again); out.again = again.returnValue.news;
+      if (process.env.QUICK) {
+        shortcut(); const box = BrowserWindow.last; out.quick = { title: calls.title, kept: false }; box.emit("page-title-updated", { preventDefault() { out.quick.kept = true; } }, "Yearlight"); }
       if (process.env.LAST) {
         listeners.save(real, process.env.LAST); BrowserWindow.last.close(); for (let i = 0; i < 100 && !calls.quit; i++) await new Promise(done => setTimeout(done, 5));
         out.disk = fs.readdirSync(paths.userData).filter(n => /^planner\.json/.test(n)).map(n => [n, fs.readFileSync(path.join(paths.userData, n), "utf8")]); }
@@ -79,6 +81,11 @@ if (process.argv[2] === "run") {
 
   test("every kind of file the page makes can be saved, calendar files too, and nothing else", async t => {
     assert.deepEqual((await run(room(t))).saved, ["planner.json", "sky.png", "yearlight-calendar-2027-01-05.ics"]);
+  });
+
+  test("the quick add box keeps a name of its own, which a screen reader says when it opens", async t => {
+    const dir = room(t); write(path.join(dir, "yearlight", "planner.json"), planner(5, "Asha"));
+    assert.deepEqual((await run(dir, [], { QUICK: "1" })).quick, { title: "Yearlight: quick add", kept: true });
   });
 
   test("a new planner has no news, and nothing goes out unless it was turned on or asked for", async t => {

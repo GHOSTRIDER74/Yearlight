@@ -326,7 +326,7 @@ function quickAdd() {
   if (quick) { quick.webContents.send("event", { type: "show", text: file.text }); return; }
   quick = new BrowserWindow({ width: 640, height: 76, show: false, frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, backgroundColor: "#0b131d", title: `${NAME}: quick add`, webPreferences: guarded() });
   quick.setAlwaysOnTop(true, "pop-up-menu"); if (!WINDOWS) quick.setVisibleOnAllWorkspaces(true);
-  quick.on("blur", quickHide); quick.on("closed", () => { quick = null; });
+  quick.on("blur", quickHide); quick.on("page-title-updated", e => e.preventDefault()); quick.on("closed", () => { quick = null; });
   quick.webContents.on("render-process-gone", () => { if (quick) quick.destroy(); });
   quick.loadURL(`${shield.HOME}?quick`);
 }
