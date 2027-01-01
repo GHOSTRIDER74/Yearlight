@@ -449,8 +449,9 @@ async function oldApp() {
   }
   return exe;
 }
+/* The same for the new version. The folder is named after the contents of its setup file, so a new build is never mixed up with an older one. */
 async function newApp() {
-  const dir = join(WORK, "app-2.0.0"),
+  const dir = join(WORK, `app-${createHash("sha256").update(readFileSync(FILES.new)).digest("hex").slice(0, 8)}`),
     exe = join(dir, `${NEW}.exe`);
   if (!existsSync(exe)) {
     setup(FILES.new);
