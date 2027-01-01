@@ -135,7 +135,9 @@ export async function openBrowser({ args = [] } = {}) {
       const gone = new Promise(done => child.once("exit", done));
       try { await send("Browser.close"); } catch { child.kill(); }
       await Promise.race([gone, wait(5000)]);
-      for (let i = 0; i < 10; i++) { try { rmSync(profile, { recursive: true, force: true }); break; } catch { await wait(200); } }
+      /* Chrome lets go of its files a little after it has ended */
+      for (let i = 0; i < 50; i++) { try { rmSync(profile, { recursive: true, force: true }); return; } catch { await wait(200); } }
+      console.log("Still in use, please delete it later: " + profile);
     },
   };
 }

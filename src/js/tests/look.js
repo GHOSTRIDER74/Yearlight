@@ -127,6 +127,27 @@ Tests.add(({ T, group, at, reset }) => {
     T("A look nobody knows becomes dark", sanitize({ v: 3, settings: { theme: "pink" } }).settings.theme, "dark");
     set("dark");
   });
+  group("The sky keeps its own size", async () => {
+    if (document.hidden) return; /* nothing is painted in a tab nobody sees */
+    at("2027-01-05", "10:00");
+    reset();
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+    const small = Scene.bake(120, 80, { quick: true });
+    while (!small.next().done);
+    Sky.hour(11);
+    await wait(40); /* the land is being made again when the next picture is asked for */
+    Sky.hour(12);
+    await wait(40);
+    for (let i = 0; i < 400 && Sky.state.busy; i++) await wait(50);
+    const c = Sky.canvas,
+      dot = (x, y) => c.getContext("2d").getImageData(x, y, 1, 1).data[3];
+    T(
+      "After something smaller was made and a picture was cut short, the next one fills the window",
+      [Scene.g.W === c.width, Scene.g.H === c.height, dot(c.width - 2, 2), dot(c.width - 2, c.height - 2)],
+      [true, true, 255, 255],
+    );
+    Sky.hour(null);
+  });
   group("The first picture comes soon, and the note covers nothing", () => {
     /* Steps, not seconds: a slow computer must not fail this */
     const land = quick => {

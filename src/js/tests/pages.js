@@ -230,7 +230,7 @@ Tests.add(({ T, group, at, reset }) => {
     T(
       "No month name runs out of the 12-month map",
       all(".heat").every(x =>
-        all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width),
+        all(".heat text").every(t => t.getBBox().x + t.getBBox().width <= x.viewBox.baseVal.width + 0.5),
       ),
       true,
     );

@@ -121,7 +121,8 @@ Tests.add(({ T, group, at, reset, lift }) => {
     T("Deleting a goal goes to the next one", press("Delete goal").startsWith("Goal z"), true);
     T("At the last year the focus goes to the other arrow", press("Goals of 2028"), "Goals of 2027");
     show("year", { year: 2027, month: 2, star: null });
-    T("Closing a month goes to the chart", press("Whole year").startsWith("2027, one light"), true);
+    /* a phone has no room for this button */
+    T("Closing a month goes to the chart", phone() ? press("Whole year") : press("Whole year").slice(0, 15), phone() ? "missing" : "2027, one light");
     ui.goal = null;
     ui.goalYear = 2027;
     ui.month = 0;

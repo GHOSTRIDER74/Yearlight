@@ -173,6 +173,21 @@ Tests.add(({ T, group, at, reset, mem, lift }) => {
       })(),
       "1 set",
     );
+    /* what the Week page shows for today, and what a screen reader hears in the strip */
+    const says = () => {
+      const strip = q(".wkstrip .cur").getAttribute("aria-label").endsWith(", done");
+      ui.page = "week";
+      draw();
+      const week = q(".wk.now .wk-w").classList.contains("done");
+      ui.page = "workout";
+      draw();
+      return [workoutOn(D.today()).done > 0, strip, week];
+    };
+    legs();
+    press(".set.on .set-ok");
+    T("In the middle of a workout neither Week nor the strip calls it done", says(), [true, false, false]);
+    press("[data-end]");
+    T("Once it is finished both do", says(), [true, true, true]);
     legs();
     const cut = e => e.scrollWidth > e.clientWidth + 1,
       box = e => e.getBoundingClientRect();

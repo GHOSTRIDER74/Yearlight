@@ -261,7 +261,7 @@ function weekCard(k) {
             key: d,
             class: `${d === k ? "cur" : ""}${off ? " rs" : ""}`,
             "aria-current": d === k ? "date" : null,
-            "aria-label": `${D.long(d)}, ${s || did ? name : "nothing planned"}${sub ? ", " + sub : ""}${did ? ", done" : ""}`,
+            "aria-label": `${D.long(d)}, ${s || did ? name : "nothing planned"}${sub ? ", " + sub : ""}${wrapped(d) ? ", done" : ""}`,
             onclick: () => go("workout", d),
           },
           h("span", { class: "day" }, `${D.dd(d)} ${D.dayNum(d)}`, wrapped(d) && icon("check")),

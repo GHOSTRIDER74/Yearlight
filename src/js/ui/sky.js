@@ -157,8 +157,10 @@ const Sky = (() => {
           slice,
         );
       };
-    if (baked === key) go();
-    else
+    /* the land of this size may be gone: something else made one, or this one was cut short */
+    if (baked === key && Scene.g.W === w && Scene.g.H === h) go();
+    else {
+      baked = "";
       run(
         Scene.bake(w, h, { quick: rough }),
         id,
@@ -168,6 +170,7 @@ const Sky = (() => {
         },
         slice,
       );
+    }
   }
   function clean() {
     for (const c of [...host.querySelectorAll("canvas.scene")])

@@ -104,8 +104,8 @@ function weekCol(k) {
     split &&
       h(
         "button",
-        { class: "wk-w" + (trained(k) ? " done" : ""), title: "Open this workout", onclick: () => go("workout", k) },
-        icon(trained(k) ? "check" : DAY_ICON[dayType(split).type]),
+        { class: "wk-w" + (wrapped(k) ? " done" : ""), title: "Open this workout", onclick: () => go("workout", k) },
+        icon(wrapped(k) ? "check" : DAY_ICON[dayType(split).type]),
         h("span", { class: "clip" }, workName(k)),
       ),
     h(

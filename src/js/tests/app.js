@@ -148,6 +148,7 @@ Tests.add(({ T, group, at, reset, mem }) => {
         el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       };
+    $("toasts").textContent = "";
     toast("Added Gym");
     toast("Brought in 1 block");
     let picked = 0;
@@ -163,9 +164,9 @@ Tests.add(({ T, group, at, reset, mem }) => {
       ),
     );
     T(
-      "Of the messages from before only the newest comes along, and it does not lie over the words of the dialog",
-      [$("toasts").className, [...$("toasts").children].map(x => x.textContent)],
-      ["", ["Brought in 1 block"]],
+      "Of the messages from before only the newest comes along, and it does not lie over the words of the dialog. On a phone they wait behind it",
+      [s.el.contains($("toasts")), $("toasts").className, [...$("toasts").children].map(x => x.textContent)],
+      phone() ? [false, "", ["Added Gym", "Brought in 1 block"]] : [true, "", ["Brought in 1 block"]],
     );
     await wait(450); /* a dialog ignores presses in its first moment */
     const open = () => !!s.el.querySelector(".pop");
@@ -219,7 +220,7 @@ Tests.add(({ T, group, at, reset, mem }) => {
     T(
       "In the sky on Today, at the bottom in a dialog, in the sky again after it, at the bottom of the next page",
       [seen, host.childElementCount],
-      [["sky", "", "sky", ""], 1],
+      [["sky", phone() ? "sky" : "", "sky", ""], 1], /* on a phone it waits behind the dialog */
     );
     host.textContent = "";
     for (let i = 0; i < 3; i++) toast("Water goal: type a number");

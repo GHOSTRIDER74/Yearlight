@@ -2,6 +2,13 @@
 
 Every version can be downloaded from the [releases page](https://github.com/GHOSTRIDER74/Yearlight/releases).
 
+## Next version, not released yet
+
+### Fixed
+- Week no longer ticks today's workout while you are still in the middle of it, and a screen reader no longer calls it done.
+- The mountains fill the window again when its size changes twice in a short time.
+- The self-test passes on a phone too. Four of its checks expected the wide layout there.
+
 ## 2.0.0 (1 January 2027)
 
 The planner is now called **Yearlight**. Data from 1.0.0 is brought across, and the old files stay where they are.

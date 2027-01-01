@@ -8,19 +8,22 @@ const file = process.argv[2] || fileURLToPath(new URL("../planner.html", import.
 const browser = await openBrowser();
 let bad = 0;
 try {
-  const page = await browser.newPage();
-  await page.open(pageUrl(file, "test"));
-  await page.until("typeof Tests !== 'undefined' && Tests.done && !!document.getElementById('test-sum')", 120000, "the self-test to finish");
-  const groups = await page.run("Tests.out.map(g => ({ name: g.name, list: g.list }))");
   let all = 0;
-  for (const g of groups) {
-    const failed = g.list.filter(x => !x.ok);
-    all += g.list.length;
-    bad += failed.length;
-    console.log(`${failed.length ? "FAIL" : "ok  "} ${g.name}: ${g.list.length - failed.length} of ${g.list.length}`);
-    for (const x of failed) console.log(`       ${x.name}\n         got      ${x.got}\n         expected ${x.want}`);
+  for (const [where, size] of [["", {}], ["on a phone, ", { width: 390, height: 844, phone: true }]]) {
+    const page = await browser.newPage(size);
+    await page.open(pageUrl(file, "test"));
+    await page.until("typeof Tests !== 'undefined' && Tests.done && !!document.getElementById('test-sum')", 120000, "the self-test to finish");
+    const groups = await page.run("Tests.out.map(g => ({ name: g.name, list: g.list }))");
+    for (const g of groups) {
+      const failed = g.list.filter(x => !x.ok);
+      all += g.list.length;
+      bad += failed.length;
+      console.log(`${failed.length ? "FAIL" : "ok  "} ${where}${g.name}: ${g.list.length - failed.length} of ${g.list.length}`);
+      for (const x of failed) console.log(`       ${x.name}\n         got      ${x.got}\n         expected ${x.want}`);
+    }
+    for (const p of page.problems) { bad++; console.log("FAIL console: " + p); }
+    await page.close();
   }
-  for (const p of page.problems) { bad++; console.log("FAIL console: " + p); }
 
   /* What only a small screen can show: where a message lies */
   const free = `(async () => {
