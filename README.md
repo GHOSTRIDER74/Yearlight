@@ -70,34 +70,34 @@ What is stored, where, how to delete it, and the limits: [PRIVACY.md](PRIVACY.md
 
 | Your computer | Download |
 | --- | --- |
-| Windows | [Yearlight-Setup-2.0.0.exe](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/Yearlight-Setup-2.0.0.exe) |
-| Windows, without installing | [Yearlight-Portable-2.0.0.exe](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/Yearlight-Portable-2.0.0.exe) |
-| Ubuntu, Debian or Mint | [yearlight_2.0.0_amd64.deb](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/yearlight_2.0.0_amd64.deb) |
-| Other Linux systems | [Yearlight-2.0.0-x86_64.AppImage](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/Yearlight-2.0.0-x86_64.AppImage) |
-| Any computer with a browser | [planner.html](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/planner.html) |
+| Windows | [Yearlight-Setup-2.0.1.exe](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/Yearlight-Setup-2.0.1.exe) |
+| Windows, without installing | [Yearlight-Portable-2.0.1.exe](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/Yearlight-Portable-2.0.1.exe) |
+| Ubuntu, Debian or Mint | [yearlight_2.0.1_amd64.deb](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/yearlight_2.0.1_amd64.deb) |
+| Other Linux systems | [Yearlight-2.0.1-x86_64.AppImage](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/Yearlight-2.0.1-x86_64.AppImage) |
+| Any computer with a browser | [planner.html](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/planner.html) |
 
-The apps are for 64-bit Intel and AMD computers. [SHA256SUMS.txt](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.0/SHA256SUMS.txt) lets you check that a download is complete and unchanged.
+The apps are for 64-bit Intel and AMD computers. [SHA256SUMS.txt](https://github.com/GHOSTRIDER74/Yearlight/releases/download/v2.0.1/SHA256SUMS.txt) lets you check that a download is complete and unchanged.
 
 **Windows.** The installer needs no admin rights. The app is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
 **Ubuntu, Debian and Mint.** In the folder with the download:
 
 ```sh
-sudo apt install ./yearlight_2.0.0_amd64.deb
+sudo apt install ./yearlight_2.0.1_amd64.deb
 ```
 
 **Other Linux systems.**
 
 ```sh
-chmod +x Yearlight-2.0.0-x86_64.AppImage
-./Yearlight-2.0.0-x86_64.AppImage
+chmod +x Yearlight-2.0.1-x86_64.AppImage
+./Yearlight-2.0.1-x86_64.AppImage
 ```
 
 Ubuntu 24.04 and newer do not let an AppImage use its safety sandbox. Yearlight then says so and does not open. Use the .deb there. The Linux files have had less testing than the Windows ones, so please [say how it went](https://github.com/GHOSTRIDER74/Yearlight/issues/new/choose).
 
 **In a browser.** Download `planner.html` and double-click it. The browser and the app do not share data. Use **Export** and **Import** in Settings to move it. To keep a planner for long, the app is the safer place: [PRIVACY.md](PRIVACY.md#the-limits) says why.
 
-**Coming from "2027 Planner" 1.0.0?** Yearlight 2.0.0 brings your data across the first time it starts, and leaves the old files where they are.
+**Coming from "2027 Planner" 1.0.0?** Yearlight brings your data across the first time it starts, and leaves the old files where they are.
 
 ### Where your data lives
 

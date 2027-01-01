@@ -2,7 +2,7 @@
 
 Every version can be downloaded from the [releases page](https://github.com/GHOSTRIDER74/Yearlight/releases).
 
-## Next version, not released yet
+## 2.0.1 (2 January 2027)
 
 ### Fixed
 - Week no longer ticks today's workout while you are still in the middle of it, and a screen reader no longer calls it done.

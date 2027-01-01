@@ -24675,9 +24675,16 @@ const CalendarFiles = (() => {
    In a browser only the version and "What's new" show, and nothing is
    ever checked. The other side is desktop/lib/update.js.
    ================================================================== */
-const APP_VERSION = "2.0.0"; /* the same as in desktop/package.json, which a test compares */
+const APP_VERSION = "2.0.1"; /* the same as in desktop/package.json, which a test compares */
 /* Newest first. Shown once after an update, and from Settings. */
 const NEWS = [
+  {
+    version: "2.0.1",
+    items: [
+      "Week no longer ticks today's workout while you are still in the middle of it.",
+      "The mountains fill the window again when its size changes twice in a short time.",
+    ],
+  },
   {
     version: "2.0.0",
     items: [

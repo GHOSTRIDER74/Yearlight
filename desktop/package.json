@@ -1,7 +1,7 @@
 {
   "name": "yearlight",
   "productName": "Yearlight",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "A calm personal planner. Works offline and keeps everything on this computer.",
   "private": true,
   "license": "MIT",

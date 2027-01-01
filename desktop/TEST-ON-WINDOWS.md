@@ -26,13 +26,13 @@ Commands are for PowerShell, in the `desktop` folder of the project. You need No
     npm test
     npm run build:windows
 
-Expect: all tests pass, and `..\release` holds `Yearlight-Setup-2.0.0.exe` and `Yearlight-Portable-2.0.0.exe`.
+Expect: all tests pass, and `..\release` holds `Yearlight-Setup-2.0.1.exe` and `Yearlight-Portable-2.0.1.exe`.
 If makensis stops with a warning, the cause is most likely `build\installer.nsh`.
 
 Most of parts A, B and C can also run by themselves. This really installs and uninstalls both versions, so it stops when one of
 them is installed already, and it belongs in the test account too. `--next` adds part C; its step 1 says how to build that file:
 
-    node ..\tools\upgrade-windows.mjs C:\planner-test --old C:\path\to\2027-Planner-Setup-1.0.0.exe --next ..\release\update\Yearlight-Setup-2.0.1.exe
+    node ..\tools\upgrade-windows.mjs C:\planner-test --old C:\path\to\2027-Planner-Setup-1.0.0.exe --next ..\release\update\Yearlight-Setup-2.0.2.exe
 
 ## A. Old data, in a separate folder
 
@@ -43,9 +43,9 @@ them is installed already, and it belongs in the test account too. `--next` adds
 
 2. Set it up, add a block, a habit, a journal entry and a workout. In Settings turn on "Start with my computer". Quit it from the tray.
 3. Note the size and date of `C:\planner-test\data\planner.json`.
-4. In the same PowerShell window: `& ..\release\Yearlight-Portable-2.0.0.exe`
+4. In the same PowerShell window: `& ..\release\Yearlight-Portable-2.0.1.exe`
 
-   Expect: "Welcome to version 2.0.0", saying that the data came across, then everything from step 2.
+   Expect: "Welcome to version 2.0.1", saying that the data came across, then everything from step 2.
    `C:\planner-test\yearlight\planner.json` and `C:\planner-test\documents\Yearlight` exist. The file from step 3 has not changed.
    Settings > "Copies to go back to" lists the older copies. "Start with my computer" is still on.
 5. `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Expect: "Yearlight test" and no "2027 Planner test".
@@ -60,36 +60,36 @@ Before going on: `Remove-Item Env:PLANNER_DATA_DIR`
 ## B. The installer replaces 1.0.0 (test account)
 
 1. Install `2027-Planner-Setup-1.0.0.exe`. Add some data. Turn on "Start with my computer". Pin it to the taskbar.
-2. Leave it running, and install `Yearlight-Setup-2.0.0.exe`.
+2. Leave it running, and install `Yearlight-Setup-2.0.1.exe`.
 
    Expect: it may ask to close the app first, so press OK. Then it installs and opens Yearlight with all the data.
 3. Check:
-   - Settings > Apps > Installed apps: one entry, Yearlight 2.0.0. No 2027 Planner.
+   - Settings > Apps > Installed apps: one entry, Yearlight 2.0.1. No 2027 Planner.
    - Start menu and desktop: one Yearlight shortcut each, no 2027 Planner. An old taskbar pin may stay behind and do nothing: unpin it.
    - `dir "$env:LOCALAPPDATA\Programs"`: the folder is still `planner-2027`. That is intended. It holds `Yearlight.exe` and no `2027 Planner.exe`.
    - `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: "Yearlight" and no "2027 Planner".
    - `%APPDATA%\2027 Planner` and `Documents\2027 Planner` are still there.
 4. Restart the computer. Expect: Yearlight starts in the tray.
-5. Once more from step 1, but switch the entry off in Task Manager > Startup apps before installing 2.0.0. Expect: it stays off.
+5. Once more from step 1, but switch the entry off in Task Manager > Startup apps before installing 2.0.1. Expect: it stays off.
 6. Uninstall Yearlight. Expect: no shortcuts, no "Yearlight" in the `reg query` from step 3, and the data folders still there.
-7. Install 2.0.0 on its own. Expect: the folder is `Programs\yearlight`, and there is no welcome for a new planner.
+7. Install 2.0.1 on its own. Expect: the folder is `Programs\yearlight`, and there is no welcome for a new planner.
 
 ## C. Updating (test account, with a stand-in for GitHub)
 
 1. Build a version to update to, into a folder of its own:
 
-       npx electron-builder --win nsis --x64 "-c.extraMetadata.version=2.0.1" "-c.directories.output=../release/update"
+       npx electron-builder --win nsis --x64 "-c.extraMetadata.version=2.0.2" "-c.directories.output=../release/update"
 
-   The news inside stay those of 2.0.0, because only the app's number was changed.
-2. Install `Yearlight-Setup-2.0.0.exe`. Quit it from the tray.
-3. In one PowerShell window: `node test\fake-releases.js 2.0.1 ..\release\update`
+   The news inside stay those of 2.0.1, because only the app's number was changed.
+2. Install `Yearlight-Setup-2.0.1.exe`. Quit it from the tray.
+3. In one PowerShell window: `node test\fake-releases.js 2.0.2 ..\release\update`
 4. In a second one:
 
        $env:PLANNER_DATA_DIR = "C:\planner-test"; $env:PLANNER_UPDATE_HOME = "http://127.0.0.1:8099/GHOSTRIDER74/Yearlight"
        & (Get-ChildItem "$env:LOCALAPPDATA\Programs\*\Yearlight.exe").FullName
 
-5. Set the planner up and add something. Settings > Version and updates > Check for updates. Expect: "Version 2.0.1 is out."
-6. **Damaged download.** Put a file `SHA256SUMS.txt` into `..\release\update` with 64 zeros, a space, a star and `Yearlight-Setup-2.0.1.exe`.
+5. Set the planner up and add something. Settings > Version and updates > Check for updates. Expect: "Version 2.0.2 is out."
+6. **Damaged download.** Put a file `SHA256SUMS.txt` into `..\release\update` with 64 zeros, a space, a star and `Yearlight-Setup-2.0.2.exe`.
    Restart the server from step 3, then press Update now.
    Expect: "The download does not match its published checksum". The planner goes on, and `C:\planner-test\yearlight\Updates` is empty or gone.
 7. **Offline.** Stop the server with Ctrl+C and press Check for updates. Expect: "GitHub could not be reached". The planner goes on.
@@ -98,20 +98,20 @@ Before going on: `Remove-Item Env:PLANNER_DATA_DIR`
    Press Check for updates, then Update now. Expect: "This computer does not let the app start the installer safely" with
    "Open the download page", and nothing is installed. Take the block off again.
 10. **The real thing.** Press Check for updates and then Update now.
-   Expect: the download counts up, the app closes, a small installer window shows, and version 2.0.1 opens. It opens with the
+   Expect: the download counts up, the app closes, a small installer window shows, and version 2.0.2 opens. It opens with the
    test account's own data folder, not `C:\planner-test`, because installers do not pass such settings on.
-   `C:\planner-test\documents\Yearlight` holds `planner-2027-before-2.0.1.json`.
-11. Start the portable 2.0.0 with the two settings of step 4 and check for updates. Expect: "Open the download page" and no "Update now".
+   `C:\planner-test\documents\Yearlight` holds `planner-2027-before-2.0.2.json`.
+11. Start the portable 2.0.1 with the two settings of step 4 and check for updates. Expect: "Open the download page" and no "Update now".
 
 ## D. With the real GitHub
 
-1. Start any 2.0.0 without `PLANNER_UPDATE_HOME` and press Check for updates.
-   Expect, while 2.0.0 is the newest release or not released yet: "You have the newest version."
-2. After 2.0.1 or later is published with its `SHA256SUMS.txt`: update from 2.0.0 once for real.
+1. Start any 2.0.1 without `PLANNER_UPDATE_HOME` and press Check for updates.
+   Expect, while 2.0.1 is the newest release or not released yet: "You have the newest version."
+2. After 2.0.2 or later is published with its `SHA256SUMS.txt`: update from 2.0.1 once for real.
 
 ## E. Linux, Ubuntu or Debian
 
 1. `sudo apt install ./2027-planner_1.0.0_amd64.deb`, start it, add data, turn on "Start with my computer", quit.
-2. `sudo apt install ./yearlight_2.0.0_amd64.deb`. Expect: apt says it removes planner-2027.
+2. `sudo apt install ./yearlight_2.0.1_amd64.deb`. Expect: apt says it removes planner-2027.
 3. Start Yearlight. Expect: all the data, and `~/.config/autostart` holds `yearlight.desktop` only.
 4. Check for updates. Expect: only "Open the download page", never "Update now".

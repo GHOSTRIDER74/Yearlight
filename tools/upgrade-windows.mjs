@@ -34,10 +34,12 @@ if (!args[0] || args[0].startsWith("--")) stop("Say where to work: node tools/up
 const WORK = resolve(args[0]),
   TEMP = join(WORK, "temp") /* the portable version unpacks itself there */,
   release = name => fileURLToPath(new URL(`../release/${name}`, import.meta.url));
+/* --new and --portable have to be this version */
+const NUMBER = JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8")).version;
 const SETUPS = {
   old: option("old", ""),
-  new: option("new", release("Yearlight-Setup-2.0.0.exe")),
-  portable: option("portable", release("Yearlight-Portable-2.0.0.exe")),
+  new: option("new", release(`Yearlight-Setup-${NUMBER}.exe`)),
+  portable: option("portable", release(`Yearlight-Portable-${NUMBER}.exe`)),
   ...(option("next") ? { next: option("next") } : {}),
 };
 for (const [k, f] of Object.entries(SETUPS)) if (!f || !existsSync(f)) stop(`There is no file for --${k}: ${f || "nothing given"}`);
@@ -543,7 +545,7 @@ const TODO = {
     same(
       "one entry in Installed apps",
       installed().map(x => `${x.key} ${x.DisplayName} ${x.DisplayVersion} ${x.Publisher}`),
-      [`${key} ${NEW} 2.0.0 ${NEW}`],
+      [`${key} ${NEW} ${NUMBER} ${NEW}`],
     );
     const exe = program(`${NEW}.exe`);
     same("one program folder, and it is the same one", [join(exe, ".."), list(PROGRAMS).filter(n => OURS.test(n))], [dir, [basename(dir)]]);
@@ -634,7 +636,7 @@ const TODO = {
     same(
       "one entry in Installed apps",
       installed().map(x => `${x.DisplayName} ${x.DisplayVersion}`),
-      [`${NEW} 2.0.0`],
+      [`${NEW} ${NUMBER}`],
     );
     same(
       "what was off in Task Manager stays off",
@@ -654,7 +656,7 @@ const TODO = {
     same(
       "installing the same version again changes nothing",
       installed().map(x => `${x.DisplayName} ${x.DisplayVersion}`),
-      [`${NEW} 2.0.0`],
+      [`${NEW} ${NUMBER}`],
     );
     uninstall();
     same("uninstalling takes the entry along", autostart(OLD), { command: null, noted: null });
@@ -757,7 +759,7 @@ const TODO = {
     same(
       "installed",
       installed().map(x => `${x.DisplayName} ${x.DisplayVersion}`),
-      [`${NEW} 2.0.0`],
+      [`${NEW} ${NUMBER}`],
     );
     const exe = program(`${NEW}.exe`),
       dir = join(exe, "..");
@@ -842,7 +844,7 @@ const TODO = {
           .catch(async () => check(what, false, await app.run(card))),
       untouched = () => {
         const dir = join(p.new, "Updates");
-        same("nothing is left of the download, and nothing was installed", [list(dir), installed()[0].DisplayVersion, running(app.pid)], [[], "2.0.0", true]);
+        same("nothing is left of the download, and nothing was installed", [list(dir), installed()[0].DisplayVersion, running(app.pid)], [[], NUMBER, true]);
       };
     same("nothing goes out before somebody asks for it", github.asked, []);
     await app.click("Check for updates");
