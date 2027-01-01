@@ -304,20 +304,25 @@ const kill = pid => {
   started.delete(pid);
 };
 
-/* A dialog of Windows itself that belongs to one process: its words, and pressing one of its buttons. Null when there is none. */
-function dialogOf(pid, press = "") {
+/* A dialog of Windows itself that belongs to one process: its words and its window. Null when there is none. */
+function dialogOf(pid) {
   const out =
     powershell(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]
     $mine=New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,${Number(pid)})),(New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty,'#32770')))
     $d=$A::RootElement.FindFirst($T::Children,$mine); if(!$d){'null';exit}
     $all=$d.FindAll($T::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
-    if('${press}'){ $b=$all|?{$_.Current.Name -eq '${press}' -and $_.Current.NativeWindowHandle}|select -First 1; if(!$b){ throw 'no such button' }
-      $w=Add-Type -PassThru -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'
-      [void]$w::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero) }
-    @{title=$d.Current.Name;text=(($all|%{$_.Current.Name}) -join ' | ')}|ConvertTo-Json -Compress`);
+    @{title=$d.Current.Name;window=[long]$d.Current.NativeWindowHandle;text=(($all|%{$_.Current.Name}) -join ' | ')}|ConvertTo-Json -Compress`);
   return JSON.parse(out);
 }
 const dialog = pid => until("a dialog", () => (running(pid) ? dialogOf(pid) : Promise.reject(new Error("The app has gone instead of asking"))), 60000);
+/* Presses one of our own buttons in it, and waits until that dialog has gone. This is the message made for it (TDM_CLICK_BUTTON, and
+   Electron counts its buttons from 100). A click sent to the button itself gets lost now and then. */
+async function press(pid, button) {
+  const { window } = await dialog(pid);
+  powershell(`$w=Add-Type -PassThru -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'
+    if(!$w::PostMessage([IntPtr]${window},0x466,[IntPtr]${100 + ["Try again", "Quit"].indexOf(button)},[IntPtr]::Zero)){ throw 'the dialog has gone' }`);
+  await until(`"${button}" to be taken`, () => !running(pid) || dialogOf(pid)?.window !== window, 15000);
+}
 
 /* ---- installing ---- */
 const program = exe => (installed()[0] ? join(values(`HKCU\\Software\\${installed()[0].key}`).InstallLocation, exe) : null);
@@ -459,11 +464,18 @@ const movedFrom = room => {
   const f = join(place(room).new, "moved.json");
   return existsSync(f) && !!state(f).seen;
 };
-/* The new version greets with its news and one question. Answers it with no, so that the page can be used. */
+/* The new version greets with its news and one question. Answers it with no, so that the page can be used.
+   When the old planner is from an earlier year, the look back at that year comes after it, and is closed too. */
 async function answer(app) {
   const words = "Look for new versions by itself?";
   await app.see("the question about new versions", `document.body.innerText.includes(${JSON.stringify(words)})`);
+  const year = await app.run("NewYear.due()"),
+    title = `[...document.querySelectorAll("dialog h2")].map(x => x.textContent).join()`;
+  if (year) check("the welcome comes before the look back at the old year", (await app.run(title)).startsWith("Welcome"), await app.run(title));
   await app.click("No, thanks");
+  if (!year) return;
+  await app.see(`the look back at ${year}`, `${title} === "Your ${year}"`);
+  await app.run("Sheets[0].close()");
 }
 /* The new version has everything the old one had, in the file, in the browser part and on the page */
 async function allThere(app, room) {
@@ -659,15 +671,14 @@ const TODO = {
     check("it says that the old version is still open", d.text.includes(`${OLD} is still open`), d);
     console.log(`       "${d.text.slice(0, 400)}"`);
     check("nothing was copied", !existsSync(join(p.new, "planner.json")) && !existsSync(p.newBackups));
-    dialogOf(next.pid, "Try again");
-    await wait(1500);
+    await press(next.pid, "Try again");
     d = await dialog(next.pid);
     check("trying again with it still open asks again", d.text.includes("still open"));
     await old.click("Goals");
     await old.enter("Add a goal", "Added while it waited");
     await wait(600);
     await old.quit();
-    dialogOf(next.pid, "Try again");
+    await press(next.pid, "Try again");
     const app = await attach(next, port, { exe, room });
     await allThere(app, room);
     check("with what was added meanwhile", entered(state(join(p.new, "planner.json"))).goals.includes("Added while it waited"));
@@ -721,7 +732,7 @@ const TODO = {
       d = await dialog(child.pid);
     check("it says that the planner could not be brought across, and where it is", d.text.includes("could not be brought across") && d.text.includes(p.old), d);
     console.log(`       "${d.text.slice(0, 700)}"`);
-    dialogOf(child.pid, "Quit");
+    await press(child.pid, "Quit");
     await until("it to quit", () => !running(child.pid));
     check("Quit leaves no empty planner behind", !existsSync(join(p.new, "planner.json")));
     started.delete(child.pid);
@@ -729,7 +740,7 @@ const TODO = {
     child = launch(exe, room, [`--remote-debugging-port=${port}`, "--hidden"]);
     await dialog(child.pid);
     rmSync(wall, { recursive: true });
-    dialogOf(child.pid, "Try again");
+    await press(child.pid, "Try again");
     const app = await attach(child, port, { exe, room });
     await allThere(app, room);
     await app.quit();
@@ -775,8 +786,11 @@ const TODO = {
 
   /* The version that is not installed */
   async portable() {
+    /* other parts may have run the app from a plain folder, and those shortcuts are not for this one to remove */
+    const shortcuts = () => [NEW, OLD].map(n => link(join(MENU, `${n}.lnk`))?.target ?? null);
     const room = await oldRoom("portable"),
-      before = picture(room);
+      before = picture(room),
+      found = shortcuts();
     setAutostart(`${OLD} test`, `"${join(WORK, "gone", "2027-Planner-Portable-1.0.0.exe")}" --hidden`);
     const app = await openApp(FILES.portable, room, { waitFor: 120000 });
     await allThere(app, room);
@@ -791,7 +805,7 @@ const TODO = {
     );
     await app.quit();
     same("the old folders have not changed", picture(room), before);
-    check("no shortcut is left", !existsSync(join(MENU, `${NEW}.lnk`)) && !existsSync(join(MENU, `${OLD}.lnk`)));
+    same("the shortcuts are as it found them", shortcuts(), found);
     check("nor what opens old notifications", !toastProgram().includes(NEW), toastProgram());
     dropAutostart(`${NEW} test`);
   },
@@ -977,6 +991,7 @@ try {
       await TODO[part]();
     } catch (e) {
       check(`${part} ran to its end`, false, String(e.stack).slice(-1500));
+      for (const d of [...started].map(pid => running(pid) && dialogOf(pid))) if (d) console.log(`       a dialog is still open: ${JSON.stringify(d.text).slice(0, 400)}`);
       if (latest && running(latest.pid)) {
         const file = join(WORK, `${part}-failed.png`);
         await Promise.race([latest.picture(file), wait(5000)]);
