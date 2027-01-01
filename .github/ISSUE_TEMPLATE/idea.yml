@@ -1,6 +1,6 @@
 name: An idea
 description: Something Yearlight could do better
-labels: [idea]
+labels: [enhancement]
 body:
   - type: textarea
     id: need

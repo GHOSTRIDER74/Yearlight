@@ -51,8 +51,16 @@ try {
 
 These show the sample planner, not a real person's days.
 
+**Today.** What is on now, what comes next, and the light of the real hour.
+
 ![Today at sunset, with the plan, the workout, water and habits](docs/today.jpg)
+
+**Workout.** The set you are on, what you lifted last time, and the muscles it works.
+
 ![Workout, with the set you are on and the muscles it works](docs/workout.jpg)
+
+**Year.** One light for each day, with last year in the water.
+
 ![Year, one light for each day and last year in the water](docs/year.jpg)
 
 | Light look | On a phone |

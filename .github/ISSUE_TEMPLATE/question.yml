@@ -1,0 +1,14 @@
+name: A question, or how it went
+description: Ask something, or tell us how Yearlight works on your computer
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not attach your own planner file or backup. It holds your private days."
+  - type: textarea
+    id: question
+    attributes: { label: Your question, or what you saw }
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes: { label: Your system and version, placeholder: "Ubuntu 24.04, the .deb, Yearlight 2.0.0" }

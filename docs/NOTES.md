@@ -20,7 +20,14 @@ How the parts fit together, and what is easy to get wrong. How to start is in [C
 - The page does not paint its sky in a tab nobody sees. The tools open each page in a window of its own for that reason.
 - The app id `local.planner2027` and the names of the storage keys stay as they are. Windows and older data know the app by them.
 - Keep `toolsets.appimage` at 1.x and `unpackDirName: true` in `desktop/package.json`.
-- For each release: raise `APP_VERSION` in `app/updates.js` together with `package.json` and the lock file, and add a NEWS entry. Installed apps look for `SHA256SUMS.txt` in the release and refuse to update without it.
+- Installed apps look for `SHA256SUMS.txt` in the newest release and refuse to update without it.
+
+## Making a release
+
+1. Raise the version in `desktop/package.json`, its lock file and `APP_VERSION` in `app/updates.js`, and add a NEWS entry there.
+2. Write the new part of `CHANGELOG.md` and `docs/release-notes.md`, and change the file names in the README. `npm test` in `desktop/` fails if one of them still names another version.
+3. Wait for the checks on `main`, then push a tag such as `v2.0.0`. The release workflow tests, builds and makes a draft that nobody else can see.
+4. Download the draft's files, compare them with `SHA256SUMS.txt`, open the Windows one, and only then publish the draft.
 
 ## Tools
 

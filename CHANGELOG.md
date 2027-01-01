@@ -1,6 +1,8 @@
 # Changelog
 
-## 2.0.0, not released yet
+Every version can be downloaded from the [releases page](https://github.com/GHOSTRIDER74/Yearlight/releases).
+
+## 2.0.0 (1 January 2027)
 
 The planner is now called **Yearlight**. Data from 1.0.0 is brought across, and the old files stay where they are.
 
@@ -23,6 +25,6 @@ The planner is now called **Yearlight**. Data from 1.0.0 is brought across, and 
 - Two tabs that save at the same moment both keep their work.
 - Your planner is backed up before every update, and the installer cannot be swapped between its check and its start.
 
-## 1.0.0
+## 1.0.0 (30 December 2026)
 
 The first version, as "2027 Planner", for Windows, Linux and the browser.

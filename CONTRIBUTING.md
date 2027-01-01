@@ -2,6 +2,15 @@
 
 Thank you for looking. Small, clear changes are the easiest to accept.
 
+## Where to start
+
+- The [good first issues](https://github.com/GHOSTRIDER74/Yearlight/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small, and each says what to do and when it is done.
+- For something bigger, please [open an issue](https://github.com/GHOSTRIDER74/Yearlight/issues/new/choose) first, so that nobody works for nothing.
+- A bug report with clear steps helps as much as code.
+- Found a security problem? [SECURITY.md](SECURITY.md) says how to report it in private.
+
+Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Get it running
 
 You need Node 22 or newer, and Chrome or Edge for the self-test.
@@ -30,6 +39,13 @@ All files share one scope and run in the order listed in `build.mjs`. What is ea
 4. Words are plain and short. Text has a contrast of at least 4.5 to 1, and everything works with the keyboard.
 5. Fixing a bug? Add a check that fails without your fix.
 
-Commit `planner.html` together with your change in `src/`: `node build.mjs --check` tells you if you forgot.
+## Send your change
+
+1. Fork the project and make a branch for your change.
+2. Run the checks above. If you changed the app, also run `npm ci` and `npm test` in `desktop/`.
+3. Commit `planner.html` together with your change in `src/`: `node build.mjs --check` tells you if you forgot.
+4. Open a pull request. Say what changes and why, with a picture if it can be seen. The same checks then run on GitHub.
+
+Your change is published under the [MIT licence](LICENSE), like the rest.
 
 Please never attach your own planner file to an issue. It holds your private days.
