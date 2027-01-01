@@ -281,6 +281,29 @@ Tests.add(({ T, group, at, reset }) => {
     turn();
     T("And never before it is set up", [open(), a.said], [[], ["seen"]]);
     clear();
+
+    /* The first start of the new app, in a year after the one that was planned */
+    const oldYear = () => {
+      reset();
+      act("x", t => t.set("days", "2026-12-31", "water", [{ ml: 500, at: 1 }]), { undo: false });
+      at("2027-01-01", "10:00");
+      Store.bump();
+    };
+    oldYear();
+    a = fake({ auto: null }, { from: "1.0.0", moved: true });
+    Updates.start(() => NewYear.check());
+    turn();
+    T("The welcome comes before the look back at the old year", open(), [`Welcome to version ${APP_VERSION}`]);
+    press(Sheets[0].el, "No, thanks");
+    turn();
+    T("The look back follows when it is closed", [open(), a.said], [["Your 2026"], ["seen", "auto false"]]);
+    clear();
+    oldYear();
+    a = fake({ auto: false });
+    Updates.start(() => NewYear.check());
+    T("Without a welcome the look back does not wait", open(), ["Your 2026"]);
+    clear();
+    at("2027-03-10", "10:00");
     reset();
     if (bare) {
       delete dialog.showModal;

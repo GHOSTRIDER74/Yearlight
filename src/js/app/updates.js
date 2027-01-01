@@ -102,9 +102,11 @@ const Updates = (() => {
     Tickers.add(turn);
   };
 
-  function start() {
+  /* next: what else may open at the start, the look back at an old year. It comes after a welcome, so that somebody who upgrades in
+     January first reads why the app looks different. */
+  function start(next = () => {}) {
     const a = app();
-    if (!a) return;
+    if (!a) return next();
     const set = S().profile.created,
       entries = a.news ? since(a.news.from) : [];
     const tell = set && (entries.length > 0 || (a.news && a.news.moved));
@@ -127,8 +129,10 @@ const Updates = (() => {
           ask,
         );
       });
+    if (tell) later(next);
+    else next();
     /* A new planner is not greeted with questions: this one waits for another day */
-    else if (a.state.auto === null && set && set < D.today())
+    if (!tell && a.state.auto === null && set && set < D.today())
       later(() => {
         if (a.state.auto === null) sheetFor("One question", null, true);
       });

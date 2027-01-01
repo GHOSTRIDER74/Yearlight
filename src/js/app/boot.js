@@ -121,10 +121,7 @@ function applySky() {
       }, 0),
     ); /* after the first paint: painting the land takes a moment */
   if (after) after();
-  if (MODE !== "test") {
-    NewYear.check();
-    Updates.start();
-  }
+  if (MODE !== "test") Updates.start(() => NewYear.check());
   setTimeout(() => Store.snapshot(), 1500); /* today's copy, refreshed as the day goes on */
   setInterval(() => {
     beat();
