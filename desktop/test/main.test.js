@@ -48,7 +48,7 @@ if (process.argv[2] === "run") {
         out.disk = fs.readdirSync(paths.userData).filter(n => /^planner\.json/.test(n)).map(n => [n, fs.readFileSync(path.join(paths.userData, n), "utf8")]); }
       else listeners.leave(real); await new Promise(done => setTimeout(done, 400));
     }
-    out.events = events.filter(m => m.type === "update").map(m => m.view); console.log(`OUT${JSON.stringify(out)}`); process.exit(0);
+    out.events = events.filter(m => m.type === "update").map(m => m.view); process.stdout.write(`OUT${JSON.stringify(out)}\n`, () => process.exit(0));   /* only once it is sent: Linux takes 146 KB at a time, and half a planner can be in it */
   })();
 } else {
   const { fake } = require("./fake-releases.js");
