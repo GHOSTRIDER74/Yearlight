@@ -255,6 +255,18 @@ Tests.add(({ T, group, at, reset }) => {
     Updates.start();
     turn();
     T("A version without news opens nothing", [open(), a.said], [[], ["seen"]]);
+    fake({ auto: false });
+    const low = document.createElement("style");
+    low.textContent = "dialog.sheet { max-height: 200px !important }"; /* a small window */
+    document.head.appendChild(low);
+    press(card(), "What's new");
+    T(
+      "What's new opens at its beginning, even when it is longer than the window",
+      [bare || Sheets[0].el.scrollHeight > Sheets[0].el.clientHeight, Sheets[0].el.scrollTop],
+      [true, 0],
+    );
+    Sheets[0].close();
+    low.remove();
     a = fake({ auto: false });
     Updates.start();
     turn();

@@ -27,7 +27,7 @@ How the parts fit together, and what is easy to get wrong. How to start is in [C
 1. Raise the version in `desktop/package.json`, its lock file and `APP_VERSION` in `app/updates.js`, and add a NEWS entry there.
 2. Write the new part of `CHANGELOG.md` and `docs/release-notes.md`, and change the file names in the README. `npm test` in `desktop/` fails if one of them still names another version.
 3. Push a tag such as `v2.0.0` before `main`, so that the README never offers files that are not there yet. The release workflow tests, builds and makes a draft that nobody else can see.
-4. Download the draft's files, compare them with `SHA256SUMS.txt`, open the Windows one, then push `main` and publish the draft. The demo follows `main`.
+4. Download the draft's files, compare them with `SHA256SUMS.txt`, open the Windows one, then publish the draft and push `main` right after. The demo follows `main`.
 
 ## Tools
 

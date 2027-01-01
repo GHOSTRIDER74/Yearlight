@@ -16,9 +16,10 @@ try {
     const groups = await page.run("Tests.out.map(g => ({ name: g.name, list: g.list }))");
     for (const g of groups) {
       const failed = g.list.filter(x => !x.ok);
+      if (!g.list.length) failed.push({ name: "no check of this group ran", got: 0, want: "at least one" });
       all += g.list.length;
       bad += failed.length;
-      console.log(`${failed.length ? "FAIL" : "ok  "} ${where}${g.name}: ${g.list.length - failed.length} of ${g.list.length}`);
+      console.log(`${failed.length ? "FAIL" : "ok  "} ${where}${g.name}: ${g.list.filter(x => x.ok).length} of ${g.list.length}`);
       for (const x of failed) console.log(`       ${x.name}\n         got      ${x.got}\n         expected ${x.want}`);
     }
     for (const p of page.problems) { bad++; console.log("FAIL console: " + p); }

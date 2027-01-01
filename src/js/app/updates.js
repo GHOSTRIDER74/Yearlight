@@ -80,7 +80,7 @@ const Updates = (() => {
                 "div",
                 { class: "row" },
                 h("span", { class: "sp" }),
-                h("button", { class: "btn primary", "data-focus": true, onclick: () => me.close() }, "Close"),
+                h("button", { class: "btn primary", onclick: () => me.close() }, "Close"),
               ),
         ),
       { closed: () => ask && a.auto(answer) },

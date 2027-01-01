@@ -107,7 +107,7 @@ Before going on: `Remove-Item Env:PLANNER_DATA_DIR`
 
 1. Start any 2.0.1 without `PLANNER_UPDATE_HOME` and press Check for updates.
    Expect, while 2.0.1 is the newest release or not released yet: "You have the newest version."
-2. After 2.0.2 or later is published with its `SHA256SUMS.txt`: update from 2.0.1 once for real.
+2. After a new version is published with its `SHA256SUMS.txt`: update from the version before it once for real. For 2.0.1 that is from 2.0.0.
 
 ## E. Linux, Ubuntu or Debian
 
