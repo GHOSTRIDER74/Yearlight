@@ -113,8 +113,9 @@ const Focus = (() => {
     if (g && g.running) {
       const x = 1 - (left(g) * 1000) / g.dur;
       for (const el of document.querySelectorAll("[data-focus-arc]")) {
+        if (el.getAttribute("stroke-dashoffset") === SunPath.gone(x)) continue;
         el.setAttribute("stroke-dashoffset", SunPath.gone(x));
-        el.style.opacity = "1";
+        el.style.opacity = SunPath.step(x) ? "1" : "0";
       }
       for (const el of document.querySelectorAll("[data-focus-sun]")) el.setAttribute("transform", SunPath.turn(x));
     }
@@ -153,14 +154,17 @@ const ring = (x, inner, o = {}) => {
 };
 
 /* A focus session as the sun's way over the horizon: it rises at the start, stands
-   highest half way and sets at the end. x is the part that is over, 0..1 */
+   highest half way and sets at the end. x is the part that is over, 0..1
+   The way behind it grows in 360 steps, each about two pixels long, and the sun covers its end. Drawing it every second, with a
+   transition, took a third of a processor core for as long as the session ran. */
 const SunPath = {
   FROM: 150,
   SWEEP: 240,
   R: 44,
   len: (240 / 180) * Math.PI * 44,
   turn: x => `rotate(${(SunPath.FROM + SunPath.SWEEP * clamp(x, 0, 1)).toFixed(2)} 50 50)`,
-  gone: x => (SunPath.len * (1 - clamp(x, 0, 1))).toFixed(2),
+  step: x => Math.floor(clamp(x, 0, 1) * 360 + 1e-6) / 360,
+  gone: x => (SunPath.len * (1 - SunPath.step(x))).toFixed(2),
 };
 const sunPath = (x, inner, o = {}) => {
   const at = deg => [
@@ -183,7 +187,7 @@ const sunPath = (x, inner, o = {}) => {
         "stroke-dasharray": SunPath.len.toFixed(2),
         "data-focus-arc": o.live ? "1" : null,
         "stroke-dashoffset": SunPath.gone(x),
-        style: { opacity: x > 0.002 ? "1" : "0" },
+        style: { opacity: SunPath.step(x) ? "1" : "0" },
       }),
       h("path", { class: "ground", d: `M${(ax - 9).toFixed(1)} ${ay.toFixed(2)}H${(bx + 9).toFixed(1)}` }),
       h(

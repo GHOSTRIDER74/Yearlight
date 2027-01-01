@@ -52,6 +52,23 @@ Tests.add(({ T, group, at, reset }) => {
       [beat, sun()],
       [["rotate(270.00 50 50)", "0.50"], "rotate(270.00 50 50)"],
     );
+    /* A session goes on for an hour, so the screen must not be drawn for what nobody can see */
+    const arc = document.querySelector(".dial .past"),
+      set = arc.setAttribute,
+      suns = new Set();
+    let drawnAgain = 0;
+    arc.setAttribute = function (...a) {
+      drawnAgain++;
+      return set.apply(this, a);
+    };
+    for (let s = 1; s <= 60; s++) {
+      Clock.freeze(D.ms("2027-01-05", 625) + s * 1000);
+      Focus.beat();
+      suns.add(sun());
+    }
+    delete arc.setAttribute;
+    T("In a minute the sun moves every second, its way only when it can be seen", [suns.size, drawnAgain], [60, 7]);
+    T("And nothing goes on moving in between", getComputedStyle(arc).transitionDuration, "0s");
     Focus.end(false);
     go("today");
   });
