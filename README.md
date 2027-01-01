@@ -62,7 +62,7 @@ There is no account, no tracking and no server.
 
 - The planner page makes no network requests, and holds a rule that makes the browser refuse any. The desktop app blocks them a second time.
 - The desktop app can look for a new version on this project's GitHub releases. That is off until you turn it on, or press the button yourself. It sends nothing about you or your planner, though GitHub sees your internet address, as with any download.
-- A new version is checked against its published SHA-256 checksum before it is installed, and your data is backed up first.
+- The installed Windows app checks a new version against its published SHA-256 checksum and backs up your data before it installs it. The portable and the Linux version open the download page instead.
 
 What is stored, where, how to delete it, and the limits: [PRIVACY.md](PRIVACY.md).
 
@@ -95,7 +95,7 @@ chmod +x Yearlight-2.0.0-x86_64.AppImage
 
 Ubuntu 24.04 and newer do not let an AppImage use its safety sandbox. Yearlight then says so and does not open. Use the .deb there. The Linux files have had less testing than the Windows ones, so please [say how it went](https://github.com/GHOSTRIDER74/Yearlight/issues/new/choose).
 
-**In a browser.** Download `planner.html` and double-click it. The browser and the app do not share data. Use **Export** and **Import** in Settings to move it.
+**In a browser.** Download `planner.html` and double-click it. The browser and the app do not share data. Use **Export** and **Import** in Settings to move it. To keep a planner for long, the app is the safer place: [PRIVACY.md](PRIVACY.md#the-limits) says why.
 
 **Coming from "2027 Planner" 1.0.0?** Yearlight 2.0.0 brings your data across the first time it starts, and leaves the old files where they are.
 

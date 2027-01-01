@@ -44,7 +44,7 @@ All files share one scope and run in the order listed in `build.mjs`. What is ea
 1. Fork the project and make a branch for your change.
 2. Run the checks above. If you changed the app, also run `npm ci` and `npm test` in `desktop/`.
 3. Commit `planner.html` together with your change in `src/`: `node build.mjs --check` tells you if you forgot.
-4. Open a pull request. Say what changes and why, with a picture if it can be seen. The same checks then run on GitHub.
+4. Open a pull request. Say what changes and why, with a picture if it can be seen. GitHub then runs the same checks, except `tools/tabs.mjs`. Please run that one yourself after a change to storage.
 
 Your change is published under the [MIT licence](LICENSE), like the rest.
 

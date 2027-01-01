@@ -25,4 +25,5 @@ These are described on purpose and are not secret:
 
 - A planner is not encrypted. Whoever can use your computer account can read it.
 - The Windows app is not signed with a paid certificate, so Windows cannot say who made it.
-- Updates are checked against the checksums in the same GitHub release. That does not help if somebody takes over the project's GitHub account.
+- The installed Windows app checks an update against the checksums in the same GitHub release. That does not help if somebody takes over the project's GitHub account. The portable and the Linux version only open the download page, so there you compare the file with `SHA256SUMS.txt` yourself.
+- In Chrome and Edge, every HTML file you open from your disk can read what another one has stored, and so also a planner kept in `planner.html`. The app has a storage of its own.

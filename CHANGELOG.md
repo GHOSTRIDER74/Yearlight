@@ -23,7 +23,7 @@ The planner is now called **Yearlight**. Data from 1.0.0 is brought across, and 
 ### Safer
 - A browser that is killed, or a power cut, no longer loses the last minutes.
 - Two tabs that save at the same moment both keep their work.
-- Your planner is backed up before every update, and the installer cannot be swapped between its check and its start.
+- When the installed Windows app updates itself, it backs up your planner first, and the installer cannot be swapped between its check and its start.
 
 ## 1.0.0 (30 December 2026)
 
