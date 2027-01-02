@@ -69,4 +69,27 @@ Tests.add(({ T, group, at, reset }) => {
       ["a1 20", "a2 30"],
     );
   });
+  group("The sound of a focus session", () => {
+    at("2027-01-05", "10:00");
+    reset();
+    go("focus");
+    draw();
+    const buttons = () => [...document.querySelectorAll('[role="group"][aria-label="Sound"] button')],
+      chosen = () =>
+        buttons()
+          .filter(b => b.getAttribute("aria-pressed") === "true")
+          .map(b => b.textContent);
+    for (const name of buttons().map(b => b.textContent)) {
+      buttons()
+        .find(b => b.textContent === name)
+        .click();
+      Store.save();
+      Store.load();
+      draw();
+      T(`${name} is still chosen after a reload`, chosen(), [name]);
+    }
+    T("Waves can be chosen", buttons().some(b => b.textContent === "Waves"), true);
+    Sound.taste("none");
+    go("today");
+  });
 });
