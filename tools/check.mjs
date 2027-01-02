@@ -59,6 +59,39 @@ try {
     console.log(`${ok ? "ok  " : "FAIL"} ${name} (${width} x ${height})`);
     for (const p of small.problems) { bad++; console.log("FAIL console: " + p); }
   }
+
+  /* High contrast themes take background colours away. What is chosen has to be seen all the same. */
+  const forced = await browser.newPage();
+  await forced.call("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+  await forced.open(pageUrl(file, "demo&now=2027-06-16T10:20"));
+  await forced.until("typeof Store !== 'undefined' && !!document.querySelector('#main h1')", 30000, "the sample");
+  for (const id of ["today", "week", "focus"]) {
+    const wrong = await forced.run(`(async () => {
+      go("${id}", D.add(D.today(), ${id === "today" ? 2 : 0}));
+      draw();
+      await new Promise(done => setTimeout(done, 400)); /* colours fade in */
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.cssText = "forced-color-adjust:none;background:Highlight";
+      const mark = getComputedStyle(probe).backgroundColor,
+        marked = e => getComputedStyle(e).backgroundColor === mark,
+        seen = css => [...document.querySelectorAll(css)].filter(e => e.getClientRects().length),
+        name = e => e.getAttribute("aria-label") || e.textContent,
+        on = seen('[aria-pressed="true"], [aria-checked="true"], [aria-current="page"], .strip .d.sel'),
+        off = seen('[aria-pressed="false"], [aria-checked="false"], .side .nav:not([aria-current]), .strip .d:not(.sel)');
+      probe.remove();
+      return [
+        ...on.filter(e => !marked(e)).map(e => name(e) + " is chosen and looks like the others"),
+        ...off.filter(marked).map(e => name(e) + " looks chosen"),
+        ...seen(".tick, .switch").filter(e => getComputedStyle(e).borderTopStyle !== "solid").map(e => name(e) + " has no edge"),
+        ...(on.length && off.length ? [] : ["nothing to look at"]),
+      ];
+    })()`);
+    all++;
+    if (wrong.length) bad++;
+    console.log(`${wrong.length ? "FAIL" : "ok  "} In high contrast the chosen things can be told from the others on ${id}${wrong.map(x => "\n       " + x).join("")}`);
+  }
+  for (const p of forced.problems) { bad++; console.log("FAIL console: " + p); }
+  await forced.close();
   console.log(bad ? `\n${bad} problems in ${all} checks` : `\nAll ${all} checks passed, no console errors`);
 } finally {
   await browser.close();

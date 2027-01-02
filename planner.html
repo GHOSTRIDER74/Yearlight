@@ -1226,6 +1226,37 @@ dialog[open]::backdrop {
   outline-color: var(--sky-ink);
   outline-offset: 2px;
 }
+
+/* High contrast themes take background colours and shadows away. What is chosen gets the system's own colour for it,
+   and what can be ticked gets an edge. In the strip of days [aria-current] is today, and .sel is the chosen day. */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  [aria-checked="true"],
+  button[aria-current]:not(.d),
+  .strip .d.sel {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    box-shadow: none !important;
+  }
+  :is([aria-pressed="true"], [aria-checked="true"], button[aria-current]:not(.d), .strip .d.sel),
+  :is([aria-pressed="true"], [aria-checked="true"], button[aria-current]:not(.d), .strip .d.sel) * {
+    color: HighlightText !important;
+  }
+  /* not a button but a whole row: the set that comes next, or this month among the goals */
+  [aria-current]:not(button) {
+    outline: 2px solid Highlight;
+  }
+  .tick,
+  .switch {
+    border: 1px solid ButtonText;
+  }
+  .switch::after {
+    background: ButtonText;
+  }
+  .switch[aria-checked="true"]::after {
+    background: HighlightText;
+  }
+}
 /* ==================================================================
    TODAY
    ================================================================== */
