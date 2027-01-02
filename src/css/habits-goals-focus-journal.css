@@ -465,6 +465,7 @@
 }
 .seg.grow {
   display: flex;
+  flex-wrap: wrap;
   width: 100%;
 }
 .seg.grow button {

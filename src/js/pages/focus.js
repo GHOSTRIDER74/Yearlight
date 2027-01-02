@@ -202,7 +202,7 @@ const sunPath = (x, inner, o = {}) => {
   );
 };
 
-/* ---- sound, all made here with Web Audio: three noises and one chime ---- */
+/* ---- sound, all made here with Web Audio: four noises and one chime ---- */
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext,
     LEN = 12,
@@ -297,22 +297,9 @@ const Sound = (() => {
       gain = ctx.createGain(),
       t = ctx.currentTime,
       nodes = [src];
-    src.buffer = noise(kind);
-    src.loop = true;
-    if (kind === "wind") {
-      /* slow swells move the filter and the level */
-      const bp = ctx.createBiquadFilter(),
-        sw = ctx.createGain();
-      bp.type = "bandpass";
-      bp.frequency.value = 420;
-      bp.Q.value = 0.75;
-      sw.gain.value = 1.5;
-      for (const [hz, amt, to] of [
-        [0.071, 190, bp.frequency],
-        [0.193, 90, bp.frequency],
-        [0.053, 0.55, sw.gain],
-        [0.131, 0.3, sw.gain],
-      ]) {
+    /* slow swells: each moves one knob up and down, hz times a second */
+    const sway = list => {
+      for (const [hz, amt, to] of list) {
         const l = ctx.createOscillator(),
           a = ctx.createGain();
         l.frequency.value = hz;
@@ -322,8 +309,35 @@ const Sound = (() => {
         l.start(t);
         nodes.push(l);
       }
+    };
+    src.buffer = noise(kind === "waves" ? "brown" : kind);
+    src.loop = true;
+    if (kind === "wind") {
+      /* the filter and the level both move */
+      const bp = ctx.createBiquadFilter(),
+        sw = ctx.createGain();
+      bp.type = "bandpass";
+      bp.frequency.value = 420;
+      bp.Q.value = 0.75;
+      sw.gain.value = 1.5;
+      sway([
+        [0.071, 190, bp.frequency],
+        [0.193, 90, bp.frequency],
+        [0.053, 0.55, sw.gain],
+        [0.131, 0.3, sw.gain],
+      ]);
       src.connect(bp);
       bp.connect(sw);
+      sw.connect(gain);
+    } else if (kind === "waves") {
+      /* a wave about every ten seconds, some larger than others, and never quite silent */
+      const sw = ctx.createGain();
+      sw.gain.value = 0.55;
+      sway([
+        [0.1, 0.35, sw.gain],
+        [0.037, 0.12, sw.gain],
+      ]);
+      src.connect(sw);
       sw.connect(gain);
     } else src.connect(gain);
     gain.gain.setValueAtTime(0, t);
@@ -462,6 +476,7 @@ const SOUNDS = [
   ["rain", "Rain"],
   ["wind", "Wind"],
   ["brown", "Brown noise"],
+  ["waves", "Waves"],
 ];
 
 function focusDial() {

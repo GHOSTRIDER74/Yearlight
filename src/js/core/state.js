@@ -196,7 +196,7 @@ const sanitize = (() => {
     pick("distance", ["km", "mi"]);
     pick("volume", ["ml", "oz"]);
     pick("clock", ["12", "24"]);
-    pick("sound", ["none", "rain", "wind", "brown"]);
+    pick("sound", ["none", "rain", "wind", "brown", "waves"]);
     pick("theme", ["auto", "light", "dark"]);
     for (const k of ["wake", "lunchA", "lunchB", "dinnerA", "dinnerB", "bed"]) d[k] = I(s[k], 0, 1440, d[k]);
     d.water = N(s.water, 100, 20000, d.water);
