@@ -5616,6 +5616,143 @@ body[data-page="year"] #sky canvas.scene {
   --deep: 255 255 255;
   color: var(--ink);
 }
+/* ==================================================================
+   PRINT: the Week page on one landscape sheet, black on white.
+   The other pages print as before.
+   ================================================================== */
+@page week {
+  size: landscape;
+  margin: 10mm;
+}
+@media print {
+  body[data-page="week"] {
+    page: week;
+    min-height: 0;
+    background: #fff;
+  }
+  html:has(body[data-page="week"]) {
+    background: #fff;
+  }
+  body[data-page="week"] {
+    #sky,
+    #skip,
+    #bar,
+    #thumb,
+    #toasts,
+    #tip,
+    .side,
+    .tabs,
+    .ribbon,
+    .notice,
+    .pop,
+    dialog,
+    .page > .card,
+    .glass::before,
+    button:not(.wk-h, .wk-w, .tick) {
+      display: none !important;
+    }
+    *,
+    *::before,
+    *::after {
+      color: #000 !important;
+      background: none !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      transition: none !important;
+      animation: none !important;
+    }
+    .main {
+      margin: 0;
+      padding: 0;
+      min-height: 0;
+      max-width: none;
+    }
+    .page {
+      gap: 10px;
+    }
+    .head {
+      min-height: 0;
+    }
+    .title {
+      font-size: 28px;
+      font-weight: 400;
+    }
+    .over,
+    .head .aside,
+    .wish {
+      font-size: 13px;
+      padding: 0;
+    }
+    /* seven columns at every width, as long as their day: paper does not scroll */
+    .wk-grid {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      padding: 0 1px; /* or the last edge is lost */
+    }
+    .wk {
+      height: auto;
+      min-height: 0;
+      padding: 4px;
+      border: 1px solid #888;
+      border-radius: 8px;
+    }
+    .wk.now {
+      border: 2px solid #000;
+    }
+    .wk-h,
+    .wk-w {
+      min-height: 0;
+      padding: 2px 4px;
+    }
+    .wk-w {
+      align-items: flex-start;
+    }
+    .wk-l {
+      overflow: visible;
+      gap: 0;
+      margin: 0;
+      padding: 0;
+    }
+    .wk-b {
+      min-height: 0;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 2px 4px;
+      border-top: 1px solid #ccc;
+      border-radius: 0;
+      break-inside: avoid;
+    }
+    .wk-b b {
+      display: block;
+      overflow: visible;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .wk-b small {
+      margin-top: 0;
+      font-size: 11px;
+      line-height: 1.2;
+    }
+    .wk-w .clip {
+      white-space: normal;
+    }
+    /* a box to tick by hand, or the tick that is there already */
+    .wk-b .tick {
+      width: 14px;
+      height: 14px;
+      margin-top: 1px;
+      border: 1px solid #000;
+      opacity: 1;
+    }
+    .wk-b .tick svg {
+      width: 10px;
+      height: 10px;
+      stroke-width: 3;
+    }
+  }
+}
 </style>
 </head>
 <body>
