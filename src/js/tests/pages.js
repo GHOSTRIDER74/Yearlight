@@ -289,9 +289,9 @@ Tests.add(({ T, group, at, reset }) => {
         }),
       );
       T(
-        `${day}, a goal typed again opens the goal`,
+        `${day}, a goal typed again says that it is already there`,
         Cmd.find("goal read 12 books")[0].label,
-        "Open the goal Read 12 books",
+        "You already have that goal",
       );
     }
     reset();

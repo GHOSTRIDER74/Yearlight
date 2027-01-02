@@ -25974,11 +25974,25 @@ const Cmd = (() => {
       });
     /* Asked now, before the page changes: the app's quick-add box and the other pages have no year in sight */
     const on = ui.page === "goals" ? ui.goalYear : null;
-    if (aim && !goalList().some(g => goalYear(g) >= goalHome() && starts(g.name, low(aim))))
+    const goal = aim && goalFrom(aim),
+      mine = aim ? goalList().filter(g => goalYear(g) >= goalHome()) : [],
+      have = mine.find(g => low(g.name) === low(goal.name) && (!goal.year || goal.year === goalYear(g)));
+    if (have)
       add({
         id: "goal",
         icon: "goals",
-        label: `Add the goal “${goalFrom(aim).name}”`,
+        label: "You already have that goal",
+        sub: have.name,
+        run: () => {
+          ui.goal = have.id;
+          go("goals");
+        },
+      });
+    else if (aim && !mine.some(g => starts(g.name, low(aim))))
+      add({
+        id: "goal",
+        icon: "goals",
+        label: `Add the goal “${goal.name}”`,
         sub: "",
         run: () => {
           go("goals");
@@ -29083,9 +29097,9 @@ Tests.add(({ T, group, at, reset }) => {
         }),
       );
       T(
-        `${day}, a goal typed again opens the goal`,
+        `${day}, a goal typed again says that it is already there`,
         Cmd.find("goal read 12 books")[0].label,
-        "Open the goal Read 12 books",
+        "You already have that goal",
       );
     }
     reset();
@@ -29899,6 +29913,28 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       "Quick add too, with the planner left on another year",
       [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say],
       [2027, "Added Plant a tree"],
+    );
+    const trees = () => goalList().filter(g => g.name === "Plant a tree").length,
+      again = text => {
+        const x = Cmd.find(text)[0];
+        ui.page = "today";
+        x.run();
+        return [x.label, ui.page, trees()];
+      };
+    T("A goal typed again says so, opens Goals and adds nothing", again("goal plant a tree"), [
+      "You already have that goal",
+      "goals",
+      1,
+    ]);
+    T("With a month at the end it is still the same goal", again("goal Plant a tree by october"), [
+      "You already have that goal",
+      "goals",
+      1,
+    ]);
+    T(
+      "For another year it can be added",
+      Cmd.find("goal plant a tree by 2029")[0].label,
+      "Add the goal “Plant a tree”",
     );
     goalDraft = "a long goal I am still writing";
     Cmd.run("goal call Sam", "goal");
