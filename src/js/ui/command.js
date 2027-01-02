@@ -405,11 +405,25 @@ const Cmd = (() => {
       });
     /* Asked now, before the page changes: the app's quick-add box and the other pages have no year in sight */
     const on = ui.page === "goals" ? ui.goalYear : null;
-    if (aim && !goalList().some(g => goalYear(g) >= goalHome() && starts(g.name, low(aim))))
+    const goal = aim && goalFrom(aim),
+      mine = aim ? goalList().filter(g => goalYear(g) >= goalHome()) : [],
+      have = mine.find(g => low(g.name) === low(goal.name) && (!goal.year || goal.year === goalYear(g)));
+    if (have)
       add({
         id: "goal",
         icon: "goals",
-        label: `Add the goal “${goalFrom(aim).name}”`,
+        label: "You already have that goal",
+        sub: have.name,
+        run: () => {
+          ui.goal = have.id;
+          go("goals");
+        },
+      });
+    else if (aim && !mine.some(g => starts(g.name, low(aim))))
+      add({
+        id: "goal",
+        icon: "goals",
+        label: `Add the goal “${goal.name}”`,
         sub: "",
         run: () => {
           go("goals");

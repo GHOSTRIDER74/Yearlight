@@ -347,6 +347,28 @@ Tests.add(({ T, group, at, reset, mem, plan }) => {
       [goalYear(goalList().find(g => g.name === "Plant a tree")), quick.say],
       [2027, "Added Plant a tree"],
     );
+    const trees = () => goalList().filter(g => g.name === "Plant a tree").length,
+      again = text => {
+        const x = Cmd.find(text)[0];
+        ui.page = "today";
+        x.run();
+        return [x.label, ui.page, trees()];
+      };
+    T("A goal typed again says so, opens Goals and adds nothing", again("goal plant a tree"), [
+      "You already have that goal",
+      "goals",
+      1,
+    ]);
+    T("With a month at the end it is still the same goal", again("goal Plant a tree by october"), [
+      "You already have that goal",
+      "goals",
+      1,
+    ]);
+    T(
+      "For another year it can be added",
+      Cmd.find("goal plant a tree by 2029")[0].label,
+      "Add the goal “Plant a tree”",
+    );
     goalDraft = "a long goal I am still writing";
     Cmd.run("goal call Sam", "goal");
     T("and what was being written on the page stays", goalDraft, "a long goal I am still writing");
