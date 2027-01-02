@@ -49,6 +49,42 @@ try {
       return behind && t.el.contains($("toasts")) && $("toasts").childElementCount === 1 && m.top >= 0 && m.bottom <= d.top;
     })()`],
   ];
+  /* The week on paper: printed for real, and looked at in the size of that paper. Wednesday gets a long list. */
+  for (const look of ["dark", "light"]) {
+    const paper = await browser.newPage({ width: 1040, height: 720 });
+    await paper.open(pageUrl(file, "demo&now=2027-06-16T10:20") + "#week");
+    await paper.until("typeof Store !== 'undefined' && !!document.querySelector('.wk-grid')", 30000, "the week");
+    await paper.run(`document.documentElement.dataset.look = "${look}";
+      window.more = act("more", t => { for (let i = 0; i < 7; i++) addBlock(t, { title: "One more thing to do " + i, day: D.today(), start: 1200 + i * 5, end: 1205 + i * 5 }); });
+      draw(); 0`);
+    const { data } = await paper.call("Page.printToPDF", { preferCSSPageSize: true });
+    const pdf = Buffer.from(data, "base64").toString("latin1"),
+      sheets = (pdf.match(/\/Type\s*\/Page\b/g) || []).length,
+      [, wide, high] = /\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/.exec(pdf) || [];
+    await paper.call("Emulation.setEmulatedMedia", { media: "print" });
+    const wrong = await paper.run(`(() => {
+      const seen = css => [...document.querySelectorAll(css)].filter(e => e.getClientRects().length),
+        days = seen(".wk").map(e => e.getBoundingClientRect()),
+        no = [];
+      if (seen("#sky, .side, .tabs, .ribbon, #toasts > *").length) no.push("the sky, the menu or a note is there");
+      if (seen("button:not(.wk-h, .wk-w, .tick)").length) no.push("a button is there");
+      if (seen(".wk-h").length !== 7 || !seen(".wk-w").length) no.push("a day or the workouts are missing");
+      if (new Set(days.map(r => Math.round(r.top))).size !== 1 || days.some(r => r.right > innerWidth)) no.push("the seven days do not stand side by side");
+      if (seen(".wk-l, .wk-b b").some(e => e.scrollHeight > e.clientHeight + 1)) no.push("something is cut off");
+      if (seen(".title, .over, .aside, .wk *").some(e => getComputedStyle(e).color !== "rgb(0, 0, 0)")) no.push("some words are not black");
+      if (seen("html, body, .wk, .wk-h, .wk-b").some(e => !/^(rgba\\(0, 0, 0, 0\\)|rgb\\(255, 255, 255\\))$/.test(getComputedStyle(e).backgroundColor))) no.push("something is not on white");
+      return no;
+    })()`);
+    await paper.run("Store.undo(more); Store.save(); 0"); /* the next page opens the same sample */
+    if (sheets !== 1) wrong.push(sheets + " sheets of paper");
+    if (!(+wide > +high)) wrong.push("the sheet is not landscape");
+    all++;
+    if (wrong.length) bad++;
+    console.log(`${wrong.length ? "FAIL" : "ok  "} The week prints on one landscape page, black on white, from the ${look} look${wrong.map(x => "\n       " + x).join("")}`);
+    for (const p of paper.problems) { bad++; console.log("FAIL console: " + p); }
+    await paper.close();
+  }
+
   for (const [width, height, name, code] of checks) {
     const small = await browser.newPage({ width, height, phone: width <= 820 });
     await small.open(pageUrl(file, "demo&now=2027-06-16T10:20"));

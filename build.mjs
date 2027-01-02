@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const CSS = [
   "fonts", "tokens", "layout", "components", "today", "timeline", "workout",
-  "habits-goals-focus-journal", "week-year-settings-command", "phone", "desktop", "look", "light",
+  "habits-goals-focus-journal", "week-year-settings-command", "phone", "desktop", "look", "light", "print",
 ];
 const JS = [
   "core/util", "ui/vdom", "ui/icons", "core/dates", "core/state", "core/zip", "core/store", "core/units", "core/parser",
